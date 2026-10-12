@@ -8,7 +8,7 @@ diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Conne
 index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40a1b76f6b 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -450,6 +450,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -482,6 +482,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      public void send(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
@@ -21,7 +21,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
          // Paper start - Optimize network: Handle oversized packets better
          final boolean connected = this.isConnected();
          if (!connected && !this.preparing) {
-@@ -480,7 +486,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -512,7 +518,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                  this.pendingActions.addAll(actions);
              }
  
@@ -30,7 +30,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
              // Paper end - Optimize network
          }
      }
-@@ -540,7 +546,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -572,7 +578,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (false && this.isConnected()) { // Folia - region threading - connection fixes
              this.flush();
          } else {
@@ -47,7 +47,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
 -                for (;;) {
 -                    // synchronise so that queue clears appear atomic
 -                    synchronized (queue) {
--                        holder = queue.pollIf(Connection::canWrite);
+-                        holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                // Canvas start - batch queued packet writes
 +
 +                // previously, each packet was submitted to the event loop as one task per packet.
@@ -66,7 +66,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
 +                    for (;;) {
 +                        // synchronise so that queue clears appear atomic
 +                        synchronized (queue) {
-+                            holder = queue.pollIf(Connection::canWrite);
++                            holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                        }
 +
 +                        if (holder == null) {
