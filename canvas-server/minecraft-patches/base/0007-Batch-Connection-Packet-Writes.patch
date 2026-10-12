@@ -47,7 +47,7 @@ index 9c83ad4d41a8b97331c94e3ea260e04096caca5b..844fd1d17990741202e0797f119642aa
 -                for (;;) {
 -                    // synchronise so that queue clears appear atomic
 -                    synchronized (queue) {
--                        holder = queue.pollIf(Connection::canWrite);
+-                        holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                // Canvas start - batch queued packet writes
 +
 +                // previously, each packet was submitted to the event loop as one task per packet.
@@ -63,7 +63,7 @@ index 9c83ad4d41a8b97331c94e3ea260e04096caca5b..844fd1d17990741202e0797f119642aa
 +                    for (;;) {
 +                        // synchronise so that queue clears appear atomic
 +                        synchronized (queue) {
-+                            holder = queue.pollIf(Connection::canWrite);
++                            holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                        }
 +                        if (holder == null) {
 +                            break;
