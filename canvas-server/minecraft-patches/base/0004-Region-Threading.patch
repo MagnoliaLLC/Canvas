@@ -13222,25 +13222,28 @@ diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Conne
 index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df21906b4cdc85 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -65,7 +65,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -65,7 +65,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      public static final Component PACKET_HANDLER_ERROR_DISCONNECT_REASON = Component.translatable("disconnect.packetError");
      private final PacketFlow receiving;
      private volatile Connection.ClientboundDisconnectPacketType disconnectPacketType = Connection.ClientboundDisconnectPacketType.NONE;
 -    private final Queue<WrappedConsumer> pendingActions = new ConcurrentLinkedQueue<>(); // Paper - Optimize network
++    private volatile boolean canvas$switchingOutbound; // Canvas - region threading
 +    private final Queue<WrappedConsumer> pendingActions = new ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<>(); // Paper - Optimize network // Folia - region threading - connection fixes
      public Channel channel;
      public SocketAddress address;
      // Spigot start
-@@ -76,7 +76,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -75,8 +76,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     // Spigot end
      private volatile @Nullable PacketListener disconnectListener;
      private volatile @Nullable PacketListener packetListener;
-     private @Nullable DisconnectionDetails disconnectionDetails;
+-    private @Nullable DisconnectionDetails disconnectionDetails;
 -    private boolean disconnectionHandled;
++    private volatile @Nullable DisconnectionDetails disconnectionDetails; // Canvas - region threading
 +    private final java.util.concurrent.atomic.AtomicBoolean disconnectionHandled = new java.util.concurrent.atomic.AtomicBoolean(false); // Folia - region threading - may be called concurrently during configuration stage
      private int receivedPackets;
      private int sentPackets;
      private float averageReceivedPackets;
-@@ -136,6 +136,41 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -136,6 +137,41 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          return this.channel.id();
      }
  
@@ -13282,7 +13285,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
      @Override
      public void channelActive(final ChannelHandlerContext ctx) throws Exception {
          super.channelActive(ctx);
-@@ -145,6 +180,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -145,6 +181,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (this.delayedDisconnect != null) {
              this.disconnect(this.delayedDisconnect);
          }
@@ -13290,7 +13293,49 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
      }
  
      @Override
-@@ -421,7 +457,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -355,9 +392,40 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             case LOGIN -> Connection.ClientboundDisconnectPacketType.LOGIN;
+             case PLAY, CONFIGURATION -> Connection.ClientboundDisconnectPacketType.STRICT;
+         };
+-        this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
++        // Canvas start - region threading
++        final UnconfiguredPipelineHandler.OutboundConfigurationTask switchTask = configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType);
++        if (!this.channel.eventLoop().inEventLoop()) {
++            this.pendingActions.add(new WrappedConsumer(connection -> connection.canvas$switchOutbound(switchTask)));
++            this.flushQueue();
++            return;
++        }
++        this.channel.writeAndFlush(switchTask);
++        // Canvas end - region threading
++    }
++
++    // Canvas start - region threading
++    private void canvas$switchOutbound(final UnconfiguredPipelineHandler.OutboundConfigurationTask switchTask) {
++        this.canvas$switchingOutbound = true;
++        this.channel.writeAndFlush(switchTask).addListener((ChannelFutureListener) future -> {
++            this.canvas$switchingOutbound = false;
++            this.canvas$afterConfigurationChange(future);
++            this.flushQueue();
++        });
+     }
+ 
++    private void canvas$afterConfigurationChange(final ChannelFuture future) {
++        if (future.isSuccess()) {
++            return;
++        }
++
++        if (future.cause() instanceof java.nio.channels.ClosedChannelException) {
++            LOGGER.info("Connection closed during protocol change");
++        } else {
++            this.channel.pipeline().fireExceptionCaught(future.cause());
++        }
++    }
++    // Canvas end - region threading
++
+     public void setListenerForServerboundHandshake(final PacketListener packetListener) {
+         if (this.packetListener != null) {
+             throw new IllegalStateException("Listener already set");
+@@ -421,7 +489,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
  
          packet.onPacketDispatch(this.getPlayer());
@@ -13299,7 +13344,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
              || (io.papermc.paper.util.MCUtil.isMainThread() && packet.isReady() && this.pendingActions.isEmpty()
              && (packet.getExtraPackets() == null || packet.getExtraPackets().isEmpty())))) {
              this.sendPacket(packet, listener, flush);
-@@ -450,11 +486,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -450,11 +518,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      public void runOnceConnected(final Consumer<Connection> action) {
@@ -13313,7 +13358,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
          }
      }
  
-@@ -500,10 +537,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -500,10 +569,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      public void flushChannel() {
@@ -13326,7 +13371,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
          }
      }
  
-@@ -517,53 +555,62 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -517,53 +587,62 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
  
      // Paper start - Optimize network: Rewrite this to be safer if ran off main thread
      private boolean flushQueue() {
@@ -13355,7 +13400,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
      }
  
 +    private boolean canWritePackets() {
-+        return canWrite(this.pendingActions.peek());
++        return !this.canvas$switchingOutbound && canWrite(this.pendingActions.peek()); // Canvas - region threading
 +    }
 +
 +    // Folia end - region threading - connection fixes
@@ -13393,7 +13438,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
 +                for (;;) {
 +                    // synchronise so that queue clears appear atomic
 +                    synchronized (queue) {
-+                        holder = queue.pollIf(Connection::canWrite);
++                        holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                    }
 +                    if (holder == null) {
 +                        break;
@@ -13422,7 +13467,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
      }
      // Paper end - Optimize network
  
-@@ -572,22 +619,48 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -572,22 +651,48 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      private static int currTick; // Paper - Buffer joins to world
      public void tick() {
          this.flushQueue();
@@ -13480,9 +13525,14 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
              this.handleDisconnection();
          }
  
-@@ -638,9 +711,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
-             this.channel.close().awaitUninterruptibly();
-             this.disconnectionDetails = details;
+@@ -635,12 +740,19 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         }
+ 
+         if (this.isConnected()) {
+-            this.channel.close().awaitUninterruptibly();
+-            this.disconnectionDetails = details;
++            this.disconnectionDetails = details; // Canvas - region threading
++            this.channel.close(); // Canvas - region threading
          }
 +        this.becomeActive = true; // Folia - region threading
      }
@@ -13497,7 +13547,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
          this.preparing = false; // Spigot
          if (this.channel == null) {
              this.delayedDisconnect = details;
-@@ -877,10 +957,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -877,10 +989,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
  
      private void handleDisconnection(final boolean returnIfChannelIsOpen) {
          if (this.channel != null && (!returnIfChannelIsOpen || !this.channel.isOpen())) {
@@ -13510,7 +13560,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
                  PacketListener packetListener = this.getPacketListener();
                  PacketListener disconnectListener = packetListener != null ? packetListener : this.disconnectListener;
                  if (disconnectListener != null) {
-@@ -909,6 +989,21 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -909,6 +1021,21 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                      }
                  }
                  // Paper end - Add PlayerConnectionCloseEvent
@@ -13532,7 +13582,7 @@ index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df2190
              }
          }
      }
-@@ -934,15 +1029,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -934,15 +1061,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      // Paper start - Optimize network
      public void clearPacketQueue() {
          final net.minecraft.server.level.ServerPlayer player = getPlayer();

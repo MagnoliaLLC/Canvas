@@ -8,7 +8,7 @@ diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Conne
 index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3f1a90809 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -450,6 +450,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -482,6 +482,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      public void send(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
@@ -21,7 +21,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
          // Paper start - Optimize network: Handle oversized packets better
          final boolean connected = this.isConnected();
          if (!connected && !this.preparing) {
-@@ -480,7 +486,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -512,7 +518,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                  this.pendingActions.addAll(actions);
              }
  
@@ -30,7 +30,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
              // Paper end - Optimize network
          }
      }
-@@ -540,7 +546,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -572,7 +578,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (false && this.isConnected()) { // Folia - region threading - connection fixes
              this.flush();
          } else {
@@ -39,7 +39,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
              this.flushQueue(); // Folia - region threading - connection fixes
          }
      }
-@@ -589,18 +595,52 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -621,18 +627,52 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                  final ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<WrappedConsumer>
                      queue = (ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<WrappedConsumer>)this.pendingActions;
  
@@ -47,7 +47,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
 -                for (;;) {
 -                    // synchronise so that queue clears appear atomic
 -                    synchronized (queue) {
--                        holder = queue.pollIf(Connection::canWrite);
+-                        holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                // Canvas start - batch queued packet writes
 +
 +                // previously, each packet was submitted to the event loop as one task per packet.
@@ -63,7 +63,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
 +                    for (;;) {
 +                        // synchronise so that queue clears appear atomic
 +                        synchronized (queue) {
-+                            holder = queue.pollIf(Connection::canWrite);
++                            holder = this.canvas$switchingOutbound ? null : queue.pollIf(Connection::canWrite); // Canvas - region threading
 +                        }
 +                        if (holder == null) {
 +                            break;
@@ -101,7 +101,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
  
              } finally {
                  if (set) {
-@@ -612,6 +652,28 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -644,6 +684,28 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          return true;
          // Folia end - region threading - connection fixes
      }
@@ -130,7 +130,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3
      // Paper end - Optimize network
  
      private static final int MAX_PER_TICK = io.papermc.paper.configuration.GlobalConfiguration.get().misc.maxJoinsPerTick; // Paper - Buffer joins to world
-@@ -1119,6 +1181,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -1151,6 +1213,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  
