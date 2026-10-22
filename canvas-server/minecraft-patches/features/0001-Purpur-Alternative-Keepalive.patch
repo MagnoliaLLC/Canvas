@@ -7,7 +7,7 @@ This code is from PurpurMC/Purpur, licensed under MIT, initially ported from 26.
 https://github.com/PurpurMC/Purpur/blob/ver/26.1.2/purpur-server/minecraft-patches/sources/net/minecraft/server/network/ServerCommonPacketListenerImpl.java.patch
 
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index 43616b6c037810e5a0f65f8e1abb39b590597ff8..cef906f219a6e542b00d6b9c2fffa042af49af84 100644
+index b4cb24b83a532a894fae8e6b5f16caaaa55af6d8..f4098b6b136772324eadabdda8cca2f89a98a9e9 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 @@ -39,10 +39,11 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
@@ -42,7 +42,7 @@ index 43616b6c037810e5a0f65f8e1abb39b590597ff8..cef906f219a6e542b00d6b9c2fffa042
          if (pending != null && pending.challengeId() == packet.getId()) {
              this.keepAlive.pendingKeepAlives.remove(pending);
  
-@@ -255,6 +268,23 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -259,6 +272,23 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
      protected void keepConnectionAlive() {
          long now = Util.getMillis();
          // Paper start - improve keepalives
