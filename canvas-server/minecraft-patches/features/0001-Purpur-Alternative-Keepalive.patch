@@ -42,7 +42,7 @@ index cc392b70a6663d412a7f09b3450c099054d9a416..b552f9a3d0c179aaba5435f81c0aa54b
          if (pending != null && pending.challengeId() == packet.getId()) {
              this.keepAlive.pendingKeepAlives.remove(pending);
  
-@@ -281,6 +294,23 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -283,6 +296,23 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
      protected void keepConnectionAlive() {
          long now = Util.getMillis();
          // Paper start - improve keepalives
