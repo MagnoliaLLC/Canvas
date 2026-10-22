@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/item/ItemStack.java
 +++ b/net/minecraft/world/item/ItemStack.java
-@@ -157,6 +_,20 @@
+@@ -156,6 +_,20 @@
      @Deprecated
      private @Nullable Holder<Item> item;
      private PatchedDataComponentMap components;
@@ -21,7 +21,7 @@
  
      public static DataResult<ItemStack> validateStrict(final ItemStack itemStack) {
          DataResult<?> result = validateComponents(itemStack.getComponents());
-@@ -844,11 +_,11 @@
+@@ -850,11 +_,11 @@
      }
  
      public static boolean isSameItem(final ItemStack a, final ItemStack b) {
@@ -35,7 +35,7 @@
      }
  
      public static boolean matchesIgnoringComponents(final ItemStack a, final ItemStack b, final Predicate<DataComponentType<?>> ignoredPredicate) {
-@@ -967,15 +_,18 @@
+@@ -973,15 +_,18 @@
  
      // CraftBukkit start
      public void restorePatch(DataComponentPatch datacomponentpatch) {
@@ -54,7 +54,7 @@
          return this.components.set(value);
      }
  
-@@ -993,11 +_,13 @@
+@@ -999,11 +_,13 @@
      }
  
      public <T> @Nullable T remove(final DataComponentType<? extends T> type) {
@@ -68,7 +68,7 @@
          this.components.applyPatch(patch);
          Optional<Error<ItemStack>> validationError = validateStrict(this).error();
          if (validationError.isPresent()) {
-@@ -1007,10 +_,12 @@
+@@ -1013,10 +_,12 @@
      }
  
      public void applyComponents(final DataComponentPatch patch) {
@@ -81,7 +81,7 @@
          this.components.setAll(components);
      }
  
-@@ -1246,10 +_,13 @@
+@@ -1252,10 +_,13 @@
      // CraftBukkit start
      @Deprecated
      public void setItem(Item item) {
@@ -95,9 +95,17 @@
          this.applyComponents(patch);
          // Paper end - change base component prototype
      }
-@@ -1305,6 +_,11 @@
+@@ -1310,7 +_,19 @@
+         return this.getCount();
      }
  
++    // Canvas start - cache item max stack size
++    @Override
++    public int getMaxStackSize() {
++        return this.isEmpty() ? 1 : this.components.getMaxStackSize();
++    }
++    // Canvas end - cache item max stack size
++
      public void setCount(final int count) {
 +        // Canvas start - optimize equipment checks
 +        if (count != this.count) {
