@@ -4719,10 +4719,10 @@ index 0000000000000000000000000000000000000000..6895b52f9cf84cd29355dfd1abb348f7
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa39e474d76a3e80635814b7120d12a40aa389a1
+index 0000000000000000000000000000000000000000..5af87873a26164197421aa08a7e9ff14aed88c9d
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,285 @@
 +package io.canvasmc.canvas.threadedregions.world.waypoints;
 +
 +import ca.spottedleaf.moonrise.common.util.TickThread;
@@ -4830,13 +4830,14 @@ index 0000000000000000000000000000000000000000..aa39e474d76a3e80635814b7120d12a4
 +
 +    @Override
 +    public void untrackWaypoint(final WaypointTransmitter waypoint) {
++        if (!waypoints.remove(waypoint) && !(waypoint instanceof ServerPlayer)) {
++            return;
++        }
 +        for (final ServerPlayer trackedPlayer : players) {
 +            trackedPlayer.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer entityPlayer) -> {
 +                disconnectWaypoint(waypoint, entityPlayer);
 +            });
 +        }
-+
-+        waypoints.remove(waypoint);
 +    }
 +
 +    // note: this should be called on the "player" param
