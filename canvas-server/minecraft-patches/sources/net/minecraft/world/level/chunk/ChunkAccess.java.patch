@@ -340,6 +340,23 @@
      }
  
      @Override
+@@ -364,6 +_,16 @@
+         return this.unsaved || this.persistentDataContainer.dirty(); // CraftBukkit - SPIGOT-6814: chunk is unsaved if pdc was mutated
+     }
+ 
++    // Canvas start - skip saving unchanged chunks
++    // a chunk read off its region has no ticks queued yet
++    public final void canvas$markReadSaved() {
++        if (this.unsaved) {
++            this.unsaved = false;
++            this.persistentDataContainer.dirty(false);
++        }
++    }
++    // Canvas end - skip saving unchanged chunks
++
+     public abstract ChunkStatus getPersistedStatus();
+ 
+     public ChunkStatus getHighestGeneratedStatus() {
 @@ -393,7 +_,7 @@
  
      public void setBlockEntityNbt(final CompoundTag entityTag) {
@@ -349,7 +366,7 @@
              this.pendingBlockEntities.put(posFromTag, entityTag);
          }
      }
-@@ -454,6 +_,7 @@
+@@ -461,6 +_,7 @@
  
      public void incrementInhabitedTime() {
          this.inhabitedTime++;
