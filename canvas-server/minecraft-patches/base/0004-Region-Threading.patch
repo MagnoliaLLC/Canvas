@@ -7697,7 +7697,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b08506b15c31
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
-@@ -0,0 +1,906 @@
+@@ -0,0 +1,938 @@
 +package io.papermc.paper.threadedregions;
 +
 +import alternate.current.wire.WireHandler;
@@ -7813,6 +7813,11 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +            for (final Entity entity : from.loadedEntities) {
 +                into.loadedEntities.add(entity);
 +            }
++            // Canvas start - optimize passenger desync check
++            for (final Entity vehicle : from.vehicles) {
++                into.vehicles.add(vehicle);
++            }
++            // Canvas end - optimize passenger desync check
 +            for (final Iterator<Entity> iterator = from.entityTickList.unsafeIterator(); iterator.hasNext();) {
 +                into.entityTickList.add(iterator.next());
 +            }
@@ -7923,6 +7928,11 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +                if (from.loadedEntities.contains(entity)) {
 +                    into.loadedEntities.add(entity);
 +                }
++                // Canvas start - optimize passenger desync check
++                if (from.vehicles.contains(entity)) {
++                    into.vehicles.add(entity);
++                }
++                // Canvas end - optimize passenger desync check
 +                // note: navigatingMobs is a subset of allEntities
 +                if (entity instanceof Mob mob && from.navigatingMobs.contains(mob)) {
 +                    into.navigatingMobs.add(mob);
@@ -8073,6 +8083,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +    public final io.papermc.paper.threadedregions.EntityScheduler.EntitySchedulerTickList entitySchedulerTickList = new io.papermc.paper.threadedregions.EntityScheduler.EntitySchedulerTickList();
 +    private final ReferenceList<Entity> allEntities = new ReferenceList<>(EMPTY_ENTITY_ARRAY);
 +    private final ReferenceList<Entity> loadedEntities = new ReferenceList<>(EMPTY_ENTITY_ARRAY);
++    private final ReferenceList<Entity> vehicles = new ReferenceList<>(EMPTY_ENTITY_ARRAY); // Canvas - optimize passenger desync check
 +    private final IteratorSafeOrderedReferenceSet<Entity> entityTickList = new IteratorSafeOrderedReferenceSet<>();
 +    private final IteratorSafeOrderedReferenceSet<Mob> navigatingMobs = new IteratorSafeOrderedReferenceSet<>();
 +    public ReferenceList<Entity> trackerEntities = new ReferenceList<>(EMPTY_ENTITY_ARRAY); // Moonrise - entity tracker
@@ -8369,6 +8380,25 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +        return Arrays.copyOf(this.allEntities.getRawData(), this.allEntities.size(), Entity[].class);
 +    }
 +
++    // Canvas start - optimize passenger desync check
++    public void addVehicle(final Entity vehicle) {
++        this.vehicles.add(vehicle);
++    }
++
++    public Entity @NonNull [] getVehiclesCopy() {
++        final Entity[] vehicles = Arrays.copyOf(this.vehicles.getRawData(), this.vehicles.size(), Entity[].class);
++        int kept = 0;
++        for (final Entity vehicle : vehicles) {
++            if (vehicle.canvas$worldData != this || !vehicle.isVehicle()) {
++                this.vehicles.remove(vehicle);
++                continue;
++            }
++            vehicles[kept++] = vehicle;
++        }
++        return kept == vehicles.length ? vehicles : Arrays.copyOf(vehicles, kept);
++    }
++    // Canvas end - optimize passenger desync check
++
 +    public List<ServerPlayer> getLocalPlayers() {
 +        return this.localPlayers;
 +    }
@@ -8435,6 +8465,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +        }
 +        if (this.allEntities.add(entity)) {
 +            entity.canvas$worldData = this; // Canvas - optimize thread check
++            if (entity.isVehicle()) this.vehicles.add(entity); // Canvas - optimize passenger desync check
 +            if (entity instanceof ServerPlayer player) {
 +                this.localPlayers.add(player);
 +                player.getBukkitEntity().updateRegion(this);
@@ -8453,6 +8484,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +        }
 +        if (this.allEntities.remove(entity)) {
 +            entity.canvas$worldData = null; // Canvas - optimize thread check
++            this.vehicles.remove(entity); // Canvas - optimize passenger desync check
 +            if (entity instanceof ServerPlayer player) {
 +                this.localPlayers.remove(player);
 +                player.getBukkitEntity().updateRegion(null);
@@ -14306,7 +14338,7 @@ index aaafdd5b9f8da6156953ffc70518169342b119db..083814fb27b19b11375ae63b2638fa10
 +            }
 +
 +            // fix passenger desync
-+            for (final net.minecraft.world.entity.Entity entity : regionizedWorldData.getLocalEntitiesCopy()) {
++            for (final net.minecraft.world.entity.Entity entity : regionizedWorldData.getVehiclesCopy()) { // Canvas - optimize passenger desync check
 +                entity.fixPassengerDesync();
 +            }
 +        }
