@@ -35705,6 +35705,19 @@ index 07be2324a9e55e1ab30a517576bb73a78e6248d4..192fc53d4f42845031503a6e6b7d6eea
      }
  
      protected int getMaxReferences() {
+diff --git a/net/minecraft/world/level/material/FlowingFluid.java b/net/minecraft/world/level/material/FlowingFluid.java
+index e56a16bdc85ae60af2a233f90e7d12e47941251e..d0555d14a8ba948c3100be6003a49b38a2652b21 100644
+--- a/net/minecraft/world/level/material/FlowingFluid.java
++++ b/net/minecraft/world/level/material/FlowingFluid.java
+@@ -44,7 +44,7 @@ public abstract class FlowingFluid extends Fluid {
+         map.defaultReturnValue((byte)127);
+         return map;
+     });
+-    private final Map<FluidState, VoxelShape> shapes = new IdentityHashMap<>();
++    private final Map<FluidState, VoxelShape> shapes = new java.util.concurrent.ConcurrentHashMap<>(); // Canvas - region threading
+ 
+     protected FlowingFluid(final Fluid.Properties properties) {
+         super(properties);
 diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
 index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..f0c26c6610a6196cb93e245072911c8eee25c80c 100644
 --- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
