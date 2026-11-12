@@ -4787,10 +4787,10 @@ index 0000000000000000000000000000000000000000..c7378da743a02225235ae308f4d8af8c
 +}
 diff --git a/io/canvasmc/canvas/threadedregions/world/entities/EnderPearls.java b/io/canvasmc/canvas/threadedregions/world/entities/EnderPearls.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..df638cef3b9d17019e1b53a7c680e9e3251fad77
+index 0000000000000000000000000000000000000000..80de24be7395d7482b2424b3a9042811432f944f
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/world/entities/EnderPearls.java
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,247 @@
 +package io.canvasmc.canvas.threadedregions.world.entities;
 +
 +import ca.spottedleaf.concurrentutil.util.Priority;
@@ -4896,12 +4896,16 @@ index 0000000000000000000000000000000000000000..df638cef3b9d17019e1b53a7c680e9e3
 +            return;
 +        }
 +
-+        final List<Pearl> pearlsForUUID = pearls.computeIfAbsent(uuid, (ignored) -> new CopyOnWriteArrayList<>());
 +        final Pearl encoded = Pearl.of(thrownEnderpearl);
 +
-+        // remove if it's already in the list, we don't want duplicates
-+        pearlsForUUID.remove(encoded);
-+        pearlsForUUID.add(encoded);
++        pearls.compute(uuid, (_, existing) -> {
++            final List<Pearl> pearlsForUUID = existing == null ? new CopyOnWriteArrayList<>() : existing;
++
++            // remove if it's already in the list, we don't want duplicates
++            pearlsForUUID.remove(encoded);
++            pearlsForUUID.add(encoded);
++            return pearlsForUUID;
++        });
 +
 +        // mark dirty, we added a pearl(even if the pearl was present already)
 +        setDirty();
@@ -19605,7 +19609,7 @@ index 43345f18a6bd806c39c1547b0e3d3573839e1946..daf9bf680dcdf1cfa10b3529d0c7acff
      }
  }
 diff --git a/net/minecraft/server/commands/SpreadPlayersCommand.java b/net/minecraft/server/commands/SpreadPlayersCommand.java
-index 401421cb67544bbb31bf50cd71471bed6321dd3b..d6c7874029a491132168b605df866d47c1551f96 100644
+index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f58bab22d 100644
 --- a/net/minecraft/server/commands/SpreadPlayersCommand.java
 +++ b/net/minecraft/server/commands/SpreadPlayersCommand.java
 @@ -33,6 +33,45 @@ import net.minecraft.world.phys.Vec2;
@@ -19785,7 +19789,7 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..d6c7874029a491132168b605df866d47
 +                    io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueChunkTask(
 +                        level, Mth.floor(pileToCheck.x) >> 4, Mth.floor(pileToCheck.z) >> 4, () -> {
 +                            if (!pileToCheck.isSafe(level, maxY)) {
-+                                pileToCheck.randomize(random, minX, minZ, maxX, maxZ);
++                                pileToCheck.randomize(RandomSource.createThreadLocalInstance(), minX, minZ, maxX, maxZ);
 +                                invalidPositionFound.set(true);
 +                            }
 +                            future.complete(null);
@@ -30290,7 +30294,16 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..b68b9b24ff5cac89a79fd6ff925b3708
          if (!this.isRemoved() && !this.dead) {
              Entity sourceEntity = source.getEntity();
              LivingEntity killer = this.getKillCredit();
-@@ -2614,7 +2652,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1997,7 +2035,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, source.getEntity())
+             .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, source.getDirectEntity());
+         Player killerPlayer = this.getLastHurtByPlayer();
+-        if (playerKilled && killerPlayer != null) {
++        if (playerKilled && killerPlayer != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(killerPlayer)) { // Canvas - region threading
+             builder = builder.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, killerPlayer).withLuck(killerPlayer.getLuck());
+         }
+ 
+@@ -2574,7 +2612,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                          }
                      }
  
@@ -34743,7 +34756,7 @@ index c094f53b72811eb20873944a5cedeb1ab24337ee..1f17cf8dec24125754bc9690d7cce8b5
                  success = true;
              } else if (canMergeItems(current, itemStack)) {
 diff --git a/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java b/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
-index a1b0168077b83575f16dd377da2e1ba520d3bd19..a2e349bb5ab2860f67a7fda4e56f95cac1327988 100644
+index a1b0168077b83575f16dd377da2e1ba520d3bd19..3ef77569d0d69e1b30c31121c9670bba32324ea9 100644
 --- a/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
 @@ -43,9 +43,9 @@ public class SculkCatalystBlockEntity extends BlockEntity implements GameEventLi
@@ -34758,6 +34771,28 @@ index a1b0168077b83575f16dd377da2e1ba520d3bd19..a2e349bb5ab2860f67a7fda4e56f95ca
      }
  
      @Override
+@@ -126,7 +126,7 @@ public class SculkCatalystBlockEntity extends BlockEntity implements GameEventLi
+         }
+ 
+         private void tryAwardItSpreadsAdvancement(final Level level, final LivingEntity mob) {
+-            if (mob.getLastHurtByMob() instanceof ServerPlayer player) {
++            if (mob.getLastHurtByMob() instanceof ServerPlayer player && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) { // Canvas - region threading
+                 DamageSource damageSource = mob.getLastDamageSource() == null ? level.damageSources().playerAttack(player) : mob.getLastDamageSource();
+                 CriteriaTriggers.KILL_MOB_NEAR_SCULK_CATALYST.trigger(player, mob, damageSource);
+             }
+diff --git a/net/minecraft/world/level/block/entity/SculkShriekerBlockEntity.java b/net/minecraft/world/level/block/entity/SculkShriekerBlockEntity.java
+index d3a425780867320614e3c2d7bb45f25aed57336e..ce70281c4f69f9d4e0027ea5d57ec7af83f501c2 100644
+--- a/net/minecraft/world/level/block/entity/SculkShriekerBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/SculkShriekerBlockEntity.java
+@@ -121,7 +121,7 @@ public class SculkShriekerBlockEntity extends BlockEntity implements GameEventLi
+     }
+ 
+     public void tryShriek(final ServerLevel level, final @Nullable ServerPlayer player) {
+-        if (player != null) {
++        if (player != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) { // Canvas - region threading
+             BlockState state = this.getBlockState();
+             if (!state.getValue(SculkShriekerBlock.SHRIEKING)) {
+                 this.warningLevel = 0;
 diff --git a/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java b/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
 index 1b55f5fcfd9120569c73a6000708122cd11703f1..69a420a732dc741211f5588b619a87b5eb077fac 100644
 --- a/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
