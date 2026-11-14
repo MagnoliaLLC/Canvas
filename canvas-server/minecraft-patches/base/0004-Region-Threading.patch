@@ -32017,10 +32017,10 @@ index 944236b4d2e8f9c397f5b29faf86e36fa598e1c6..cc0565fd3cab14aa627eba1842e73314
                          level.onReputationEvent(ReputationEventType.ZOMBIE_VILLAGER_CURED, player, villager);
                      }
 diff --git a/net/minecraft/world/entity/npc/CatSpawner.java b/net/minecraft/world/entity/npc/CatSpawner.java
-index 11ee0b42c8d6f3cff49405f1bce43ebd6b204feb..9a982ac2ba00aeb6fe7a02b162694b5cd9deb5dc 100644
+index 11ee0b42c8d6f3cff49405f1bce43ebd6b204feb..3c2fc4cdafbb88e394976e8a78dfb8744ac23da9 100644
 --- a/net/minecraft/world/entity/npc/CatSpawner.java
 +++ b/net/minecraft/world/entity/npc/CatSpawner.java
-@@ -17,14 +17,17 @@ import net.minecraft.world.phys.AABB;
+@@ -17,15 +17,18 @@ import net.minecraft.world.phys.AABB;
  
  public class CatSpawner implements CustomSpawner {
      private static final int TICK_DELAY = 1200;
@@ -32032,17 +32032,18 @@ index 11ee0b42c8d6f3cff49405f1bce43ebd6b204feb..9a982ac2ba00aeb6fe7a02b162694b5c
 -        this.nextTick--;
 -        if (this.nextTick <= 0) {
 -            this.nextTick = 1200;
--            Player player = level.getRandomPlayer();
 +        // Folia start - region threading
 +        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = level.getCurrentWorldData();
 +        worldData.catSpawnerNextTick--;
 +        if (worldData.catSpawnerNextTick <= 0) {
 +            worldData.catSpawnerNextTick = 1200;
-+            Player player = worldData.getRandomLocalPlayer(); // Canvas - region threading
+             Player player = level.getRandomPlayer();
+-            if (player != null) {
 +        // Folia end - region threading
-             if (player != null) {
++            if (player != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) { // Canvas - region threading
                  RandomSource random = level.getRandom();
                  int x = (8 + random.nextInt(24)) * (random.nextBoolean() ? -1 : 1);
+                 int z = (8 + random.nextInt(24)) * (random.nextBoolean() ? -1 : 1);
 diff --git a/net/minecraft/world/entity/npc/villager/AbstractVillager.java b/net/minecraft/world/entity/npc/villager/AbstractVillager.java
 index b7999a2777d1f525821ee497701c5501198ecf54..fe507984bb30d6d8bc858786cef82bc5586a0980 100644
 --- a/net/minecraft/world/entity/npc/villager/AbstractVillager.java
@@ -32096,10 +32097,10 @@ index afc90736085ff36f10ce4b4e5d63f6d455761c5b..dd293567aac419f21b445a52b597042b
              });
          }
 diff --git a/net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner.java b/net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner.java
-index 85e7215cd8b245c82d7135934b53e87056c5db0c..e2355dd5df272d01d177c7a4d6bee117decba701 100644
+index 85e7215cd8b245c82d7135934b53e87056c5db0c..cea3c94b06745de8f52ee88a80b24aa0d6af981a 100644
 --- a/net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner.java
 +++ b/net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner.java
-@@ -29,30 +29,29 @@ public class WanderingTraderSpawner implements CustomSpawner {
+@@ -29,34 +29,35 @@ public class WanderingTraderSpawner implements CustomSpawner {
      private static final int SPAWN_CHANCE_INCREASE = 25;
      private static final int SPAWN_ONE_IN_X_CHANCE = 10;
      private static final int NUMBER_OF_SPAWN_ATTEMPTS = 10;
@@ -32140,7 +32141,13 @@ index 85e7215cd8b245c82d7135934b53e87056c5db0c..e2355dd5df272d01d177c7a4d6bee117
                  int spawnDelay = data.spawnDelay() - level.paperConfig().entities.spawning.wanderingTrader.spawnMinuteLength;
                  data.setSpawnDelay(spawnDelay);
                  if (spawnDelay <= 0) {
-@@ -67,20 +66,23 @@ public class WanderingTraderSpawner implements CustomSpawner {
+                     data.setSpawnDelay(level.paperConfig().entities.spawning.wanderingTrader.spawnDayLength);
++                    final Player player = level.getRandomPlayer(); // Canvas - region threading
++                    if (player != null && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) return; // Canvas - region threading
+                     int chanceToSpawn = data.spawnChance();
+                     int newSpawnChance = Math.clamp(chanceToSpawn + level.paperConfig().entities.spawning.wanderingTrader.spawnChanceFailureIncrement, level.paperConfig().entities.spawning.wanderingTrader.spawnChanceMin, level.paperConfig().entities.spawning.wanderingTrader.spawnChanceMax);
+                     data.setSpawnChance(newSpawnChance);
+@@ -67,20 +68,23 @@ public class WanderingTraderSpawner implements CustomSpawner {
                          }
                      }
                  }
@@ -35574,7 +35581,7 @@ index 25dff45d0ee231fc525b50b7b4efa3cd1afc3936..293b5aad12fd30a689e830922bdf2cdc
      }
  
 diff --git a/net/minecraft/world/level/levelgen/PatrolSpawner.java b/net/minecraft/world/level/levelgen/PatrolSpawner.java
-index 002b721958e2b990d6bd902a562338e55ceb2f54..b3b6e756ee9d8beca97227f6b1fa217361b06f26 100644
+index 002b721958e2b990d6bd902a562338e55ceb2f54..9d6d53abba6d2af1bb7133ca5005afbe59c78a4b 100644
 --- a/net/minecraft/world/level/levelgen/PatrolSpawner.java
 +++ b/net/minecraft/world/level/levelgen/PatrolSpawner.java
 @@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
@@ -35586,7 +35593,7 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..b3b6e756ee9d8beca97227f6b1fa2173
  
      @Override
      public void tick(final ServerLevel level, final boolean spawnEnemies) {
-@@ -22,14 +22,15 @@ public class PatrolSpawner implements CustomSpawner {
+@@ -22,14 +22,17 @@ public class PatrolSpawner implements CustomSpawner {
          if (spawnEnemies) {
              if (level.getGameRules().get(GameRules.SPAWN_PATROLS)) {
                  RandomSource random = level.getRandom();
@@ -35594,17 +35601,19 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..b3b6e756ee9d8beca97227f6b1fa2173
                  // this.nextTick--;
                  // Paper start - Pillager patrol spawn settings and per player options
 -                int playerCount = level.players().size();
-+                int playerCount = worldData.getLocalPlayers().size(); // Folia & Canvas - region threading
++                final net.minecraft.server.level.ServerPlayer[] players = level.players().toArray(new net.minecraft.server.level.ServerPlayer[0]); // Canvas - region threading
++                int playerCount = players.length; // Canvas - region threading
                  if (playerCount < 1) {
                      return;
                  }
  
 -                net.minecraft.server.level.ServerPlayer player = level.players().get(random.nextInt(playerCount));
-+                net.minecraft.server.level.ServerPlayer player = worldData.getLocalPlayers().get(random.nextInt(playerCount)); // Folia & Canvas - region threading
++                net.minecraft.server.level.ServerPlayer player = players[random.nextInt(playerCount)]; // Canvas - region threading
++                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) return; // Canvas - region threading
                  if (player.isSpectator()) {
                      return;
                  }
-@@ -39,8 +40,8 @@ public class PatrolSpawner implements CustomSpawner {
+@@ -39,8 +42,8 @@ public class PatrolSpawner implements CustomSpawner {
                      --player.patrolSpawnDelay;
                      patrolSpawnDelay = player.patrolSpawnDelay;
                  } else {
@@ -35615,7 +35624,7 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..b3b6e756ee9d8beca97227f6b1fa2173
                  }
                  if (patrolSpawnDelay <= 0) {
                      long dayCount;
-@@ -56,7 +57,7 @@ public class PatrolSpawner implements CustomSpawner {
+@@ -56,7 +59,7 @@ public class PatrolSpawner implements CustomSpawner {
                      if (level.paperConfig().entities.behavior.pillagerPatrols.spawnDelay.perPlayer) {
                          player.patrolSpawnDelay += level.paperConfig().entities.behavior.pillagerPatrols.spawnDelay.ticks + random.nextInt(1200);
                      } else {
