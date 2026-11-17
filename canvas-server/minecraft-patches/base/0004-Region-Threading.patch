@@ -3546,10 +3546,10 @@ index 0000000000000000000000000000000000000000..6bbd878f80cf9f94c67ba42993b5619b
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/canvasmc/canvas/threadedregions/world/WorldShutdownThread.java b/io/canvasmc/canvas/threadedregions/world/WorldShutdownThread.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..832cca4b2ab486955cba98cd4ffd5b91c5fe3394
+index 0000000000000000000000000000000000000000..c7378da743a02225235ae308f4d8af8cc7b7eba3
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/world/WorldShutdownThread.java
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,252 @@
 +package io.canvasmc.canvas.threadedregions.world;
 +
 +import com.google.common.base.Preconditions;
@@ -3613,6 +3613,19 @@ index 0000000000000000000000000000000000000000..832cca4b2ab486955cba98cd4ffd5b91
 +        final List<ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData>>
 +            regions = theWaiter.get();
 +        LOGGER.info("Beginning shutdown of {}", getWorldName());
++
++        // players still on their way into this world will never be placed
++        // now that its regions stopped, so we send them back
++
++        for (final ServerLevel.PendingTeleport pendingTeleport : this.level.removeAllRegionTeleports()) {
++            final net.minecraft.world.entity.Entity.EntityTreeNode passengerTree = pendingTeleport.rootVehicle();
++            if (passengerTree.hasPlayer()) {
++                // this thread passes every ownership check, so the chunk loads of the world it goes back to run on the global tick
++                RegionizedServer.getInstance().addTask(pendingTeleport.placeBack());
++            } else {
++                this.level.pushPendingTeleport(pendingTeleport);
++            }
++        }
 +
 +        // we have to do the following in the following order:
 +
@@ -19411,7 +19424,7 @@ index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..15f2e0e41cecf708e76650ea6b3081cd
 +                        Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
 +                        // Canvas start - region threading
 +                        (entity) -> {
-+                            if (lookAt != null) {
++                            if (lookAt != null && entity != null) {
 +                                lookAt.perform(source, entity);
 +                            }
 +                        }
@@ -21777,7 +21790,7 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..1a7b14dff357af17b0f6164109a117d7
      }
 +    // Canvas end - region threading
  
-+    public record PendingTeleport(Entity.EntityTreeNode rootVehicle, Vec3 to) {}
++    public record PendingTeleport(Entity.EntityTreeNode rootVehicle, Vec3 to, Runnable placeBack) {} // Canvas - region threading
 +    private final it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<PendingTeleport> pendingTeleports = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
 +
 +    // Canvas start - region threading
@@ -26962,10 +26975,15 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
          // Paper end - Forward CraftEntity in teleport command
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
-@@ -4169,7 +4310,1417 @@ public abstract class Entity
+@@ -4169,198 +4310,1703 @@ public abstract class Entity
          this.portalProcess = oldEntity.portalProcess;
      }
  
+-    public @Nullable Entity teleport(TeleportTransition transition) { // Paper - remove param final
+-        // Paper start - Fix item duplication and teleport issues
+-        if ((!this.isAlive() || !this.valid) && (transition.newLevel() != this.level)) {
+-            LOGGER.warn("Illegal Entity Teleport {} to {}:{}", this, transition.newLevel(), transition.position(), new Throwable());
+-            return null;
 +    // Folia & Canvas start - region threading
 +    public static class EntityTreeNode {
 +        public Entity root;
@@ -26979,7 +26997,24 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +        public EntityTreeNode(final @Nullable EntityTreeNode parent, final Entity root) {
 +            this.parent = parent;
 +            this.root = root;
-+        }
+         }
+-        // Paper end - Fix item duplication and teleport issues
+-        if (this.level() instanceof ServerLevel serverLevel && !this.isRemoved()) {
+-            // CraftBukkit start
+-            PositionMoveRotation absolutePosition = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives());
+-            Vec3 velocity = absolutePosition.deltaMovement(); // Paper
+-            org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(absolutePosition.position(), transition.newLevel(), absolutePosition.yRot(), absolutePosition.xRot());
+-            // Paper start - gateway-specific teleport event
+-            final org.bukkit.event.entity.EntityTeleportEvent teleEvent;
+-            if (this.portalProcess != null && this.portalProcess.isSamePortal(((net.minecraft.world.level.block.EndGatewayBlock) Blocks.END_GATEWAY)) && this.level.getBlockEntity(this.portalProcess.getEntryPosition()) instanceof net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity theEndGatewayBlockEntity) {
+-                teleEvent = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), to, new org.bukkit.craftbukkit.block.CraftEndGateway(to.getWorld(), theEndGatewayBlockEntity, true));
+-                teleEvent.callEvent();
+-            } else {
+-                teleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTeleportEvent(this, to);
+-            }
+-            // Paper end - gateway-specific teleport event
+-            if (teleEvent.isCancelled() || teleEvent.getTo() == null) {
+-                return null;
 +
 +        public EntityTreeNode(final EntityTreeNode parent, final Entity root, final EntityTreeNode[] passengers) {
 +            this.parent = parent;
@@ -27003,7 +27038,12 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                for (final EntityTreeNode passenger : passengers) {
 +                    ret.add(passenger);
 +                }
-+            }
+             }
+-            if (!to.equals(teleEvent.getTo())) {
+-                to = teleEvent.getTo();
+-                transition = transition.withChangedLocation(to).withVelocity(Vec3.ZERO).withRelatives(Set.of());
+-                // Paper start - Call EntityPortalExitEvent
+-                velocity = Vec3.ZERO;
 +
 +            return ret;
 +        }
@@ -27027,19 +27067,66 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                }
 +
 +                curr.root.passengers = ImmutableList.copyOf(newPassengers);
-+            }
+             }
+-            if (this.portalProcess != null) { // if in a portal
+-                org.bukkit.entity.Entity bukkitEntity = this.getBukkitEntity();
+-                org.bukkit.util.Vector before = bukkitEntity.getVelocity();
+-                org.bukkit.util.Vector after = org.bukkit.craftbukkit.util.CraftVector.toBukkit(velocity);
+-                org.bukkit.event.entity.EntityPortalExitEvent event = new org.bukkit.event.entity.EntityPortalExitEvent(
+-                    bukkitEntity,
+-                    bukkitEntity.getLocation(), to.clone(),
+-                    before, after
+-                );
+-                event.callEvent();
 +        }
-+
+ 
+-                // Only change the target if actually needed, since we reset relative flags
+-                if (event.isCancelled() || !to.equals(event.getTo()) || !after.equals(event.getAfter())) {
+-                    if (event.isCancelled() || event.getTo() == null) {
+-                        org.bukkit.World toWorld = to.getWorld();
+-                        to = event.getFrom().clone();
+-                        to.setWorld(toWorld); // cancelling doesn't cancel the teleport just the position/velocity (old quirk)
+-                        velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getBefore());
+-                    } else {
+-                        to = event.getTo().clone();
+-                        velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getAfter());
 +        public void addTracker() {
 +            for (final EntityTreeNode node : this.getFullTree()) {
 +                if (node.root.moonrise$getTrackedEntity() != null) {
 +                    for (final ServerPlayer player : node.root.level.getLocalPlayers()) {
 +                        node.root.moonrise$getTrackedEntity().updatePlayer(player);
-+                    }
-+                }
-+            }
+                     }
+-                    transition = transition.withChangedLocation(to).withRelatives(Set.of()).withVelocity(velocity);
+                 }
+             }
+-            if (this.isRemoved()) {
+-                return null;
+-            }
+-            // Paper end - Call EntityPortalExitEvent
+-            // CraftBukkit end
+-            ServerLevel newLevel = transition.newLevel();
+-            boolean otherDimension = newLevel.dimension() != serverLevel.dimension();
+-            if (!transition.asPassenger()) {
+-                this.stopRiding();
 +        }
 +
++        public boolean hasPlayer() {
++            for (final EntityTreeNode node : this.getFullTree()) {
++                if (node.root instanceof ServerPlayer) {
++                    return true;
++                }
+             }
+ 
+-            return otherDimension ? this.teleportCrossDimension(serverLevel, newLevel, transition) : this.teleportSameDimension(serverLevel, transition);
+-        } else {
+-            return null;
++            return false;
+         }
+-    }
+ 
+-    private Entity teleportSameDimension(final ServerLevel level, final TeleportTransition transition) {
+-        for (Entity passenger : this.getPassengers()) {
+-            passenger.teleport(this.calculatePassengerTransition(transition, passenger));
 +        public void clearTracker() {
 +            for (final EntityTreeNode node : this.getFullTree()) {
 +                if (node.root.moonrise$getTrackedEntity() != null) {
@@ -27049,23 +27136,37 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                    }
 +                }
 +            }
-+        }
-+
+         }
+ 
+-        this.teleportSetPosition(PositionMoveRotation.of(transition), transition.relatives());
+-        if (!transition.asPassenger()) {
+-            this.sendTeleportTransitionToPlayers(level, transition);
 +        public void adjustRiders(final boolean teleport) {
 +            this.adjustRiders(teleport, false);
-+        }
-+
+         }
+ 
+-        transition.postTeleportTransition().onTransition(this);
+-        return this;
+-    }
 +        public void adjustRiders(final boolean teleport, final boolean trackVehicleMoveStats) {
 +            final java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
 +            queue.add(this);
-+
+ 
+-    private @Nullable Entity teleportCrossDimension(final ServerLevel oldLevel, final ServerLevel newLevel, final TeleportTransition transition) {
+-        List<Entity> oldPassengers = this.getPassengers();
+-        List<Entity> newPassengers = new ArrayList<>(oldPassengers.size());
+-        this.ejectPassengers();
 +            EntityTreeNode curr;
 +            while ((curr = queue.pollFirst()) != null) {
 +                final EntityTreeNode[] passengers = curr.passengers;
 +                if (passengers == null) {
 +                    continue;
 +                }
-+
+ 
+-        for (Entity passenger : oldPassengers) {
+-            Entity newPassenger = passenger.teleport(this.calculatePassengerTransition(transition, passenger));
+-            if (newPassenger != null) {
+-                newPassengers.add(newPassenger);
 +                for (final EntityTreeNode passenger : passengers) {
 +                    queue.add(passenger);
 +                    // this is required to fix the riding statistics for players
@@ -27080,21 +27181,42 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                        player.checkRidingStatistics(player.getX() - x, player.getY() - y, player.getZ() - z);
 +                    }
 +                }
-+            }
-+        }
+             }
+         }
 +    }
-+
+ 
+-        Entity newEntity = this.getType().create(newLevel, EntitySpawnReason.DIMENSION_TRAVEL);
+-        if (newEntity == null) {
+-            return null;
+-        }
 +    public void repositionAllPassengers(final boolean teleport) {
 +        this.makePassengerTree().adjustRiders(teleport, true);
 +    }
-+
+ 
+-        // Paper start - Fix item duplication and teleport issues
+-        if (this instanceof Leashable leashable) {
+-            leashable.dropLeash(); // Paper drop lead
+-        }
+-        // Paper end - Fix item duplication and teleport issues
+-        newEntity.restoreFrom(this);
+-        this.removeAfterChangingDimensions();
+-        newEntity.teleportSetPosition(PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives());
+-        if (this.inWorld) newLevel.addDuringTeleport(newEntity); // CraftBukkit - Don't spawn the new entity if the current entity isn't spawned
 +    protected EntityTreeNode makePassengerTree() {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot read passengers off of the main thread");
-+
+ 
+-        for (Entity newPassenger : newPassengers) {
+-            newPassenger.startRiding(newEntity, true, false);
+-        }
 +        final EntityTreeNode root = new EntityTreeNode(null, this);
 +        final java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
 +        queue.add(root);
-+
+ 
+-        newLevel.resetEmptyTime();
+-        transition.postTeleportTransition().onTransition(newEntity);
+-        this.teleportSpectators(transition, oldLevel);
+-        return newEntity;
+-    }
 +        EntityTreeNode curr;
 +        while ((curr = queue.pollFirst()) != null) {
 +            final Entity vehicle = curr.root;
@@ -27102,7 +27224,12 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +            if (passengers.isEmpty()) {
 +                continue;
 +            }
-+
+ 
+-    protected void teleportSpectators(final TeleportTransition transition, final ServerLevel oldLevel) {
+-        for (ServerPlayer serverPlayer : List.copyOf(oldLevel.players())) {
+-            if (serverPlayer.getCamera() == this) {
+-                serverPlayer.teleport(transition);
+-                serverPlayer.setCamera(null);
 +            final EntityTreeNode[] treePassengers = new EntityTreeNode[passengers.size()];
 +            curr.passengers = treePassengers;
 +
@@ -27110,15 +27237,47 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                final Entity passenger = passengers.get(i);
 +
 +                queue.addLast(treePassengers[i] = new EntityTreeNode(curr, passenger));
-+            }
-+        }
-+
+             }
+         }
+-    }
+ 
+-    private TeleportTransition calculatePassengerTransition(final TeleportTransition transition, final Entity passenger) {
+-        float passengerYRot = transition.yRot() + (transition.relatives().contains(Relative.Y_ROT) ? 0.0F : passenger.getYRot() - this.getYRot());
+-        float passengerXRot = transition.xRot() + (transition.relatives().contains(Relative.X_ROT) ? 0.0F : passenger.getXRot() - this.getXRot());
+-        // Paper start - reposition entity as rider when teleporting via API call
+-        // This change is mostly required for plugins teleporting entities *every* tick with passengers, specifically player passengers.
+-        // The relative teleport of players, which base their location on the server -> client -> server teleport packet cycle, means player
+-        // positions can quickly be desynced from their rider position, leading to infinitely growing offsets from their vehicle.
+-        // The addition to the teleport transition allows existing callers to this method to not accidentally mutate the entity state.
+-        if (transition.passengerTeleportationMode() == TeleportTransition.PassengerTeleportationMode.POSITION_RIDER) this.positionRider(passenger);
+-        // Paper end - reposition entity as rider when teleporting via API call
+-        Vec3 passengerOffset = passenger.position().subtract(this.position());
+-        Vec3 passengerPos = transition.position()
+-            .add(
+-                transition.relatives().contains(Relative.X) ? 0.0 : passengerOffset.x(),
+-                transition.relatives().contains(Relative.Y) ? 0.0 : passengerOffset.y(),
+-                transition.relatives().contains(Relative.Z) ? 0.0 : passengerOffset.z()
+-            );
+-        return transition.withPosition(passengerPos).withRotation(passengerYRot, passengerXRot).transitionAsPassenger();
 +        return root;
-+    }
-+
+     }
+ 
+-    private void sendTeleportTransitionToPlayers(final ServerLevel serverLevel, final TeleportTransition transition) {
+-        Entity controller = this.getControllingPassenger();
+-        List<Entity> passengers = this.getIndirectPassengersStream().toList();
 +    protected EntityTreeNode detachPassengers() {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot adjust passengers/vehicle off of the main thread");
-+
+ 
+-        for (Entity passenger : passengers) {
+-            if (passenger instanceof ServerPlayer player) {
+-                if (controller != null && player.getId() == controller.getId()) {
+-                    player.connection
+-                        .send(
+-                            ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(transition), transition.relatives(), this.onGround)
+-                        );
+-                } else {
+-                    player.connection.send(ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(this), Set.of(), this.onGround));
+-                }
 +        final EntityTreeNode root = new EntityTreeNode(null, this);
 +        final java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
 +        queue.add(root);
@@ -27129,8 +27288,16 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +            final List<Entity> passengers = vehicle.passengers;
 +            if (passengers.isEmpty()) {
 +                continue;
-+            }
-+
+             }
+-        }
+ 
+-        if (!this.type.hasUpdateInterval() || this.getMoveSimulationType() == MoveSimulationType.SERVER_AND_CLIENT) {
+-            serverLevel.getChunkSource()
+-                .sendToTrackingPlayersFiltered(
+-                    this,
+-                    ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(this), Set.of(), this.onGround),
+-                    playerx -> !passengers.contains(playerx)
+-                );
 +            vehicle.passengers = ImmutableList.of();
 +
 +            final EntityTreeNode[] treePassengers = new EntityTreeNode[passengers.size()];
@@ -27142,11 +27309,13 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                passenger.vehicle = null;
 +                queue.addLast(treePassengers[i] = new EntityTreeNode(curr, passenger));
 +            }
-+        }
+         }
 +
 +        return root;
-+    }
-+
+     }
+ 
+-    public void teleportSetPosition(final PositionMoveRotation destination, final Set<Relative> relatives) {
+-        this.teleportSetPosition(PositionMoveRotation.of(this), destination, relatives);
 +    /**
 +     * This flag will perform an async load on the chunks determined by
 +     * the entity's bounding box before teleporting the entity.
@@ -27173,8 +27342,17 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +        final boolean respawning
 +    ) {
 +        destination.addDuringTeleport(this);
-+    }
-+
+     }
+ 
+-    public void teleportSetPosition(final PositionMoveRotation currentValues, final PositionMoveRotation destination, final Set<Relative> relatives) {
+-        PositionMoveRotation absoluteDestination = PositionMoveRotation.calculateAbsolute(currentValues, destination, relatives);
+-        this.setPosRaw(absoluteDestination.position().x, absoluteDestination.position().y, absoluteDestination.position().z);
+-        this.setYRot(absoluteDestination.yRot());
+-        this.setYHeadRot(absoluteDestination.yRot());
+-        this.setXRot(absoluteDestination.xRot());
+-        this.reapplyPosition();
+-        this.setOldPosAndRot();
+-        this.setDeltaMovement(absoluteDestination.deltaMovement());
 +    protected void placeSingleSync(
 +        final ServerLevel originWorld,
 +        final ServerLevel destination,
@@ -27208,7 +27386,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +            teleportHoldId
 +        );
 +
-+        final ServerLevel.PendingTeleport pendingTeleport = new ServerLevel.PendingTeleport(passengerTree, pos);
++        final ServerLevel.PendingTeleport pendingTeleport = new ServerLevel.PendingTeleport(passengerTree, pos, () -> this.placeBackAsync(passengerTree, teleportFlags, respawning, teleportComplete)); // Canvas - region threading
 +        destination.pushPendingTeleport(pendingTeleport);
 +
 +        final Runnable scheduleEntityJoin = () -> {
@@ -27270,8 +27448,9 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +        if (destination.canvas$unloadTicket.isPresent()) {
 +
 +            // destination world is unloading, we need to abort this,
-+            // the shutdown thread will clean up for us
++            // the shutdown thread will clean up anything but players for us
 +
++            this.abortPlaceInAsync(destination, posChunk, teleportHoldId, pendingTeleport, passengerTree);
 +            return;
 +        }
 +
@@ -27395,6 +27574,76 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +        return copy;
 +    }
 +
++    private void abortPlaceInAsync(
++        final ServerLevel destination,
++        final ChunkPos posChunk,
++        final Long teleportHoldId,
++        final ServerLevel.PendingTeleport pendingTeleport,
++        final EntityTreeNode passengerTree
++    ) {
++        destination.moonrise$getChunkTaskScheduler().chunkHolderManager.removeTicketAtLevel(
++            TicketType.TELEPORT_HOLD_TICKET, posChunk,
++            ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++            teleportHoldId
++        );
++
++        if (passengerTree.hasPlayer() && destination.removePendingTeleport(pendingTeleport)) {
++            pendingTeleport.placeBack().run();
++        }
++    }
++
++    public final void placeBackAsync(
++        final EntityTreeNode passengerTree,
++        final long teleportFlags,
++        final boolean respawning,
++        final java.util.function.@Nullable Consumer<Entity> teleportComplete
++    ) {
++        io.canvasmc.canvas.util.ServerLocation returnTo = null;
++
++        for (final EntityTreeNode node : passengerTree.getFullTree()) {
++            final io.canvasmc.canvas.threadedregions.world.entities.EntityRegionTransferState transferState = node.root.getRegionTransferState();
++            if (transferState != null) {
++                if (returnTo == null) {
++                    returnTo = transferState.getOrigin();
++                }
++                node.root.clearRegionTransferState();
++            }
++        }
++
++        if (returnTo == null || returnTo.level().canvas$unloadTicket.isPresent()) {
++            final ServerLevel overworld = net.minecraft.server.MinecraftServer.getServer().overworld();
++            final net.minecraft.world.level.storage.LevelData.RespawnData respawnData = overworld.getLevelData().getRespawnData();
++            returnTo = new io.canvasmc.canvas.util.ServerLocation(overworld, Vec3.atBottomCenterOf(respawnData.pos()), respawnData.yaw(), respawnData.pitch());
++        }
++
++        final List<ServerPlayer> players = new java.util.ArrayList<>();
++
++        for (final EntityTreeNode node : passengerTree.getFullTree()) {
++            if (node.root instanceof ServerPlayer player) {
++                player.setServerLevel(returnTo.level());
++                node.root.transform(returnTo.pos(), returnTo.yaw(), returnTo.pitch(), Vec3.ZERO);
++                if (!respawning) {
++                    // the client may already be loading the destination world, the rest
++                    // of the refresh needs the world's region so it waits for placement
++                    player.sendRespawnClientbound(false);
++                    players.add(player);
++                }
++            } else {
++                node.root = node.root.transformForAsyncTeleport(returnTo.level(), returnTo.pos(), returnTo.yaw(), returnTo.pitch(), Vec3.ZERO);
++            }
++        }
++
++        passengerTree.root.placeInAsync(returnTo.level(), returnTo.level(), teleportFlags | TELEPORT_FLAG_LOAD_CHUNK, passengerTree, (Entity placed) -> {
++            for (final ServerPlayer player : players) {
++                player.refresh(false);
++            }
++
++            if (teleportComplete != null) {
++                teleportComplete.accept(placed);
++            }
++        }, respawning);
++    }
++
 +    public final boolean teleportAsync(final TeleportTransition teleportTarget, final long teleportFlags,
 +                                       final java.util.function.Consumer<Entity> teleportComplete) {
 +        final PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(teleportTarget), teleportTarget.relatives());
@@ -27465,6 +27714,17 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +            if (isPassenger()) throw new TeleportValidationException("Entity is passenger");
 +        } else {
 +            if (isVehicle() || isPassenger()) throw new TeleportValidationException("Entity is passenger or vehicle");
++        }
++    }
++
++    // checked again once plugins changed the destination, letting go of a transfer state a
++    // plugin left behind first, or it refuses every later teleport of this entity
++    private void canvas$recheckCanTeleportAsync(final ServerLevel destination, final Vec3 pos, final long teleportFlags) {
++        try {
++            canvas$ensureCanTeleportAsync(destination, pos, teleportFlags);
++        } catch (final TeleportValidationException thrown) {
++            clearRegionTransferState();
++            throw thrown;
 +        }
 +    }
 +
@@ -27597,7 +27857,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +            }
 +
 +            // if plugin did something funky, kill
-+            canvas$ensureCanTeleportAsync(destination, pos, teleportFlags);
++            canvas$recheckCanTeleportAsync(destination, pos, teleportFlags);
 +        }
 +
 +        // verify and set the transfer state
@@ -27708,22 +27968,24 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +        }
 +
 +        final ServerLevel finalLevelDest = destination;
-+        final Vec3 finalPos = pos;
-+        final Float finalYaw = yaw;
-+        final Float finalPitch = pitch;
 +
 +        passengerTree.root.placeInAsync(originWorld, destination, teleportFlags, passengerTree, (entity) -> {
 +            // reset the teleporting fields, we finished the teleport
 +            clearRegionTransferState();
 +
-+            // we need to check if the entity displayed the loading screen
-+            if (entity instanceof ServerPlayer serverPlayer && displayedScreen.isTrue()) {
++            // the entity is sent back instead if the destination unloads, and the completion may move it again
++            final org.bukkit.Location bukkitTo = new org.bukkit.Location(entity.level().getWorld(), entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), entity.getXRot());
++
++            final boolean placedBack = entity.level() != finalLevelDest;
++
++            // we need to check if the entity displayed the loading screen, the place-back refreshed a sent-back player
++            if (!placedBack && entity instanceof ServerPlayer serverPlayer && displayedScreen.isTrue()) {
 +                serverPlayer.refresh(false);
 +            }
 +
-+            // now we need to run teleport completion for the teleport call
++            // now we need to run teleport completion for the teleport call, with null if the entity was sent back
 +            if (teleportComplete != null) {
-+                teleportComplete.accept(entity);
++                teleportComplete.accept(placedBack ? null : entity);
 +            }
 +
 +            // we run post event afterward because the event can call another
@@ -27735,7 +27997,6 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                io.canvasmc.canvas.event.EntityPostTeleportAsyncEvent.getHandlerList().getRegisteredListeners().length > 0
 +            ) {
 +                final org.bukkit.Location bukkitFrom = new org.bukkit.Location(originWorld.getWorld(), currPos.x, currPos.y, currPos.z, this.getYRot(), this.getXRot());
-+                final org.bukkit.Location bukkitTo = new org.bukkit.Location(finalLevelDest.getWorld(), finalPos.x, finalPos.y, finalPos.z, finalYaw == null ? 0 : finalYaw, finalPitch == null ? 0 : finalPitch);
 +
 +                new io.canvasmc.canvas.event.EntityPostTeleportAsyncEvent(
 +                    this.getBukkitEntity(), bukkitFrom, bukkitTo, cause
@@ -28215,7 +28476,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +            teleportHoldId
 +        );
 +
-+        final ServerLevel.PendingTeleport beforeFindDestination = new ServerLevel.PendingTeleport(passengerTree, initialPosition);
++        final ServerLevel.PendingTeleport beforeFindDestination = new ServerLevel.PendingTeleport(passengerTree, initialPosition, () -> passengerTree.root.placeBackAsync(passengerTree, Entity.TELEPORT_FLAG_LOAD_CHUNK, false, null)); // Canvas - region threading
 +        originWorld.pushPendingTeleport(beforeFindDestination);
 +
 +        final ca.spottedleaf.concurrentutil.completable.CallbackCompletable<TeleportTransition>
@@ -28258,13 +28519,15 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                originWorld, finalDestination, Entity.TELEPORT_FLAG_LOAD_CHUNK | (takePassengers ? Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS : 0L),
 +                passengerTree,
 +                (Entity teleported) -> {
-+                    if (info.postTeleportTransition() != null) {
++                    // sent back if the destination unloaded, so it never went through
++                    final boolean placedBack = teleported.level() != finalDestination;
++                    if (!placedBack && info.postTeleportTransition() != null) {
 +                        info.postTeleportTransition().onTransition(teleported);
 +                    }
 +
 +                    clearRegionTransferState();
 +                    if (teleportComplete != null) {
-+                        teleportComplete.accept(teleported);
++                        teleportComplete.accept(placedBack ? null : teleported);
 +                    }
 +
 +                    // check if the entity is the same region, since the teleport complete
@@ -28275,7 +28538,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +                        io.canvasmc.canvas.event.EntityPostPortalAsyncEvent.getHandlerList().getRegisteredListeners().length > 0
 +                    ) {
 +                        new io.canvasmc.canvas.event.EntityPostPortalAsyncEvent(
-+                            this.getBukkitEntity(), originWorld.getWorld(), finalDestination.getWorld(),
++                            this.getBukkitEntity(), originWorld.getWorld(), teleported.level().getWorld(),
 +                            switch (type) {
 +                                case END -> org.bukkit.PortalType.ENDER;
 +                                case NETHER -> org.bukkit.PortalType.NETHER;
@@ -28371,16 +28634,207 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
 +    }
 +
 +    // Folia & Canvas end - region threading
-     public @Nullable Entity teleport(TeleportTransition transition) { // Paper - remove param final
++    public @Nullable Entity teleport(TeleportTransition transition) { // Paper - remove param final
 +        // Folia start - region threading
 +        if (true) {
 +            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
 +        }
 +        // Folia end - region threading
-         // Paper start - Fix item duplication and teleport issues
-         if ((!this.isAlive() || !this.valid) && (transition.newLevel() != this.level)) {
-             LOGGER.warn("Illegal Entity Teleport {} to {}:{}", this, transition.newLevel(), transition.position(), new Throwable());
-@@ -4388,6 +5939,12 @@ public abstract class Entity
++        // Paper start - Fix item duplication and teleport issues
++        if ((!this.isAlive() || !this.valid) && (transition.newLevel() != this.level)) {
++            LOGGER.warn("Illegal Entity Teleport {} to {}:{}", this, transition.newLevel(), transition.position(), new Throwable());
++            return null;
++        }
++        // Paper end - Fix item duplication and teleport issues
++        if (this.level() instanceof ServerLevel serverLevel && !this.isRemoved()) {
++            // CraftBukkit start
++            PositionMoveRotation absolutePosition = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives());
++            Vec3 velocity = absolutePosition.deltaMovement(); // Paper
++            org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(absolutePosition.position(), transition.newLevel(), absolutePosition.yRot(), absolutePosition.xRot());
++            // Paper start - gateway-specific teleport event
++            final org.bukkit.event.entity.EntityTeleportEvent teleEvent;
++            if (this.portalProcess != null && this.portalProcess.isSamePortal(((net.minecraft.world.level.block.EndGatewayBlock) Blocks.END_GATEWAY)) && this.level.getBlockEntity(this.portalProcess.getEntryPosition()) instanceof net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity theEndGatewayBlockEntity) {
++                teleEvent = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), to, new org.bukkit.craftbukkit.block.CraftEndGateway(to.getWorld(), theEndGatewayBlockEntity, true));
++                teleEvent.callEvent();
++            } else {
++                teleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTeleportEvent(this, to);
++            }
++            // Paper end - gateway-specific teleport event
++            if (teleEvent.isCancelled() || teleEvent.getTo() == null) {
++                return null;
++            }
++            if (!to.equals(teleEvent.getTo())) {
++                to = teleEvent.getTo();
++                transition = transition.withChangedLocation(to).withVelocity(Vec3.ZERO).withRelatives(Set.of());
++                // Paper start - Call EntityPortalExitEvent
++                velocity = Vec3.ZERO;
++            }
++            if (this.portalProcess != null) { // if in a portal
++                org.bukkit.entity.Entity bukkitEntity = this.getBukkitEntity();
++                org.bukkit.util.Vector before = bukkitEntity.getVelocity();
++                org.bukkit.util.Vector after = org.bukkit.craftbukkit.util.CraftVector.toBukkit(velocity);
++                org.bukkit.event.entity.EntityPortalExitEvent event = new org.bukkit.event.entity.EntityPortalExitEvent(
++                    bukkitEntity,
++                    bukkitEntity.getLocation(), to.clone(),
++                    before, after
++                );
++                event.callEvent();
++
++                // Only change the target if actually needed, since we reset relative flags
++                if (event.isCancelled() || !to.equals(event.getTo()) || !after.equals(event.getAfter())) {
++                    if (event.isCancelled() || event.getTo() == null) {
++                        org.bukkit.World toWorld = to.getWorld();
++                        to = event.getFrom().clone();
++                        to.setWorld(toWorld); // cancelling doesn't cancel the teleport just the position/velocity (old quirk)
++                        velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getBefore());
++                    } else {
++                        to = event.getTo().clone();
++                        velocity = org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getAfter());
++                    }
++                    transition = transition.withChangedLocation(to).withRelatives(Set.of()).withVelocity(velocity);
++                }
++            }
++            if (this.isRemoved()) {
++                return null;
++            }
++            // Paper end - Call EntityPortalExitEvent
++            // CraftBukkit end
++            ServerLevel newLevel = transition.newLevel();
++            boolean otherDimension = newLevel.dimension() != serverLevel.dimension();
++            if (!transition.asPassenger()) {
++                this.stopRiding();
++            }
++
++            return otherDimension ? this.teleportCrossDimension(serverLevel, newLevel, transition) : this.teleportSameDimension(serverLevel, transition);
++        } else {
++            return null;
++        }
++    }
++
++    private Entity teleportSameDimension(final ServerLevel level, final TeleportTransition transition) {
++        for (Entity passenger : this.getPassengers()) {
++            passenger.teleport(this.calculatePassengerTransition(transition, passenger));
++        }
++
++        this.teleportSetPosition(PositionMoveRotation.of(transition), transition.relatives());
++        if (!transition.asPassenger()) {
++            this.sendTeleportTransitionToPlayers(level, transition);
++        }
++
++        transition.postTeleportTransition().onTransition(this);
++        return this;
++    }
++
++    private @Nullable Entity teleportCrossDimension(final ServerLevel oldLevel, final ServerLevel newLevel, final TeleportTransition transition) {
++        List<Entity> oldPassengers = this.getPassengers();
++        List<Entity> newPassengers = new ArrayList<>(oldPassengers.size());
++        this.ejectPassengers();
++
++        for (Entity passenger : oldPassengers) {
++            Entity newPassenger = passenger.teleport(this.calculatePassengerTransition(transition, passenger));
++            if (newPassenger != null) {
++                newPassengers.add(newPassenger);
++            }
++        }
++
++        Entity newEntity = this.getType().create(newLevel, EntitySpawnReason.DIMENSION_TRAVEL);
++        if (newEntity == null) {
++            return null;
++        }
++
++        // Paper start - Fix item duplication and teleport issues
++        if (this instanceof Leashable leashable) {
++            leashable.dropLeash(); // Paper drop lead
++        }
++        // Paper end - Fix item duplication and teleport issues
++        newEntity.restoreFrom(this);
++        this.removeAfterChangingDimensions();
++        newEntity.teleportSetPosition(PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives());
++        if (this.inWorld) newLevel.addDuringTeleport(newEntity); // CraftBukkit - Don't spawn the new entity if the current entity isn't spawned
++
++        for (Entity newPassenger : newPassengers) {
++            newPassenger.startRiding(newEntity, true, false);
++        }
++
++        newLevel.resetEmptyTime();
++        transition.postTeleportTransition().onTransition(newEntity);
++        this.teleportSpectators(transition, oldLevel);
++        return newEntity;
++    }
++
++    protected void teleportSpectators(final TeleportTransition transition, final ServerLevel oldLevel) {
++        for (ServerPlayer serverPlayer : List.copyOf(oldLevel.players())) {
++            if (serverPlayer.getCamera() == this) {
++                serverPlayer.teleport(transition);
++                serverPlayer.setCamera(null);
++            }
++        }
++    }
++
++    private TeleportTransition calculatePassengerTransition(final TeleportTransition transition, final Entity passenger) {
++        float passengerYRot = transition.yRot() + (transition.relatives().contains(Relative.Y_ROT) ? 0.0F : passenger.getYRot() - this.getYRot());
++        float passengerXRot = transition.xRot() + (transition.relatives().contains(Relative.X_ROT) ? 0.0F : passenger.getXRot() - this.getXRot());
++        // Paper start - reposition entity as rider when teleporting via API call
++        // This change is mostly required for plugins teleporting entities *every* tick with passengers, specifically player passengers.
++        // The relative teleport of players, which base their location on the server -> client -> server teleport packet cycle, means player
++        // positions can quickly be desynced from their rider position, leading to infinitely growing offsets from their vehicle.
++        // The addition to the teleport transition allows existing callers to this method to not accidentally mutate the entity state.
++        if (transition.passengerTeleportationMode() == TeleportTransition.PassengerTeleportationMode.POSITION_RIDER) this.positionRider(passenger);
++        // Paper end - reposition entity as rider when teleporting via API call
++        Vec3 passengerOffset = passenger.position().subtract(this.position());
++        Vec3 passengerPos = transition.position()
++            .add(
++                transition.relatives().contains(Relative.X) ? 0.0 : passengerOffset.x(),
++                transition.relatives().contains(Relative.Y) ? 0.0 : passengerOffset.y(),
++                transition.relatives().contains(Relative.Z) ? 0.0 : passengerOffset.z()
++            );
++        return transition.withPosition(passengerPos).withRotation(passengerYRot, passengerXRot).transitionAsPassenger();
++    }
++
++    private void sendTeleportTransitionToPlayers(final ServerLevel serverLevel, final TeleportTransition transition) {
++        Entity controller = this.getControllingPassenger();
++        List<Entity> passengers = this.getIndirectPassengersStream().toList();
++
++        for (Entity passenger : passengers) {
++            if (passenger instanceof ServerPlayer player) {
++                if (controller != null && player.getId() == controller.getId()) {
++                    player.connection
++                        .send(
++                            ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(transition), transition.relatives(), this.onGround)
++                        );
++                } else {
++                    player.connection.send(ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(this), Set.of(), this.onGround));
++                }
++            }
++        }
++
++        if (!this.type.hasUpdateInterval() || this.getMoveSimulationType() == MoveSimulationType.SERVER_AND_CLIENT) {
++            serverLevel.getChunkSource()
++                .sendToTrackingPlayersFiltered(
++                    this,
++                    ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(this), Set.of(), this.onGround),
++                    playerx -> !passengers.contains(playerx)
++                );
++        }
++    }
++
++    public void teleportSetPosition(final PositionMoveRotation destination, final Set<Relative> relatives) {
++        this.teleportSetPosition(PositionMoveRotation.of(this), destination, relatives);
++    }
++
++    public void teleportSetPosition(final PositionMoveRotation currentValues, final PositionMoveRotation destination, final Set<Relative> relatives) {
++        PositionMoveRotation absoluteDestination = PositionMoveRotation.calculateAbsolute(currentValues, destination, relatives);
++        this.setPosRaw(absoluteDestination.position().x, absoluteDestination.position().y, absoluteDestination.position().z);
++        this.setYRot(absoluteDestination.yRot());
++        this.setYHeadRot(absoluteDestination.yRot());
++        this.setXRot(absoluteDestination.xRot());
++        this.reapplyPosition();
++        this.setOldPosAndRot();
++        this.setDeltaMovement(absoluteDestination.deltaMovement());
+         this.clearMovementThisTick();
+     }
+ 
+@@ -4370,6 +6016,12 @@ public abstract class Entity
          }
      }
  
@@ -28393,7 +28847,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
      protected void removeAfterChangingDimensions() {
          this.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION, null); // CraftBukkit - add Bukkit remove cause
          if (this instanceof Leashable leashable && leashable.isLeashed()) { // Paper - only call if it is leashed
-@@ -4736,6 +6293,12 @@ public abstract class Entity
+@@ -4736,6 +6388,12 @@ public abstract class Entity
      }
  
      public void startSeenByPlayer(final ServerPlayer player) {
@@ -28406,7 +28860,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
      }
  
      public void stopSeenByPlayer(final ServerPlayer player) {
-@@ -4745,6 +6308,12 @@ public abstract class Entity
+@@ -4745,6 +6403,12 @@ public abstract class Entity
              new io.papermc.paper.event.player.PlayerUntrackEntityEvent(player.getBukkitEntity(), this.getBukkitEntity()).callEvent();
          }
          // Paper end - entity tracking events
@@ -28419,7 +28873,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
      }
  
      public float rotate(final Rotation rotation) {
-@@ -5169,7 +6738,10 @@ public abstract class Entity
+@@ -5169,7 +6833,10 @@ public abstract class Entity
              return;
          }
          // Paper end - Block invalid positions and bounding box
@@ -28431,7 +28885,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
              this.position = new Vec3(x, y, z);
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
-@@ -5200,7 +6772,7 @@ public abstract class Entity
+@@ -5200,7 +6867,7 @@ public abstract class Entity
          }
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
@@ -28440,7 +28894,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
              this.setBoundingBox(this.makeBoundingBox());
          }
          // Paper end - Block invalid positions and bounding box
-@@ -5275,6 +6847,7 @@ public abstract class Entity
+@@ -5275,6 +6942,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
          } else {
              this.yRot = yRot;
@@ -28448,7 +28902,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
          }
      }
  
-@@ -5287,6 +6860,7 @@ public abstract class Entity
+@@ -5287,6 +6955,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
          } else {
              this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
@@ -28456,7 +28910,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
          }
      }
  
-@@ -5319,6 +6893,12 @@ public abstract class Entity
+@@ -5319,6 +6988,12 @@ public abstract class Entity
          return this.removalReason != null;
      }
  
@@ -28469,7 +28923,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
      public Entity.@Nullable RemovalReason getRemovalReason() {
          return this.removalReason;
      }
-@@ -5333,6 +6913,7 @@ public abstract class Entity
+@@ -5333,6 +7008,7 @@ public abstract class Entity
          // Paper end - rewrite chunk system
          org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
          final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
@@ -28477,7 +28931,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
          if (this.removalReason == null) {
              this.removalReason = reason;
              this.removeEventCause = cause; // Paper
-@@ -5361,6 +6942,10 @@ public abstract class Entity
+@@ -5361,6 +7037,10 @@ public abstract class Entity
          // Paper end
      }
  
@@ -28488,7 +28942,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..17f2916e60c673e96e234302fbda857e
      // Paper start - Folia schedulers
      /**
       * Invoked only when the entity is truly removed from the server, never to be added to any world.
-@@ -5372,7 +6957,7 @@ public abstract class Entity
+@@ -5372,7 +7052,7 @@ public abstract class Entity
      // Paper end - Folia schedulers
      // Paper start - optimise Folia entity scheduler
      public final void registerScheduler() {
@@ -30932,10 +31386,10 @@ index 5bc3f2972f8537006e34a6d80b9213a389e1aeaf..a75674fb63d1ec567d913cff8a72889a
                          if (chicken instanceof Chicken realChicken) {
                              Optional.ofNullable(this.getItem().get(DataComponents.CHICKEN_VARIANT)).ifPresent(realChicken::setVariant);
 diff --git a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
-index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..efcdbf2f9242abb9f16cfe016d83dcf0f0212b1f 100644
+index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..e5e936dee0b0f465af7b54224e267e596eaf9a5b 100644
 --- a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
 +++ b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
-@@ -82,6 +82,83 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+@@ -82,6 +82,84 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
          hitResult.getEntity().hurt(this.damageSources().thrown(this, this.getOwner()), 0.0F);
      }
  
@@ -30969,6 +31423,7 @@ index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..efcdbf2f9242abb9f16cfe016d83dcf0
 +                    // chunk could have been unloaded
 +                    Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | Entity.TELEPORT_FLAG_LOAD_CHUNK,
 +                    (Entity teleported) -> {
++                        if (teleported == null) return; // Canvas - region threading
 +                        // entity is now an invalid reference, do not use it, instead use teleported
 +                        if (teleported instanceof ServerPlayer player) {
 +                            // connection teleport is already done
@@ -31019,7 +31474,7 @@ index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..efcdbf2f9242abb9f16cfe016d83dcf0
      @Override
      protected void onHit(final HitResult hitResult) {
          super.onHit(hitResult);
-@@ -100,6 +177,22 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+@@ -100,6 +178,22 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
          }
  
          if (this.level() instanceof ServerLevel level && !this.isRemoved()) {
@@ -31042,7 +31497,7 @@ index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..efcdbf2f9242abb9f16cfe016d83dcf0
              Entity owner = this.getOwner();
              if (owner != null && isAllowedToTeleportOwner(owner, level)) {
                  Vec3 teleportPos = this.oldPosition();
-@@ -178,7 +271,7 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+@@ -178,7 +272,7 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
              int previousChunkZ = SectionPos.blockToSectionCoord(this.position().z());
              Entity owner = this.owner != null ? findOwnerIncludingDeadPlayer(serverLevel, this.owner.getUUID()) : null;
              if (owner instanceof ServerPlayer serverPlayer
@@ -31051,7 +31506,7 @@ index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..efcdbf2f9242abb9f16cfe016d83dcf0
                  && !serverPlayer.wonGame
                  && serverPlayer.level().getGameRules().get(GameRules.ENDER_PEARLS_VANISH_ON_DEATH)) {
                  this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
-@@ -202,7 +295,15 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+@@ -202,7 +296,15 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
          }
      }
  
@@ -33253,7 +33708,7 @@ index a1b0168077b83575f16dd377da2e1ba520d3bd19..a2e349bb5ab2860f67a7fda4e56f95ca
  
      @Override
 diff --git a/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java b/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
-index 1b55f5fcfd9120569c73a6000708122cd11703f1..2223174478e26010762754f2932b04582d41e8ed 100644
+index 1b55f5fcfd9120569c73a6000708122cd11703f1..69a420a732dc741211f5588b619a87b5eb077fac 100644
 --- a/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
 @@ -36,9 +36,14 @@ public class TheEndGatewayBlockEntity extends TheEndPortalBlockEntity {
@@ -33272,7 +33727,7 @@ index 1b55f5fcfd9120569c73a6000708122cd11703f1..2223174478e26010762754f2932b0458
      public TheEndGatewayBlockEntity(final BlockPos worldPosition, final BlockState blockState) {
          super(BlockEntityTypes.END_GATEWAY, worldPosition, blockState);
      }
-@@ -127,6 +132,105 @@ public class TheEndGatewayBlockEntity extends TheEndPortalBlockEntity {
+@@ -127,6 +132,107 @@ public class TheEndGatewayBlockEntity extends TheEndPortalBlockEntity {
          }
      }
  
@@ -33348,6 +33803,7 @@ index 1b55f5fcfd9120569c73a6000708122cd11703f1..2223174478e26010762754f2932b0458
 +            return toTeleport.teleportAsync(
 +                teleport, net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
 +                post == null ? null : (net.minecraft.world.entity.Entity teleportedEntity) -> {
++                    if (teleportedEntity == null) return; // Canvas - region threading
 +                    post.onTransition(teleportedEntity);
 +                }
 +            );
@@ -33361,6 +33817,7 @@ index 1b55f5fcfd9120569c73a6000708122cd11703f1..2223174478e26010762754f2932b0458
 +            return toTeleport.teleportAsync(
 +                teleport, net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
 +                (net.minecraft.world.entity.Entity teleportedEntity) -> {
++                    if (teleportedEntity == null) return; // Canvas - region threading
 +                    // adjust to the final exit position
 +                    Vec3 adjusted = Vec3.atCenterOf(TheEndGatewayBlockEntity.findExitPosition(portalWorld, teleportedEntity.blockPosition())); // Canvas - region threading
 +                    // teleportTo will adjust rider positions
@@ -33378,7 +33835,7 @@ index 1b55f5fcfd9120569c73a6000708122cd11703f1..2223174478e26010762754f2932b0458
      public @Nullable Vec3 getPortalPosition(final ServerLevel currentLevel, final BlockPos portalEntryPos) {
          if (this.exitPortal == null && currentLevel.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END) { // CraftBukkit - work in alternate worlds
              BlockPos exitPortalPos = findOrCreateValidTeleportPos(currentLevel, portalEntryPos);
-@@ -172,6 +276,126 @@ public class TheEndGatewayBlockEntity extends TheEndPortalBlockEntity {
+@@ -172,6 +278,126 @@ public class TheEndGatewayBlockEntity extends TheEndPortalBlockEntity {
          return findTallestBlock(level, exitPortalPos, 16, true);
      }
  
