@@ -96,7 +96,7 @@
      implementation("net.kyori:adventure-text-serializer-ansi")
 +    implementation("net.openhft:affinity:2026.2")
 +    implementation("io.canvasmc.httpclient:httpclient:1.0.1")
-+    implementation(platform("io.netty:netty-bom:4.2.20.Final")) // Newer Netty than vanilla ships, for its security fixes
++    implementation(platform("io.netty:netty-bom:4.2.21.Final")) // Newer Netty than vanilla ships, for its security fixes
  
      implementation("com.velocitypowered:velocity-native:4.3.2-SNAPSHOT") {
          isTransitive = false
