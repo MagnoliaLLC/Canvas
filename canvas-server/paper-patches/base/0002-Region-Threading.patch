@@ -3346,7 +3346,7 @@ index 9dc4a0ebe3670fbdfd4cf4319e2b4b98e247ae71..a7f3dfffe271f595131d88677f794f0b
 +                locationClone.getYaw(), locationClone.getPitch(), net.minecraft.world.phys.Vec3.ZERO,
 +                cause == null ? TeleportCause.UNKNOWN : cause,
 +                Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS, // preserve behavior with old API: dismount the entity so it can teleport
-+                (_) -> ret.complete(Boolean.TRUE)
++                (teleported) -> ret.complete(teleported != null ? Boolean.TRUE : Boolean.FALSE) // Canvas - region threading
 +            );
 +            if (!success) {
 +                ret.complete(Boolean.FALSE);
