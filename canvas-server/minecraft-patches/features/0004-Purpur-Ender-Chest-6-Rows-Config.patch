@@ -5,10 +5,10 @@ Subject: [PATCH] Purpur Ender Chest 6 Rows Config
 
 
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 7deb09c97f243f6df7594fcf3bf055fb7a3641be..8ce8e5bb666823f5e703b9ca3f6a8eab89d0d70c 100644
+index b3dbc836373e6af77f9fe24a728c08f10e0c70d8..343a9a4dc434fc7ab18ceade7ca9887eb9ccb862 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -1049,6 +1049,27 @@ public abstract class PlayerList {
+@@ -1042,6 +1042,27 @@ public abstract class PlayerList {
          player.getBukkitEntity().recalculatePermissions(); // CraftBukkit
          this.server.getCommands().sendCommands(player);
          } // Paper - Add sendOpLevel API
@@ -37,7 +37,7 @@ index 7deb09c97f243f6df7594fcf3bf055fb7a3641be..8ce8e5bb666823f5e703b9ca3f6a8eab
  
      // Paper start - whitelist verify event / login event
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 598840eb477538e1470563f909c41962155c97d0..62b9a5d6c1e25ca5ef6be4e632151ab8175da9e4 100644
+index c036d5816321ea6638360f3ce1f814ec518eef54..0daddec5e755cd9b25aa9b1ae1163daa7b8782ac 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
 @@ -180,6 +180,7 @@ public abstract class Player extends Avatar implements ContainerUser {
