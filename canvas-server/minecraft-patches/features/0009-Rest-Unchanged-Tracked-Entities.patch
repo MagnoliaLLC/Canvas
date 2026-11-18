@@ -144,7 +144,7 @@ index 4c5ff3f64cfc7b0231c439ff6b8776036d68c585..04b0c22ea3dc24b6d388d8aae0effd1e
          private final LongOpenHashSet fakeChunks = new LongOpenHashSet();
          // Canvas end - extended view distance
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 003e4264cec340dbca67ee1b2f91c3f286fee30c..b08413013c1872c6cb2753de57575fe59ffda5dd 100644
+index 19e677ccb7cf8a712b27b007b0918f4c8e130d29..37568d67fb6ad972502f6fef7e9c2d9e17bcb434 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1101,6 +1101,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
