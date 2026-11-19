@@ -1,0 +1,42 @@
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -43,6 +_,8 @@
+ 
+ public final class ActivationRange {
+ 
++    private static final int CHECK_INTERVAL = 4; // Canvas - stagger activation checks
++
+     private ActivationRange() {
+     }
+ 
+@@ -149,6 +_,7 @@
+ 
+         for (final Player player : world.getLocalPlayers()) { // Folia - region threading
+             player.activatedTick = currentTick; // Folia & Canvas - region threading
++            if ((player.getId() + currentTick) % CHECK_INTERVAL != 0) continue; // Canvas - stagger activation checks
+             if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+                 continue;
+             }
+@@ -190,15 +_,19 @@
+      * @param entity
+      */
+     private static void activateEntity(final Entity entity, final AABB[] bbByType, final long currentTick) { // Folia & Canvas - region threading
+-        if (currentTick > entity.activatedTick) { // Folia & Canvas - region threading
++        // Canvas start - stagger activation checks
++        // keep the entity active until this player checks again
++        final long activeUntil = currentTick + CHECK_INTERVAL - 1;
++        if (activeUntil > entity.activatedTick) {
+             if (entity.defaultActivationState) {
+-                entity.activatedTick = currentTick; // Folia & Canvas - region threading
++                entity.activatedTick = activeUntil;
+                 return;
+             }
+             if (bbByType[entity.activationType.ordinal()].intersects(entity.getBoundingBox())) { // Folia - region threading
+-                entity.activatedTick = currentTick; // Folia & Canvas - region threading
++                entity.activatedTick = activeUntil;
+             }
+         }
++        // Canvas end - stagger activation checks
+     }
+ 
+     /**
