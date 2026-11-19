@@ -6,10 +6,10 @@ Subject: [PATCH] Canvas RegionizedWorldData
 
 diff --git a/io/canvasmc/canvas/threadedregions/CanvasRegionizedWorldData.java b/io/canvasmc/canvas/threadedregions/CanvasRegionizedWorldData.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..b59ec06ef2a75174a4dcd1ba99f98d132e48cb1e
+index 0000000000000000000000000000000000000000..f83cef4c406256f6d26b3d3fcd30d8ad0da924c5
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/CanvasRegionizedWorldData.java
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,98 @@
 +package io.canvasmc.canvas.threadedregions;
 +
 +import io.canvasmc.canvas.region.RegionTickData;
@@ -89,7 +89,11 @@ index 0000000000000000000000000000000000000000..b59ec06ef2a75174a4dcd1ba99f98d13
 +        if (region == null) {
 +            return null;
 +        }
-+        return region.getData().getOrCreateFromIRegionizedData(CANVAS_REGION_DATA);
++        return getWorldData(region.getData());
++    }
++
++    public static CanvasRegionizedWorldData getWorldData(final TickRegions.TickRegionData regionData) {
++        return regionData.getOrCreateFromIRegionizedData(CANVAS_REGION_DATA);
 +    }
 +
 +    public ServerLevel getLevel() {
@@ -121,7 +125,7 @@ index f8b2bac6c6f39aaec4bcf7f8ea8c6c3b56c44f80..822383b8addc4448354093f1b9238d11
 +
 +    public io.canvasmc.canvas.threadedregions.CanvasRegionizedWorldData getCanvasWorldData() {
 +        if (this.canvasWorldData == null) {
-+            this.canvasWorldData = io.canvasmc.canvas.threadedregions.CanvasRegionizedWorldData.getCurrentWorldData();
++            this.canvasWorldData = io.canvasmc.canvas.threadedregions.CanvasRegionizedWorldData.getWorldData(this.regionData);
 +        }
 +        return canvasWorldData;
 +    }
