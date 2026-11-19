@@ -1,0 +1,22 @@
+--- a/net/minecraft/server/commands/SaveAllCommand.java
++++ b/net/minecraft/server/commands/SaveAllCommand.java
+@@ -104,6 +_,11 @@
+                             true
+                         );
+ 
++                        // Canvas start - async player data saves
++                        // never park a tick thread on player data writes
++                        net.minecraft.util.Util.ioPool().execute(() -> {
++                        server.getPlayerList().playerIo.awaitPendingSaves();
++                        // Canvas end - async player data saves
+                         io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(() -> {
+ 
+                             // for each world, try flush, if it fails, mark failure
+@@ -130,6 +_,7 @@
+                                 source.sendSuccess(() -> Component.translatable("commands.save.success"), true);
+                             }
+                         });
++                        }); // Canvas - async player data saves
+                     }
+ 
+                     if (last && !flush) {
