@@ -4915,6 +4915,29 @@ index 03b093417020590d4a44e60dde5b04978d725957..39f9bceeeaeb00393e3d143df7736911
              }
          }
  
+@@ -3188,19 +3319,19 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+     // Paper start - Add chunk view API
+     @Override
+     public Set<java.lang.Long> getSentChunkKeys() {
+-        org.spigotmc.AsyncCatcher.catchOp("accessing sent chunks");
++        io.canvasmc.canvas.util.TickGuard.guard(this.getHandle(), "Cannot access sent chunks async"); // Canvas - region guards
+         return FeatureHooks.getSentChunkKeys(this.getHandle());
+     }
+ 
+     @Override
+     public Set<org.bukkit.Chunk> getSentChunks() {
+-        org.spigotmc.AsyncCatcher.catchOp("accessing sent chunks");
++        io.canvasmc.canvas.util.TickGuard.guard(this.getHandle(), "Cannot access sent chunks async"); // Canvas - region guards
+         return FeatureHooks.getSentChunks(this.getHandle());
+     }
+ 
+     @Override
+     public boolean isChunkSent(final long chunkKey) {
+-        org.spigotmc.AsyncCatcher.catchOp("accessing sent chunks");
++        io.canvasmc.canvas.util.TickGuard.guard(this.getHandle(), "Cannot access sent chunks async"); // Canvas - region guards
+         return FeatureHooks.isChunkSent(this.getHandle(), chunkKey);
+     }
+     // Paper end
 @@ -3315,6 +3446,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
