@@ -9,7 +9,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..b59ec06ef2a75174a4dcd1ba99f98d132e48cb1e
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/CanvasRegionizedWorldData.java
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,94 @@
 +package io.canvasmc.canvas.threadedregions;
 +
 +import io.canvasmc.canvas.region.RegionTickData;
@@ -59,7 +59,6 @@ index 0000000000000000000000000000000000000000..b59ec06ef2a75174a4dcd1ba99f98d13
 +
 +    private final TickRegions.TickRegionData regionData;
 +    private final ServerLevel level;
-+    private final RegionizedWorldData worldData;
 +
 +    // natural spawn chunk optimizations from Leaf
 +    public final NatureSpawnChunkMap natureSpawnChunkMap = new NatureSpawnChunkMap();
@@ -79,12 +78,8 @@ index 0000000000000000000000000000000000000000..b59ec06ef2a75174a4dcd1ba99f98d13
 +        this.regionData = regionData;
 +        this.level = level;
 +
-+        final RegionizedWorldData worldData = TickRegionScheduler.getCurrentRegionizedWorldData();
-+
 +        this.tpsbar = new RegionizedTpsBar();
 +        this.rambar = new RegionizedRamBar();
-+
-+        this.worldData = worldData;
 +    }
 +
 +    @Nullable
@@ -102,7 +97,7 @@ index 0000000000000000000000000000000000000000..b59ec06ef2a75174a4dcd1ba99f98d13
 +    }
 +
 +    public RegionizedWorldData getFoliaWorldData() {
-+        return worldData;
++        return regionData.getRegionizedData(level.worldRegionData);
 +    }
 +
 +    public TickRegions.TickRegionData getRegionData() {
