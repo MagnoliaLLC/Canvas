@@ -24183,16 +24183,16 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +                // Canvas start - region threading
 +                consumeAnchorCharge = () -> level.canvas$loadOrRunAtChunksAsync(pos, 1, ca.spottedleaf.concurrentutil.util.Priority.NORMAL, () -> {
 +                    final BlockState respawnBlock = level.getBlockState(pos);
-+                    if (respawnBlock.getBlock() instanceof RespawnAnchorBlock && blockState.getValue(RespawnAnchorBlock.CHARGE) > 0) {
++                    if (respawnBlock.getBlock() instanceof RespawnAnchorBlock && respawnBlock.getValue(RespawnAnchorBlock.CHARGE) > 0) {
 +                        // respawn block still valid, update
-+                        level.setBlockAndUpdate(pos, blockState.setValue(RespawnAnchorBlock.CHARGE, blockState.getValue(RespawnAnchorBlock.CHARGE) - 1)); // Paper - Fix SPIGOT-5989 (don't use charge until after respawn event)
++                        level.setBlockAndUpdate(pos, respawnBlock.setValue(RespawnAnchorBlock.CHARGE, respawnBlock.getValue(RespawnAnchorBlock.CHARGE) - 1)); // Paper - Fix SPIGOT-5989 (don't use charge until after respawn event)
 +                    }
 +                });
 +                // Canvas end - region threading
              }
              final Runnable finalConsumeAnchorCharge = consumeAnchorCharge; // Paper - Fix SPIGOT-5989
  
-@@ -1581,8 +1834,510 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1581,8 +1834,507 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
      }
  
@@ -24310,7 +24310,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +                passengerTree, // note: we expect this to just be the player, no passengers
 +                (_) -> {
 +
-+                    // now the player is in the world, and can receive sound and can decrement the anchor charge
++                    // now the player is in the world, and can receive sound
 +                    if (respawnArgs.usedRespawnAnchor) { // Canvas - region threading
 +                        ServerPlayer.this.connection.send(
 +                            new net.minecraft.network.protocol.game.ClientboundSoundPacket(
@@ -24319,13 +24319,6 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +                                1.0F, 1.0F, ServerPlayer.this.level().getRandom().nextLong()
 +                            )
 +                        );
-+                        // Canvas start - region threading
-+                        // we fix the anchor charge to be thread-safe, so this should be fine
-+                        if (
-+                            respawnArgs.respawnPosAngle != null &&
-+                            respawnArgs.respawnPosAngle.consumeAnchorCharge != null
-+                        ) respawnArgs.respawnPosAngle.consumeAnchorCharge.run();
-+                        // Canvas end - region threading
 +                    }
 +
 +                    ServerPlayer.this.connection.restartClientLoadTimerAfterRespawn();
@@ -24353,6 +24346,10 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +            final org.bukkit.Location eventRespawnLocation = respawnEvent.getRespawnLocation();
 +            // set the atomic, then compare locations
 +            spawnLocAtomic.set(eventRespawnLocation);
++            // still on the anchor's region, in the call that found it charged, so a second respawn finds the charge spent
++            if (respawnArgs.respawnPosAngle != null && respawnArgs.respawnPosAngle.consumeAnchorCharge() != null && spawnLoc.equals(eventRespawnLocation)) {
++                respawnArgs.respawnPosAngle.consumeAnchorCharge().run();
++            }
 +            if (spawnLoc != eventRespawnLocation) {
 +                // event changed the location, load async and then call finalizer
 +                // use all the events location for this, they may have changed the world
@@ -24453,7 +24450,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +            final int radiusBlocks = 16;
 +            respawnWorld.moonrise$loadChunksAsync(respawnConfig.respawnData.pos(), radiusBlocks,
 +                ca.spottedleaf.concurrentutil.util.Priority.HIGHER,
-+                (_) -> {
++                (_) -> respawnWorld.canvas$loadOrRunAtChunksAsync(respawnConfig.respawnData.pos(), 2, ca.spottedleaf.concurrentutil.util.Priority.HIGHER, () -> { // Canvas - region threading - the last chunk may load on another region
 +                    ServerPlayer.RespawnPosAngle spawnPos = ServerPlayer.findRespawnAndUseSpawnBlock(
 +                        respawnWorld, respawnConfig, !alive
 +                    ).orElse(null);
@@ -24484,7 +24481,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +                        io.papermc.paper.util.MCUtil.toLocation(respawnWorld, spawnPos.position(), spawnPos.yaw(), 0.0f)
 +                    );
 +                    return;
-+                }
++                })
 +            );
 +        }
 +    }
@@ -24703,7 +24700,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          if (this.isSleeping()) return null; // CraftBukkit - SPIGOT-3154
          if (this.isRemoved()) {
              return null;
-@@ -1678,7 +2433,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1678,7 +2430,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.connection.send(new ClientboundPlayerRotationPacket(yRot, relativeY, xRot, relativeX));
      }
  
@@ -24712,7 +24709,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          ResourceKey<Level> oldKey = oldLevel.dimension();
          ResourceKey<Level> newKey = this.level().dimension();
          // CraftBukkit start
-@@ -1697,7 +2452,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1697,7 +2449,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
          if (oldMainDimensionKey == Level.NETHER && newMainDimensionKey == Level.OVERWORLD && this.enteredNetherPosition != null) {
              // CraftBukkit end
@@ -24721,7 +24718,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          }
  
          if (newMainDimensionKey != Level.NETHER) { // CraftBukkit
-@@ -1706,6 +2461,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1706,6 +2458,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.gameMode.hasDelayedDestroy = false; // Paper
      }
  
@@ -24734,7 +24731,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
      @Override
      public boolean broadcastToPlayer(final ServerPlayer player) {
          return player.isSpectator() ? this.getCamera() == this : !this.isSpectator() && super.broadcastToPlayer(player);
-@@ -1889,7 +2650,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1889,7 +2647,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      protected void pushEntities() {
@@ -24743,7 +24740,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
              super.pushEntities();
          }
      }
-@@ -1912,6 +2673,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1912,6 +2670,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public OptionalInt openMenu(final @Nullable MenuProvider provider) {
@@ -24751,7 +24748,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          if (provider == null) {
              return OptionalInt.empty();
          }
-@@ -2051,6 +2813,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2051,6 +2810,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
      @Override
      public void closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
@@ -24759,7 +24756,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
          // Paper end - Inventory close reason
          this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
-@@ -2651,7 +3414,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2651,7 +3411,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.camera == null ? this : this.camera;
      }
  
@@ -24790,7 +24787,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          Entity oldCamera = this.getCamera();
          this.camera = newCamera == null ? this : newCamera;
          if (oldCamera != this.camera) {
-@@ -2670,16 +3456,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2670,16 +3453,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  }
              }
              // Paper end - Add PlayerStartSpectatingEntityEvent and PlayerStopSpectatingEntity
@@ -24819,7 +24816,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          }
      }
  
-@@ -3219,7 +4010,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -3219,7 +4007,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.experienceLevel = this.newLevel;
          this.totalExperience = this.newTotalExp;
          this.experienceProgress = 0;
