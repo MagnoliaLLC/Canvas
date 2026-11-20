@@ -9558,7 +9558,7 @@ index 0000000000000000000000000000000000000000..f8b2bac6c6f39aaec4bcf7f8ea8c6c3b
 +}
 diff --git a/io/papermc/paper/threadedregions/TeleportUtils.java b/io/papermc/paper/threadedregions/TeleportUtils.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..13f98a99f738fdb02e9aa496b7c911fdf2fb0c91
+index 0000000000000000000000000000000000000000..693b848af70b5683af6a28a21b4d96752c8785ae
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/TeleportUtils.java
 @@ -0,0 +1,85 @@
@@ -9577,12 +9577,12 @@ index 0000000000000000000000000000000000000000..13f98a99f738fdb02e9aa496b7c911fd
 +
 +public final class TeleportUtils {
 +
-+    public static <T extends Entity> void teleport(final T from, final boolean useFromRootVehicle, final @NonNull Entity to, final @Nullable Float yaw, final @Nullable Float pitch,
++    public static <T extends Entity> void teleport(final T from, final boolean useFromRootVehicle, final @NonNull Entity to, final boolean copyRotation, // Canvas - region threading
 +                                                   final long teleportFlags, final PlayerTeleportEvent.TeleportCause cause, final Consumer<Entity> onComplete) {
-+        teleport(from, useFromRootVehicle, to, yaw, pitch, teleportFlags, cause, onComplete, null);
++        teleport(from, useFromRootVehicle, to, copyRotation, teleportFlags, cause, onComplete, null); // Canvas - region threading
 +    }
 +
-+    public static <T extends Entity> void teleport(final T from, final boolean useFromRootVehicle, final @NonNull Entity to, final @Nullable Float yaw, final @Nullable Float pitch,
++    public static <T extends Entity> void teleport(final T from, final boolean useFromRootVehicle, final @NonNull Entity to, final boolean copyRotation, // Canvas - region threading
 +                                                   final long teleportFlags, final PlayerTeleportEvent.TeleportCause cause, final Consumer<Entity> onComplete,
 +                                                   final @Nullable Predicate<T> preTeleport) {
 +        // retrieve coordinates
@@ -9608,7 +9608,7 @@ index 0000000000000000000000000000000000000000..13f98a99f738fdb02e9aa496b7c911fd
 +                            return;
 +                        }
 +                        (useFromRootVehicle ? realFrom.getRootVehicle() : realFrom).teleportAsync(
-+                            ((CraftWorld)loc.getWorld()).getHandle(), pos, yaw, pitch, null, // Canvas - region threading
++                            ((CraftWorld)loc.getWorld()).getHandle(), pos, copyRotation ? loc.getYaw() : null, copyRotation ? loc.getPitch() : null, null, // Canvas - region threading
 +                            cause, teleportFlags, onComplete
 +                        );
 +                    },
@@ -9629,7 +9629,7 @@ index 0000000000000000000000000000000000000000..13f98a99f738fdb02e9aa496b7c911fd
 +
 +        final boolean scheduled = to.getBukkitEntity().taskScheduler.schedule(
 +            (final Entity target) -> {
-+                positionCompletable.complete(target.getBukkitEntity().getLocation());
++                positionCompletable.complete(org.bukkit.craftbukkit.util.CraftLocation.toBukkit(target.position(), target.level(), target.getYRot(), target.getXRot())); // Canvas - region threading
 +            },
 +            (final Entity _) -> {
 +                if (onComplete != null) {
@@ -20595,7 +20595,7 @@ index 6a79944b040307acef3d1c66bd0dacaba514c708..7e7423f494f71903f9358d1005940090
                          )
                  )
 diff --git a/net/minecraft/server/commands/TeleportCommand.java b/net/minecraft/server/commands/TeleportCommand.java
-index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..15f2e0e41cecf708e76650ea6b3081cd7b2b616e 100644
+index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..162ebaf0f4c8eb4af01de867832628e2e3538e03 100644
 --- a/net/minecraft/server/commands/TeleportCommand.java
 +++ b/net/minecraft/server/commands/TeleportCommand.java
 @@ -165,18 +165,7 @@ public class TeleportCommand {
@@ -20614,11 +20614,11 @@ index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..15f2e0e41cecf708e76650ea6b3081cd
 -                destination.getXRot(),
 -                null
 -            );
-+            io.papermc.paper.threadedregions.TeleportUtils.teleport(entity, false, destination, Float.valueOf(destination.getYRot()), Float.valueOf(destination.getXRot()), Entity.TELEPORT_FLAG_LOAD_CHUNK, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND, null); // Folia - region threading
++            io.papermc.paper.threadedregions.TeleportUtils.teleport(entity, false, destination, true, Entity.TELEPORT_FLAG_LOAD_CHUNK, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND, null); // Folia - region threading // Canvas - region threading
              tracker.track(entity);
          }
  
-@@ -197,9 +186,9 @@ public class TeleportCommand {
+@@ -198,9 +187,9 @@ public class TeleportCommand {
          for (Entity entity : entities) {
              Set<Relative> relatives = getRelatives(destination, rotation, entity.level().dimension() == level.dimension());
              if (rot == null) {
@@ -20630,7 +20630,7 @@ index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..15f2e0e41cecf708e76650ea6b3081cd
              }
  
              tracker.track(entity);
-@@ -229,7 +218,8 @@ public class TeleportCommand {
+@@ -230,7 +219,8 @@ public class TeleportCommand {
          final Set<Relative> relatives,
          final float yRot,
          final float xRot,
@@ -20640,7 +20640,7 @@ index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..15f2e0e41cecf708e76650ea6b3081cd
      ) throws CommandSyntaxException {
          BlockPos blockPos = BlockPos.containing(x, y, z);
          if (!Level.isInSpawnableBounds(blockPos)) {
-@@ -243,6 +233,33 @@ public class TeleportCommand {
+@@ -244,6 +234,33 @@ public class TeleportCommand {
          float relativeOrAbsoluteXRot = relatives.contains(Relative.X_ROT) ? xRot - victim.getXRot() : xRot;
          float newYRot = Mth.wrapDegrees(relativeOrAbsoluteYRot);
          float newXRot = Mth.wrapDegrees(relativeOrAbsoluteXRot);
@@ -20653,7 +20653,7 @@ index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..15f2e0e41cecf708e76650ea6b3081cd
 +                final float offsetYRot = relatives.contains(Relative.Y_ROT) ? nmsEntity.getYRot() : 0.0F;
 +                final float offsetXRot = relatives.contains(Relative.X_ROT) ? nmsEntity.getXRot() : 0.0F;
 +                final Float yawFinal = keepRotation ? null : Float.valueOf(offsetYRot + Mth.wrapDegrees(yRot - offsetYRot));
-+                final Float pitchFinal = keepRotation ? null : Float.valueOf(Mth.clamp(offsetXRot + Mth.wrapDegrees(xRot - offsetXRot), -90.0F, 90.0F));
++                final Float pitchFinal = keepRotation ? null : Float.valueOf(Math.clamp(offsetXRot + Mth.wrapDegrees(xRot - offsetXRot), -90.0F, 90.0F));
 +                // Canvas end - region threading
 +                nmsEntity.teleportAsync(
 +                        level, posFinal, yawFinal, pitchFinal, Vec3.ZERO,
@@ -24987,7 +24987,7 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
 +        if (this != cameraFinal) {
 +            this.getBukkitEntity().taskScheduler.scheduleOrExecute((final ServerPlayer newPlayer) -> { // Canvas - region threading
 +                io.papermc.paper.threadedregions.TeleportUtils.teleport(
-+                        newPlayer, false, cameraFinal, null, null, 0L,
++                        newPlayer, false, cameraFinal, false, 0L, // Canvas - region threading
 +                        org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE, null,
 +                        (final ServerPlayer newerPlayer) -> {
 +                            return newerPlayer.camera == cameraFinal;
@@ -25853,7 +25853,7 @@ index 52f976d3c89de8bbdb423d1c2e215049938561c2..e63f35b7851cea5742ea858d6268b44d
                  Entity entity = packet.getEntity(level);
                  if (entity != null) {
 -                    this.player.teleportTo(level, entity.getX(), entity.getY(), entity.getZ(), Set.of(), entity.getYRot(), entity.getXRot(), true, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE); // CraftBukkit
-+                    io.papermc.paper.threadedregions.TeleportUtils.teleport(this.player, false, entity, null, null, Entity.TELEPORT_FLAG_LOAD_CHUNK, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE, null); // Folia - region threading
++                    io.papermc.paper.threadedregions.TeleportUtils.teleport(this.player, false, entity, false, Entity.TELEPORT_FLAG_LOAD_CHUNK, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE, null); // Folia - region threading // Canvas - region threading
                      return;
                  }
              }
