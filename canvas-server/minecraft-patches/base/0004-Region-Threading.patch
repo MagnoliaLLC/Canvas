@@ -25287,15 +25287,16 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              } else {
                  chatHandler.run();
              }
-@@ -2696,6 +2891,7 @@ public class ServerGamePacketListenerImpl
-         if (rawMessage.isEmpty()) {
+@@ -2685,7 +2880,7 @@ public class ServerGamePacketListenerImpl
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
-+            if (true) throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading
              final String conversationInput = rawMessage;
-             this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
+-            this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
++            this.player.getBukkitEntity().taskScheduler.scheduleOrExecute((_) -> this.getCraftPlayer().acceptConversationInput(conversationInput)); // Canvas - region threading
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
-@@ -2903,9 +3099,27 @@ public class ServerGamePacketListenerImpl
+             this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
+         } else {
+@@ -2891,9 +3086,27 @@ public class ServerGamePacketListenerImpl
      // Spigot end
  
      public void switchToConfig() {
@@ -25324,7 +25325,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          this.send(ClientboundStartConfigurationPacket.INSTANCE);
          this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
      }
-@@ -2929,6 +3143,7 @@ public class ServerGamePacketListenerImpl
+@@ -2929,6 +3142,7 @@ public class ServerGamePacketListenerImpl
              }
              // Spigot end
              this.player.resetLastActionTime();
@@ -25332,7 +25333,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              if (target != null && !this.player.getBukkitEntity().canSee(target.getBukkitEntity())) return; // Paper - ignore hidden entities
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
-@@ -2973,6 +3188,7 @@ public class ServerGamePacketListenerImpl
+@@ -2973,6 +3187,7 @@ public class ServerGamePacketListenerImpl
              // Spigot end
              this.player.resetLastActionTime();
              this.player.setShiftKeyDown(packet.usingSecondaryAction());
@@ -25340,7 +25341,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              if (target != null && !this.player.getBukkitEntity().canSee(target.getBukkitEntity())) return; // Paper - ignore hidden entities
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
-@@ -3080,6 +3296,12 @@ public class ServerGamePacketListenerImpl
+@@ -3080,6 +3295,12 @@ public class ServerGamePacketListenerImpl
          switch (action) {
              case PERFORM_RESPAWN:
                  if (this.player.wonGame) {
@@ -25353,7 +25354,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                      this.player.wonGame = false;
                      this.player = this.server.getPlayerList().respawn(this.player, true, Entity.RemovalReason.CHANGED_DIMENSION, RespawnReason.END_PORTAL); // CraftBukkit
                      this.resetPosition();
-@@ -3090,6 +3312,17 @@ public class ServerGamePacketListenerImpl
+@@ -3090,6 +3311,17 @@ public class ServerGamePacketListenerImpl
                          return;
                      }
  
@@ -25371,7 +25372,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                      this.player = this.server.getPlayerList().respawn(this.player, false, Entity.RemovalReason.KILLED, RespawnReason.DEATH); // CraftBukkit
                      this.resetPosition();
                      this.restartClientLoadTimerAfterRespawn();
-@@ -3639,7 +3872,13 @@ public class ServerGamePacketListenerImpl
+@@ -3639,7 +3871,13 @@ public class ServerGamePacketListenerImpl
          };
          List<String> lines = packet.lines().stream().map(lineLimiter).map(ChatFormatting::stripFormatting).collect(Collectors.toList());
          // Paper end - limit client sign length
@@ -25386,7 +25387,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
      }
  
      private void updateSignText(final ServerboundSignUpdatePacket packet, final List<FilteredText> lines) {
-@@ -3658,7 +3897,7 @@ public class ServerGamePacketListenerImpl
+@@ -3658,7 +3896,7 @@ public class ServerGamePacketListenerImpl
                  return;
              }
              // Paper end - Add API for client-side signs
@@ -25395,7 +25396,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                  return;
              }
  
-@@ -3696,7 +3935,7 @@ public class ServerGamePacketListenerImpl
+@@ -3696,7 +3934,7 @@ public class ServerGamePacketListenerImpl
          this.player.updateOptions(packet.information());
          this.connection.channel.attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).set(net.kyori.adventure.translation.Translator.parseLocale(packet.information().language())); // Paper
          if (this.player.isModelPartShown(PlayerModelPart.HAT) != wasHatShown) {
@@ -25404,7 +25405,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          }
      }
  
-@@ -3796,11 +4035,11 @@ public class ServerGamePacketListenerImpl
+@@ -3796,11 +4034,11 @@ public class ServerGamePacketListenerImpl
          this.chatMessageChain
              .append(
                  () -> {
@@ -25418,7 +25419,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                              new ClientboundPlayerInfoUpdatePacket(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.INITIALIZE_CHAT), List.of(this.player)), this.player // Paper - Use single player info update packet on join
                          );
                      });
-@@ -3904,19 +4143,7 @@ public class ServerGamePacketListenerImpl
+@@ -3904,19 +4142,7 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
