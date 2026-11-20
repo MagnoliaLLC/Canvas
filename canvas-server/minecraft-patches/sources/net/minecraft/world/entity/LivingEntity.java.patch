@@ -8,7 +8,7 @@
      public Set<UUID> collidableExemptions = new java.util.HashSet<>();
      public boolean bukkitPickUpLoot;
      public boolean silentDeath = true; // Paper - mark entity as dying silently for cancellable death event
-@@ -335,6 +_,8 @@
+@@ -333,6 +_,8 @@
      }
      // Folia end - region threading
  
@@ -17,7 +17,7 @@
      protected LivingEntity(final EntityType<? extends LivingEntity> type, final Level level) {
          super(type, level);
          this.attributes = new AttributeMap(DefaultAttributes.getSupplier(type));
-@@ -422,7 +_,7 @@
+@@ -416,7 +_,7 @@
          if (this.level() instanceof ServerLevel level && onGround && this.fallDistance > 0.0) {
              this.onChangedBlock(level, pos);
              double power = Math.max(0, Mth.floor(this.calculateFallPower(this.fallDistance)));
@@ -26,7 +26,7 @@
                  double x = this.getX();
                  double y = this.getY();
                  double z = this.getZ();
-@@ -431,11 +_,13 @@
+@@ -432,11 +_,13 @@
                  double scale = Math.min(0.2F + power / 15.0, 2.5);
                  int particles = (int)(150.0 * scale);
                  // CraftBukkit start - visibility API
@@ -40,7 +40,7 @@
                  // CraftBukkit end - visibility API
              }
          }
-@@ -476,14 +_,14 @@
+@@ -470,14 +_,14 @@
              });
          }
  
@@ -57,7 +57,7 @@
                  this.hurtServer(level, this.damageSources().inWall(), 1.0F);
              } else if (isPlayer && !level.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
                  double dist = level.getWorldBorder().getDistanceToBorder(this) + level.getWorldBorder().getSafeZone();
-@@ -553,6 +_,19 @@
+@@ -554,6 +_,19 @@
          this.yHeadRotO = this.yHeadRot;
          this.yBodyRotO = this.yBodyRot;
      }
@@ -77,7 +77,7 @@
  
      protected boolean shouldTakeDrowningDamage() {
          return this.getAirSupply() <= -20;
-@@ -611,6 +_,7 @@
+@@ -612,6 +_,7 @@
      public boolean broadcastedDeath = false; // Folia - region threading
      protected void tickDeath() {
          this.deathTime++;
@@ -85,7 +85,7 @@
          if (this.deathTime >= 20 && !this.level().isClientSide() && !this.isRemoved()) {
              this.level().broadcastEntityEvent(this, EntityEvent.POOF); this.broadcastedDeath = true; // Folia - region threading - death has been broadcasted
              if (!(this instanceof ServerPlayer)) this.remove(Entity.RemovalReason.KILLED, org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause // Folia - region threading - don't remove, we want the tick scheduler to be running
-@@ -837,6 +_,7 @@
+@@ -838,6 +_,7 @@
          if (this.locatorBarIcon.hasData()) {
              output.store("locator_bar_icon", Waypoint.Icon.CODEC, this.locatorBarIcon);
          }
@@ -93,7 +93,7 @@
      }
  
      // Paper start - Extend dropItem API
-@@ -949,6 +_,7 @@
+@@ -950,6 +_,7 @@
          this.locatorBarIcon = input.read("locator_bar_icon", Waypoint.Icon.CODEC).orElseGet(Waypoint.Icon::new);
          this.currentImpulseContextResetGraceTime = input.getIntOr("current_impulse_context_reset_grace_time", 0);
          this.currentImpulseImpactPos = input.read("current_explosion_impact_pos", Vec3.CODEC).orElse(null);
@@ -101,7 +101,7 @@
      }
  
      @Override
-@@ -972,6 +_,7 @@
+@@ -963,6 +_,7 @@
  
      protected void tickEffects() {
          if (this.level() instanceof ServerLevel serverLevel) {
@@ -109,7 +109,7 @@
              Iterator<Holder<MobEffect>> iterator = this.activeEffects.keySet().iterator();
  
              this.tickingEffects = true; // CraftBukkit
-@@ -994,6 +_,7 @@
+@@ -985,6 +_,7 @@
                  }
              } catch (ConcurrentModificationException var6) {
              }
@@ -117,7 +117,7 @@
              // CraftBukkit start
              this.tickingEffects = false;
              Runnable task;
-@@ -1007,7 +_,7 @@
+@@ -998,7 +_,7 @@
              }
  
              List<ParticleOptions> particles = this.entityData.get(DATA_EFFECT_PARTICLES);
@@ -126,7 +126,7 @@
                  boolean isAmbient = this.entityData.get(DATA_EFFECT_AMBIENCE_ID);
                  int bound = this.isInvisible() ? 15 : 4;
                  int ambientFactor = isAmbient ? 5 : 1;
-@@ -1028,14 +_,18 @@
+@@ -1029,14 +_,18 @@
      }
  
      private void updateSynchronizedMobEffectParticles() {
@@ -152,7 +152,7 @@
      }
  
      private void updateGlowingStatus() {
-@@ -1425,7 +_,7 @@
+@@ -1440,7 +_,7 @@
              return (float) player.getBukkitEntity().getHealth();
          }
          // CraftBukkit end
@@ -161,7 +161,7 @@
      }
  
      // Paper start - Check for NaN
-@@ -2237,7 +_,7 @@
+@@ -2276,7 +_,7 @@
  
      @Override
      public boolean isAlive() {
@@ -170,7 +170,7 @@
      }
  
      public boolean isLookingAtMe(
-@@ -2816,7 +_,7 @@
+@@ -2817,7 +_,7 @@
                  this.swapHandItems();
                  break;
              case 60:
@@ -179,7 +179,7 @@
                  break;
              case 65:
                  this.breakItem(this.getItemBySlot(EquipmentSlot.BODY));
-@@ -3214,7 +_,7 @@
+@@ -3215,7 +_,7 @@
              waterWalker *= 0.5F;
          }
  
@@ -188,7 +188,7 @@
              slowDown += (0.54600006F - slowDown) * waterWalker;
              speed += (this.getSpeed() - speed) * waterWalker;
          }
-@@ -3595,6 +_,11 @@
+@@ -3623,6 +_,11 @@
      }
  
      public void detectEquipmentUpdates() {
@@ -200,7 +200,7 @@
          Map<EquipmentSlot, ItemStack> changedItems = this.collectEquipmentChanges(this.lastEquipmentItems);
          if (changedItems != null) {
              this.handleHandSwap(changedItems);
-@@ -3717,6 +_,105 @@
+@@ -3745,6 +_,105 @@
          return 50.0F;
      }
  
@@ -306,7 +306,7 @@
      public void aiStep() {
          if (this.noJumpDelay > 0) {
              this.noJumpDelay--;
-@@ -3806,7 +_,18 @@
+@@ -3820,7 +_,18 @@
          if (this.getControllingPassenger() instanceof Player controller && this.isAlive()) {
              this.travelRidden(controller, input);
          } else if (this.canSimulateMovement() && this.isEffectiveAi()) {
@@ -326,16 +326,16 @@
          }
  
          if (!this.level().isClientSide() || this.isLocalInstanceAuthoritative()) {
-@@ -3819,7 +_,7 @@
+@@ -3833,7 +_,7 @@
  
          if (this.level() instanceof ServerLevel serverLevel) {
-             if ((!this.isInPowderSnow || !this.canFreeze()) && !this.freezeLocked) { // Paper - Freeze Tick Lock API
--                this.setTicksFrozen(Math.max(0, this.getTicksFrozen() - 2));
-+                if (this.getTicksFrozen() != 0) this.setTicksFrozen(Math.max(0, this.getTicksFrozen() - 2)); // Canvas - optimize frozen ticks
+             if (!this.canFreeze() || !this.isInPowderSnow && !this.hasEffect(MobEffects.FREEZING)) {
+-                if (!this.freezeLocked) this.setTicksFrozen(Math.max(0, this.getTicksFrozen() - 2)); // Paper - Freeze Tick Lock API
++                if (!this.freezeLocked && this.getTicksFrozen() != 0) this.setTicksFrozen(Math.max(0, this.getTicksFrozen() - 2)); // Paper - Freeze Tick Lock API // Canvas - optimize frozen ticks
              }
  
-             this.removeFrost();
-@@ -3834,7 +_,7 @@
+             this.updateFrozenEffectMovementSpeedPenalty();
+@@ -3848,7 +_,7 @@
              this.checkAutoSpinAttack(beforeTravelBox, this.getBoundingBox());
          }
  
@@ -344,7 +344,7 @@
          // Paper start - Add EntityMoveEvent
          if (((ServerLevel) this.level()).getCurrentWorldData().hasEntityMoveEvent && !(this instanceof Player)) { // Folia - region threading
              if (this.xo != this.getX() || this.yo != this.getY() || this.zo != this.getZ() || this.yRotO != this.getYRot() || this.xRotO != this.getXRot()) {
-@@ -3883,6 +_,7 @@
+@@ -3884,6 +_,7 @@
      protected void updateFallFlying() {
          this.checkFallDistanceAccumulation();
          if (!this.level().isClientSide()) {
@@ -352,7 +352,7 @@
              if (!this.canGlide()) {
                  if (this.getSharedFlag(Entity.FLAG_FALL_FLYING) && !CraftEventFactory.callToggleGlideEvent(this, false).isCancelled()) // CraftBukkit
                  this.setSharedFlag(Entity.FLAG_FALL_FLYING, false);
-@@ -3921,6 +_,12 @@
+@@ -3922,6 +_,12 @@
      }
  
      protected void pushEntities() {
@@ -365,7 +365,7 @@
          // Paper start - don't run getEntities if we're not going to use its result
          if (!this.isPushable()) {
              return;
-@@ -3936,7 +_,11 @@
+@@ -3937,7 +_,11 @@
              return;
          }
          // Paper end - don't run getEntities if we're not going to use its result
@@ -378,7 +378,7 @@
          if (!pushableEntities.isEmpty()) {
              if (this.level() instanceof ServerLevel serverLevel) {
                  // Paper - don't run getEntities if we're not going to use its result; moved up
-@@ -4123,6 +_,7 @@
+@@ -4124,6 +_,7 @@
  
      @Override
      public boolean isCollidable(boolean ignoreClimbing) {
@@ -386,7 +386,7 @@
          // Paper end - Climbing should not bypass cramming gamerule
          return (this.isAlwaysTicking() || !(this.level() instanceof ServerLevel level && !level.isPositionEntityTicking(this.blockPosition())))
              && this.isAlive()
-@@ -4245,6 +_,18 @@
+@@ -4246,6 +_,18 @@
              );
          }
  
@@ -405,7 +405,7 @@
          return entity;
      }
  
-@@ -4296,6 +_,11 @@
+@@ -4310,6 +_,11 @@
      @Override
      public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
          super.onSyncedDataUpdated(accessor);
@@ -417,3 +417,16 @@
          if (SLEEPING_POS_ID.equals(accessor)) {
              if (this.level().isClientSide()) {
                  this.getSleepingPos().ifPresent(this::setPosToBed);
+@@ -4445,6 +_,12 @@
+     }
+ 
+     public void stopUsingItem() {
++        // Canvas start - implement sword blocking
++        if (this instanceof net.minecraft.world.entity.player.Player player && player.canvas$isTemporarilyBlocking) {
++            player.canvas$isTemporarilyBlocking = false;
++            if (this.useItem.getItem() instanceof io.canvasmc.canvas.world.item.SwordItem) this.useItem.remove(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
++        }
++        // Canvas end - implement sword blocking
+         if (!this.level().isClientSide()) {
+             boolean wasUsingItem = this.isUsingItem();
+             this.recentKineticEnemies = null;
