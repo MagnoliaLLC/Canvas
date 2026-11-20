@@ -1743,10 +1743,10 @@ index c3fd9244f57d776ad1d2212296f7915a3775813d..2b1321f9baa405ffc0ce2e629d0bc0f4
              // the scheduler will try to schedule for the same time.
              if (this.cancelled.get()) {
 diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
-index 062e39c046d65ec36bf6a813a94a75674f056259..36a367301f9ab156efa508bb33ef0819125ff300 100644
+index 46794d0e9512274c9bdb082ad0f2d548c15bfb6e..3376a13dc7036f38b2437caf629a98afba6d1dc9 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -124,6 +124,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -125,6 +125,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
          final TickRegionData data = region.getData();
          // post-region merge/split regioninfo update
          data.getRegionStats().updateFrom(data.getOrCreateRegionizedData(data.world.worldRegionData));
@@ -1754,15 +1754,15 @@ index 062e39c046d65ec36bf6a813a94a75674f056259..36a367301f9ab156efa508bb33ef0819
      }
  
      @Override
-@@ -142,6 +143,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -144,6 +145,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
              ticket.callback().run();
-         });
+         }
          // Canvas end - region threading
 +        io.canvasmc.canvas.profiler.RegionHooks.destroyed(region); // Canvas - amethyst profiler
      }
  
      @Override
-@@ -150,6 +152,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -152,6 +154,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
  
          data.tickHandle.checkInitialSchedule();
          scheduler.scheduleRegion(data.tickHandle);
@@ -1770,7 +1770,7 @@ index 062e39c046d65ec36bf6a813a94a75674f056259..36a367301f9ab156efa508bb33ef0819
      }
  
      @Override
-@@ -159,18 +162,19 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -161,6 +164,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
          scheduler.descheduleRegion(data.tickHandle);
          // old handle cannot be scheduled anymore, copy to a new handle
          data.tickHandle = data.tickHandle.copy();
@@ -1778,16 +1778,18 @@ index 062e39c046d65ec36bf6a813a94a75674f056259..36a367301f9ab156efa508bb33ef0819
      }
  
      @Override
-     public void preMerge(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> from,
-                          final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> into) {
--
+@@ -170,6 +174,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+         final SaveAllTicket ticket = from.getData().canvas$saveAllTicket.close();
+         if (ticket != null) into.getData().canvas$saveAllTicket.propagate(ticket, SaveAllTicket::and);
+         // Canvas end - region threading
 +        io.canvasmc.canvas.profiler.RegionHooks.merged(from, into); // Canvas - amethyst profiler
      }
  
      @Override
-     public void preSplit(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> from,
-                          final java.util.List<ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData>> into) {
--
+@@ -187,6 +192,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+             }
+         }
+         // Canvas end - region threading
 +        io.canvasmc.canvas.profiler.RegionHooks.split(from, into); // Canvas - amethyst profiler
      }
  
