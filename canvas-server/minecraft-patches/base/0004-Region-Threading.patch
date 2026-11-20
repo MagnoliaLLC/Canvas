@@ -24959,7 +24959,24 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
          // Paper end - Inventory close reason
          this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
-@@ -2651,7 +3411,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2266,14 +3026,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             this.levitationStartPos = this.position();
+         }
+ 
+-        CriteriaTriggers.EFFECTS_CHANGED.trigger(this, source);
++        CriteriaTriggers.EFFECTS_CHANGED.trigger(this, source != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(source) ? source : null); // Canvas - region threading
+     }
+ 
+     @Override
+     protected void onEffectUpdated(final MobEffectInstance effect, final boolean doRefreshAttributes, final @Nullable Entity source) {
+         super.onEffectUpdated(effect, doRefreshAttributes, source);
+         this.connection.send(new ClientboundUpdateMobEffectPacket(this.getId(), effect, false));
+-        CriteriaTriggers.EFFECTS_CHANGED.trigger(this, source);
++        CriteriaTriggers.EFFECTS_CHANGED.trigger(this, source != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(source) ? source : null); // Canvas - region threading
+     }
+ 
+     @Override
+@@ -2588,7 +3348,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.camera == null ? this : this.camera;
      }
  
@@ -25019,7 +25036,16 @@ index 281bfff1788cb1f6e0954f52ef23ef4cdc5b2728..f5f0487d8a9e53f6760f2f331c92cbee
          }
      }
  
-@@ -3219,7 +4007,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2837,7 +3625,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     public void onItemPickup(final ItemEntity entity) {
+         super.onItemPickup(entity);
+         Entity thrower = entity.getOwner();
+-        if (thrower != null) {
++        if (thrower != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(thrower)) { // Canvas - region threading
+             CriteriaTriggers.THROWN_ITEM_PICKED_UP_BY_PLAYER.trigger(this, entity.getItem(), thrower);
+         }
+     }
+@@ -3162,7 +3950,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.experienceLevel = this.newLevel;
          this.totalExperience = this.newTotalExp;
          this.experienceProgress = 0;
@@ -30374,7 +30400,7 @@ index 107d81bd60c5129ffb2f651df8f7fdb84f5dccef..cd0e7e344f00cd7a24b131a83fde1513
                  return;
              }
 diff --git a/net/minecraft/world/entity/LightningBolt.java b/net/minecraft/world/entity/LightningBolt.java
-index b24e9519e7f6a59ec00d091ad3022a711cba0dd2..17bbcaa7afee961b39ecb1a8a833293f0666a880 100644
+index b24e9519e7f6a59ec00d091ad3022a711cba0dd2..6f16aece4db8b502c31359f2248eecdf970b4bbb 100644
 --- a/net/minecraft/world/entity/LightningBolt.java
 +++ b/net/minecraft/world/entity/LightningBolt.java
 @@ -128,7 +128,7 @@ public class LightningBolt extends Entity {
@@ -30386,6 +30412,15 @@ index b24e9519e7f6a59ec00d091ad3022a711cba0dd2..17bbcaa7afee961b39ecb1a8a833293f
                          CriteriaTriggers.LIGHTNING_STRIKE.trigger(player, this, viewers);
                      }
                  }
+@@ -158,7 +158,7 @@ public class LightningBolt extends Entity {
+                 }
+ 
+                 this.hitEntities.addAll(entities);
+-                if (this.cause != null) {
++                if (this.cause != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.cause)) { // Canvas - region threading
+                     CriteriaTriggers.CHANNELED_LIGHTNING.trigger(this.cause, entities);
+                 }
+             }
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
 index ebc68faa8a842ba3e709fa9a55f187335af06d2a..b68b9b24ff5cac89a79fd6ff925b37082f8c7cb1 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
@@ -31634,7 +31669,7 @@ index 0814912f7b9e6ab1f8037006a2224b57e1ef241b..9f3c2d2c4ae0660bf09d318807be1a78
              player.awardStat(Stats.ANIMALS_BRED);
              CriteriaTriggers.BRED_ANIMALS.trigger(player, this, partner, offspring);
 diff --git a/net/minecraft/world/entity/animal/allay/AllayAi.java b/net/minecraft/world/entity/animal/allay/AllayAi.java
-index 76e33f716b858707484952187b72ecda7ba4e469..5f4395b363563639180c80928e9a9f97e54b32dc 100644
+index 76e33f716b858707484952187b72ecda7ba4e469..674c05d4da163119a8db8c5088ddf1c27b9ceb9d 100644
 --- a/net/minecraft/world/entity/animal/allay/AllayAi.java
 +++ b/net/minecraft/world/entity/animal/allay/AllayAi.java
 @@ -141,6 +141,7 @@ public class AllayAi {
@@ -31645,6 +31680,14 @@ index 76e33f716b858707484952187b72ecda7ba4e469..5f4395b363563639180c80928e9a9f97
              && level.getBlockState(likedNoteblockPos.pos()).is(Blocks.NOTE_BLOCK)
              && likedNoteblockCooldown.isPresent();
      }
+@@ -155,6 +156,7 @@ public class AllayAi {
+             Optional<UUID> likedPlayer = allay.getBrain().getMemory(MemoryModuleType.LIKED_PLAYER);
+             if (likedPlayer.isPresent()) {
+                 if (serverLevel.getEntity(likedPlayer.get()) instanceof ServerPlayer serverPlayer
++                    && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(serverPlayer) // Canvas - region threading
+                     && (serverPlayer.gameMode.isSurvival() || serverPlayer.gameMode.isCreative())
+                     && serverPlayer.closerThan(allay, 64.0)) {
+                     return Optional.of(serverPlayer);
 diff --git a/net/minecraft/world/entity/animal/armadillo/ArmadilloAi.java b/net/minecraft/world/entity/animal/armadillo/ArmadilloAi.java
 index e4f2d4da439e8d9ce8f1d6d49cecd4e3ac1c8b65..05f9316b140270a7042992b5455fd87c21c0997e 100644
 --- a/net/minecraft/world/entity/animal/armadillo/ArmadilloAi.java
