@@ -25000,7 +25000,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
      public void handleSetStructureBlock(final ServerboundSetStructureBlockPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
 -        if (this.player.canUseGameMasterBlocks()) {
-+        if (this.player.canUseGameMasterBlocks() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), packet.getPos())) { // Canvas - region threading
++        if (this.player.canUseGameMasterBlocks() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), packet.getPos(), StructureBlockEntity.MAX_OFFSET_PER_AXIS + StructureBlockEntity.MAX_SIZE_PER_AXIS)) { // Canvas - region threading
              BlockPos blockPos = packet.getPos();
              BlockState state = this.player.level().getBlockState(blockPos);
              if (this.player.level().getBlockEntity(blockPos) instanceof StructureBlockEntity structure) {
@@ -25013,7 +25013,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              BlockPos blockPos = packet.position();
              BlockState initialState = this.player.level().getBlockState(blockPos);
              if (this.player.level().getBlockEntity(blockPos) instanceof TestBlockEntity testBlock) {
-@@ -1255,7 +1370,7 @@ public class ServerGamePacketListenerImpl
+@@ -1255,10 +1370,17 @@ public class ServerGamePacketListenerImpl
      public void handleTestInstanceBlockAction(final ServerboundTestInstanceBlockActionPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          BlockPos pos = packet.pos();
@@ -25022,7 +25022,17 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              if (packet.action() != ServerboundTestInstanceBlockActionPacket.Action.QUERY
                  && packet.action() != ServerboundTestInstanceBlockActionPacket.Action.INIT) {
                  blockEntity.set(packet.data());
-@@ -1298,7 +1413,7 @@ public class ServerGamePacketListenerImpl
++                // Canvas start - region threading
++                // a test reaches its size or its template's, turned any way about its corner, and the barriers around it
++                final Vec3i size = blockEntity.getSize();
++                final Vec3i template = packet.data().test().flatMap(test -> TestInstanceBlockEntity.getStructureSize(this.player.level(), test)).orElse(Vec3i.ZERO);
++                final int reach = Math.max(Math.max(Math.abs(size.getX()), Math.abs(size.getZ())), Math.max(template.getX(), template.getZ())) + 1;
++                if (packet.action() != ServerboundTestInstanceBlockActionPacket.Action.SET && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), blockEntity.getTestBounds().inflate(reach))) return;
++                // Canvas end - region threading
+                 if (packet.action() == ServerboundTestInstanceBlockActionPacket.Action.RESET) {
+                     blockEntity.resetTest(this.player::sendSystemMessage);
+                 } else if (packet.action() == ServerboundTestInstanceBlockActionPacket.Action.SAVE) {
+@@ -1292,7 +1414,7 @@ public class ServerGamePacketListenerImpl
      @Override
      public void handleSetJigsawBlock(final ServerboundSetJigsawBlockPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
@@ -25031,16 +25041,16 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              BlockPos blockPos = packet.getPos();
              BlockState state = this.player.level().getBlockState(blockPos);
              if (this.player.level().getBlockEntity(blockPos) instanceof JigsawBlockEntity jigsaw) {
-@@ -1318,7 +1433,7 @@ public class ServerGamePacketListenerImpl
+@@ -1318,7 +1440,7 @@ public class ServerGamePacketListenerImpl
      @Override
      public void handleJigsawGenerate(final ServerboundJigsawGeneratePacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
 -        if (this.player.canUseGameMasterBlocks()) {
-+        if (this.player.canUseGameMasterBlocks() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), packet.getPos())) { // Canvas - region threading
++        if (this.player.canUseGameMasterBlocks() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), packet.getPos(), net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.MAX_TOTAL_STRUCTURE_RANGE + StructureBlockEntity.MAX_SIZE_PER_AXIS)) { // Canvas - region threading
              BlockPos blockPos = packet.getPos();
              if (this.player.level().getBlockEntity(blockPos) instanceof JigsawBlockEntity jigsaw) {
                  jigsaw.generate(this.player.level(), packet.levels(), packet.keepJigsaws());
-@@ -1352,7 +1467,7 @@ public class ServerGamePacketListenerImpl
+@@ -1352,7 +1474,7 @@ public class ServerGamePacketListenerImpl
      public void handleEditBook(final ServerboundEditBookPacket packet) {
          // Paper start - Book size limits
          final io.papermc.paper.configuration.type.number.IntOr.Disabled pageMax = io.papermc.paper.configuration.GlobalConfiguration.get().itemValidation.bookSize.pageMax;
@@ -25049,7 +25059,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              final List<String> pageList = packet.pages();
              long byteTotal = 0;
              final int maxBookPageSize = pageMax.intValue();
-@@ -1389,11 +1504,14 @@ public class ServerGamePacketListenerImpl
+@@ -1389,11 +1511,14 @@ public class ServerGamePacketListenerImpl
          }
          // Paper end - Book size limits
          // CraftBukkit start
@@ -25066,7 +25076,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          // CraftBukkit end
          int slot = packet.slot();
          if (Inventory.isHotbarSlot(slot) || slot == 40) {
-@@ -1404,7 +1522,13 @@ public class ServerGamePacketListenerImpl
+@@ -1404,7 +1529,13 @@ public class ServerGamePacketListenerImpl
              Consumer<List<FilteredText>> handler = title.isPresent()
                  ? filteredContents -> this.signBook(filteredContents.get(0), filteredContents.subList(1, filteredContents.size()), slot)
                  : filteredContents -> this.updateBookContents(filteredContents, slot);
@@ -25081,7 +25091,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          }
      }
  
-@@ -1444,12 +1568,16 @@ public class ServerGamePacketListenerImpl
+@@ -1444,12 +1575,16 @@ public class ServerGamePacketListenerImpl
          if (this.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
              Entity entity = this.player.level().getEntity(packet.getEntityId());
              if (entity != null) {
@@ -25101,7 +25111,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              }
          }
      }
-@@ -1468,9 +1596,19 @@ public class ServerGamePacketListenerImpl
+@@ -1468,9 +1603,19 @@ public class ServerGamePacketListenerImpl
      public void handleBlockEntityTagQuery(final ServerboundBlockEntityTagQueryPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
@@ -25121,7 +25131,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          }
      }
  
-@@ -1562,13 +1700,14 @@ public class ServerGamePacketListenerImpl
+@@ -1562,13 +1707,14 @@ public class ServerGamePacketListenerImpl
              } else {
                  boolean isFallFlying = this.player.isFallFlying();
                  ServerLevel level = this.player.level();
@@ -25139,7 +25149,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
  
                      if (deltaPackets > Math.max(this.allowedPlayerTicks, 5)) {
                      // CraftBukkit end - handle custom speeds and skipped ticks
-@@ -1735,7 +1874,23 @@ public class ServerGamePacketListenerImpl
+@@ -1735,7 +1881,23 @@ public class ServerGamePacketListenerImpl
  
                          // If the event is cancelled we move the player back to their old location.
                          if (event.isCancelled()) {
@@ -25164,7 +25174,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                              return;
                          }
  
-@@ -1743,7 +1898,23 @@ public class ServerGamePacketListenerImpl
+@@ -1743,7 +1905,23 @@ public class ServerGamePacketListenerImpl
                          // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
                          // We only do this if the Event was not cancelled.
                          if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
@@ -25189,7 +25199,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                              return;
                          }
  
-@@ -2055,9 +2226,12 @@ public class ServerGamePacketListenerImpl
+@@ -2055,9 +2233,12 @@ public class ServerGamePacketListenerImpl
                      if (!this.player.isSpectator()) {
                          // limit how quickly items can be dropped
                          // If the ticks aren't the same then the count starts from 0 and we update the lastDropTick.
@@ -25204,7 +25214,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                          } else {
                              // Else we increment the drop count and check the amount.
                              this.dropCount++;
-@@ -2091,7 +2265,7 @@ public class ServerGamePacketListenerImpl
+@@ -2091,7 +2272,7 @@ public class ServerGamePacketListenerImpl
                  case ABORT_DESTROY_BLOCK:
                  case STOP_DESTROY_BLOCK:
                      // Paper start - Don't allow digging into unloaded chunks
@@ -25213,7 +25223,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                          this.player.connection.ackBlockChangesUpTo(packet.getSequence());
                          return;
                      }
-@@ -2185,7 +2359,7 @@ public class ServerGamePacketListenerImpl
+@@ -2185,7 +2366,7 @@ public class ServerGamePacketListenerImpl
                  }
                  // Paper end - improve distance check
                  BlockPos pos = blockHit.getBlockPos();
@@ -25222,7 +25232,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                      Vec3 distance = location.subtract(Vec3.atCenterOf(pos));
                      double limit = 1.0000001;
                      if (Math.abs(distance.x()) < 1.0000001 && Math.abs(distance.y()) < 1.0000001 && Math.abs(distance.z()) < 1.0000001) {
-@@ -2325,7 +2499,7 @@ public class ServerGamePacketListenerImpl
+@@ -2325,7 +2506,7 @@ public class ServerGamePacketListenerImpl
              for (ServerLevel level : this.server.getAllLevels()) {
                  Entity entity = packet.getEntity(level);
                  if (entity != null) {
@@ -25231,7 +25241,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                      return;
                  }
              }
-@@ -2354,6 +2528,7 @@ public class ServerGamePacketListenerImpl
+@@ -2354,6 +2535,7 @@ public class ServerGamePacketListenerImpl
          this.removePlayerFromWorld(null);
      }
  
@@ -25239,7 +25249,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
      private void removePlayerFromWorld(final @Nullable DisconnectionDetails details) {
          // Paper end - Fix kick event leave message not being sent
          this.chatMessageChain.close();
-@@ -2378,6 +2553,19 @@ public class ServerGamePacketListenerImpl
+@@ -2378,6 +2560,19 @@ public class ServerGamePacketListenerImpl
              quitMessage = details.quitMessage().map(io.papermc.paper.adventure.PaperAdventure::asAdventure).orElse(null);
          }
          quitMessage = this.server.getPlayerList().remove(this.player, quitMessage); // Paper - pass in quitMessage to fix kick message not being used
@@ -25259,7 +25269,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          if ((quitMessage != null) && !quitMessage.equals(net.kyori.adventure.text.Component.empty())) {
              this.server.getPlayerList().broadcastSystemMessage(PaperAdventure.asVanilla(quitMessage), false);
              // Paper end - Adventure
-@@ -2426,7 +2614,7 @@ public class ServerGamePacketListenerImpl
+@@ -2426,7 +2621,7 @@ public class ServerGamePacketListenerImpl
      public void handleChat(final ServerboundChatPacket packet) {
          // CraftBukkit start - async chat
          // SPIGOT-3638
@@ -25268,7 +25278,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              return;
          }
          // CraftBukkit end
-@@ -2616,7 +2804,7 @@ public class ServerGamePacketListenerImpl
+@@ -2616,7 +2811,7 @@ public class ServerGamePacketListenerImpl
              this.player.resetLastActionTime();
              // CraftBukkit start
              if (sync) {
@@ -25277,7 +25287,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              } else {
                  chatHandler.run();
              }
-@@ -2696,6 +2884,7 @@ public class ServerGamePacketListenerImpl
+@@ -2696,6 +2891,7 @@ public class ServerGamePacketListenerImpl
          if (rawMessage.isEmpty()) {
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
@@ -25285,7 +25295,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              final String conversationInput = rawMessage;
              this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
-@@ -2903,9 +3092,27 @@ public class ServerGamePacketListenerImpl
+@@ -2903,9 +3099,27 @@ public class ServerGamePacketListenerImpl
      // Spigot end
  
      public void switchToConfig() {
@@ -25314,7 +25324,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          this.send(ClientboundStartConfigurationPacket.INSTANCE);
          this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
      }
-@@ -2929,6 +3136,7 @@ public class ServerGamePacketListenerImpl
+@@ -2929,6 +3143,7 @@ public class ServerGamePacketListenerImpl
              }
              // Spigot end
              this.player.resetLastActionTime();
@@ -25322,7 +25332,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              if (target != null && !this.player.getBukkitEntity().canSee(target.getBukkitEntity())) return; // Paper - ignore hidden entities
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
-@@ -2973,6 +3181,7 @@ public class ServerGamePacketListenerImpl
+@@ -2973,6 +3188,7 @@ public class ServerGamePacketListenerImpl
              // Spigot end
              this.player.resetLastActionTime();
              this.player.setShiftKeyDown(packet.usingSecondaryAction());
@@ -25330,7 +25340,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              if (target != null && !this.player.getBukkitEntity().canSee(target.getBukkitEntity())) return; // Paper - ignore hidden entities
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
-@@ -3080,6 +3289,12 @@ public class ServerGamePacketListenerImpl
+@@ -3080,6 +3296,12 @@ public class ServerGamePacketListenerImpl
          switch (action) {
              case PERFORM_RESPAWN:
                  if (this.player.wonGame) {
@@ -25343,7 +25353,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                      this.player.wonGame = false;
                      this.player = this.server.getPlayerList().respawn(this.player, true, Entity.RemovalReason.CHANGED_DIMENSION, RespawnReason.END_PORTAL); // CraftBukkit
                      this.resetPosition();
-@@ -3090,6 +3305,17 @@ public class ServerGamePacketListenerImpl
+@@ -3090,6 +3312,17 @@ public class ServerGamePacketListenerImpl
                          return;
                      }
  
@@ -25361,7 +25371,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                      this.player = this.server.getPlayerList().respawn(this.player, false, Entity.RemovalReason.KILLED, RespawnReason.DEATH); // CraftBukkit
                      this.resetPosition();
                      this.restartClientLoadTimerAfterRespawn();
-@@ -3639,7 +3865,13 @@ public class ServerGamePacketListenerImpl
+@@ -3639,7 +3872,13 @@ public class ServerGamePacketListenerImpl
          };
          List<String> lines = packet.lines().stream().map(lineLimiter).map(ChatFormatting::stripFormatting).collect(Collectors.toList());
          // Paper end - limit client sign length
@@ -25376,7 +25386,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
      }
  
      private void updateSignText(final ServerboundSignUpdatePacket packet, final List<FilteredText> lines) {
-@@ -3658,7 +3890,7 @@ public class ServerGamePacketListenerImpl
+@@ -3658,7 +3897,7 @@ public class ServerGamePacketListenerImpl
                  return;
              }
              // Paper end - Add API for client-side signs
@@ -25385,7 +25395,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                  return;
              }
  
-@@ -3696,7 +3928,7 @@ public class ServerGamePacketListenerImpl
+@@ -3696,7 +3935,7 @@ public class ServerGamePacketListenerImpl
          this.player.updateOptions(packet.information());
          this.connection.channel.attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).set(net.kyori.adventure.translation.Translator.parseLocale(packet.information().language())); // Paper
          if (this.player.isModelPartShown(PlayerModelPart.HAT) != wasHatShown) {
@@ -25394,7 +25404,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          }
      }
  
-@@ -3796,11 +4028,11 @@ public class ServerGamePacketListenerImpl
+@@ -3796,11 +4035,11 @@ public class ServerGamePacketListenerImpl
          this.chatMessageChain
              .append(
                  () -> {
@@ -25408,7 +25418,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                              new ClientboundPlayerInfoUpdatePacket(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.INITIALIZE_CHAT), List.of(this.player)), this.player // Paper - Use single player info update packet on join
                          );
                      });
-@@ -3904,19 +4136,7 @@ public class ServerGamePacketListenerImpl
+@@ -3904,19 +4143,7 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
