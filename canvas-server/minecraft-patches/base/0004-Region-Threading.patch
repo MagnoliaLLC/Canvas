@@ -2293,10 +2293,10 @@ index 0000000000000000000000000000000000000000..9cf204dc06fd2d22d73abe40b05695cc
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/canvasmc/canvas/threadedregions/scheduler/AffinitySchedulerThreadPool.java b/io/canvasmc/canvas/threadedregions/scheduler/AffinitySchedulerThreadPool.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..69448792f4a985af88e21e929180687df1bbbac2
+index 0000000000000000000000000000000000000000..88d7f670b5d0bac6c189546ad9b2c3d5b35f4156
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/scheduler/AffinitySchedulerThreadPool.java
-@@ -0,0 +1,861 @@
+@@ -0,0 +1,871 @@
 +package io.canvasmc.canvas.threadedregions.scheduler;
 +
 +import ca.spottedleaf.common.util.TimeUtil;
@@ -2724,6 +2724,16 @@ index 0000000000000000000000000000000000000000..69448792f4a985af88e21e929180687d
 +
 +            if (s != 0) {
 +                throw new IllegalStateException("Local queue must be drained before going idle. Currently " + s);
++            }
++        }
++        else {
++            // an idle runner would otherwise wait for this runner's next tick to steal queued work
++            for (int i = this.idleThreads.nextSetBit(0); i >= 0; i = this.idleThreads.nextSetBit(i + 1)) {
++                if (this.runners[i].linked == null) {
++                    final ScheduledState queued = runner.localQueue.pollEdf();
++                    if (queued != null) this.insertFresh(queued);
++                    break;
++                }
 +            }
 +        }
 +
