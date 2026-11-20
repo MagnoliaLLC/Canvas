@@ -128,9 +128,7 @@ public class RegionTickSubCommand implements SubCommand {
             StringArgument.getString(context, "handle"),
             context.getSource().getPlayer(),
             (scheduleHandle) -> {
-                if (scheduleHandle.getTickManager().isSprinting()) {
-                    scheduleHandle.getTickManager().postAction(new ScheduledHandleTickState.Action.StopSprinting());
-                }
+                scheduleHandle.getTickManager().postAction(new ScheduledHandleTickState.Action.StopSprinting());
             }
         );
 
