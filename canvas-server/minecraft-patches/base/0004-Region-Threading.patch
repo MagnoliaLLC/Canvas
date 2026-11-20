@@ -27593,10 +27593,10 @@ index 610882be379b667d8a2ac9a32b275c07e7444494..a4e7e3302521484e994c835656c554b8
      non-sealed interface Constant<Value> extends EnvironmentAttributeLayer<Value> {
          Value applyConstant(Value baseValue);
 diff --git a/net/minecraft/world/attribute/EnvironmentAttributeSystem.java b/net/minecraft/world/attribute/EnvironmentAttributeSystem.java
-index 1f0247d70b81bd1c1d5aecbd11694b61b7cedead..cd01db8bca8e410fcd8b2866cebc205034ed62f1 100644
+index 1f0247d70b81bd1c1d5aecbd11694b61b7cedead..5cd5e79b46c2b2c412b15e20d10b486cb39f08fa 100644
 --- a/net/minecraft/world/attribute/EnvironmentAttributeSystem.java
 +++ b/net/minecraft/world/attribute/EnvironmentAttributeSystem.java
-@@ -105,12 +105,45 @@ public class EnvironmentAttributeSystem implements EnvironmentAttributeReader {
+@@ -105,12 +105,58 @@ public class EnvironmentAttributeSystem implements EnvironmentAttributeReader {
          );
      }
  
@@ -27606,7 +27606,12 @@ index 1f0247d70b81bd1c1d5aecbd11694b61b7cedead..cd01db8bca8e410fcd8b2866cebc2050
 +    private volatile Reference2ObjectOpenHashMap<EnvironmentAttribute<?>, EnvironmentAttributeSystem.ValueSampler<?>> global;
 +
 +    private Reference2ObjectOpenHashMap<EnvironmentAttribute<?>, EnvironmentAttributeSystem.ValueSampler<?>> getSamplers() {
-+        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        // Canvas start - region threading
++        return this.getSamplers(io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData());
++    }
++
++    private Reference2ObjectOpenHashMap<EnvironmentAttribute<?>, EnvironmentAttributeSystem.ValueSampler<?>> getSamplers(final io.papermc.paper.threadedregions.@Nullable RegionizedWorldData worldData) {
++        // Canvas end - region threading
 +        if (worldData == null || worldData.world.environmentAttributes() != this) {
 +            if (this.global == null) {
 +                synchronized (this) {
@@ -27640,11 +27645,19 @@ index 1f0247d70b81bd1c1d5aecbd11694b61b7cedead..cd01db8bca8e410fcd8b2866cebc2050
  
      private <Value> EnvironmentAttributeSystem.@Nullable ValueSampler<Value> getValueSampler(final EnvironmentAttribute<Value> attribute) {
 -        return (EnvironmentAttributeSystem.ValueSampler<Value>)this.attributeSamplers.get(attribute);
-+        return (EnvironmentAttributeSystem.ValueSampler<Value>)this.getSamplers().get(attribute); // Folia - region threading
++        // Canvas start - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        if ((worldData == null || worldData.world.environmentAttributes() != this) && !io.papermc.paper.threadedregions.RegionizedServer.isGlobalTickThread()) {
++            // the global samplers belong to the global region, anyone else reads from a copy
++            final EnvironmentAttributeSystem.ValueSampler<Value> sampler = (EnvironmentAttributeSystem.ValueSampler<Value>)this.attributeSamplers.get(attribute);
++            return sampler == null ? null : sampler.copy();
++        }
++        // Canvas end - region threading
++        return (EnvironmentAttributeSystem.ValueSampler<Value>)this.getSamplers(worldData).get(attribute); // Folia & Canvas - region threading
      }
  
      @Override
-@@ -232,6 +265,16 @@ public class EnvironmentAttributeSystem implements EnvironmentAttributeReader {
+@@ -232,6 +278,16 @@ public class EnvironmentAttributeSystem implements EnvironmentAttributeReader {
          private @Nullable Value cachedTickValue;
          private int cacheTickId;
  
