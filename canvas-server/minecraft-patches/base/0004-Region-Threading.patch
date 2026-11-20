@@ -25907,15 +25907,16 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
              } else {
                  chatHandler.run();
              }
-@@ -2685,6 +2853,7 @@ public class ServerGamePacketListenerImpl
-         if (rawMessage.isEmpty()) {
+@@ -2685,7 +2853,7 @@ public class ServerGamePacketListenerImpl
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
-+            if (true) throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading
              final String conversationInput = rawMessage;
-             this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
+-            this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
++            this.player.getBukkitEntity().taskScheduler.scheduleOrExecute((_) -> this.getCraftPlayer().acceptConversationInput(conversationInput)); // Canvas - region threading
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
-@@ -2892,8 +3061,26 @@ public class ServerGamePacketListenerImpl
+             this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
+         } else {
+@@ -2891,8 +3059,26 @@ public class ServerGamePacketListenerImpl
      // Spigot end
  
      public void switchToConfig() {
@@ -25943,7 +25944,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
          this.send(ClientboundStartConfigurationPacket.INSTANCE);
          this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
      }
-@@ -2917,7 +3104,7 @@ public class ServerGamePacketListenerImpl
+@@ -2917,7 +3103,7 @@ public class ServerGamePacketListenerImpl
              }
              // Spigot end
              this.player.resetLastActionTime();
@@ -25952,7 +25953,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
                  AABB targetBounds = target.getBoundingBox();
                  ItemStack mainHandItem = this.player.getMainHandItem();
                  if (this.player.isWithinAttackRange(mainHandItem, targetBounds, io.papermc.paper.configuration.GlobalConfiguration.get().misc.clientInteractionLeniencyDistance.or(3.0))) { // Paper - configurable lenience
-@@ -2960,7 +3147,7 @@ public class ServerGamePacketListenerImpl
+@@ -2960,7 +3146,7 @@ public class ServerGamePacketListenerImpl
              // Spigot end
              this.player.resetLastActionTime();
              this.player.setShiftKeyDown(packet.usingSecondaryAction());
@@ -25961,7 +25962,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
                  AABB targetBounds = target.getBoundingBox();
                  if (this.player.isWithinEntityInteractionRange(targetBounds, io.papermc.paper.configuration.GlobalConfiguration.get().misc.clientInteractionLeniencyDistance.or(3.0))) { // Paper - configurable lenience value for interact range
                      InteractionHand hand = packet.hand();
-@@ -3065,6 +3252,13 @@ public class ServerGamePacketListenerImpl
+@@ -3065,6 +3251,13 @@ public class ServerGamePacketListenerImpl
          switch (action) {
              case PERFORM_RESPAWN:
                  if (this.player.wonGame) {
@@ -25975,7 +25976,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
                      this.player.wonGame = false;
                      this.player = this.server.getPlayerList().respawn(this.player, true, Entity.RemovalReason.CHANGED_DIMENSION, RespawnReason.END_PORTAL); // CraftBukkit
                      this.resetPosition();
-@@ -3075,6 +3269,17 @@ public class ServerGamePacketListenerImpl
+@@ -3075,6 +3268,17 @@ public class ServerGamePacketListenerImpl
                          return;
                      }
  
@@ -25993,7 +25994,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
                      this.player = this.server.getPlayerList().respawn(this.player, false, Entity.RemovalReason.KILLED, RespawnReason.DEATH); // CraftBukkit
                      this.resetPosition();
                      this.restartClientLoadTimerAfterRespawn();
-@@ -3623,7 +3828,13 @@ public class ServerGamePacketListenerImpl
+@@ -3623,7 +3827,13 @@ public class ServerGamePacketListenerImpl
          };
          List<String> lines = packet.lines().stream().map(lineLimiter).map(ChatFormatting::stripFormatting).collect(Collectors.toList());
          // Paper end - limit client sign length
@@ -26008,7 +26009,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
      }
  
      private void updateSignText(final ServerboundSignUpdatePacket packet, final List<FilteredText> lines) {
-@@ -3642,7 +3853,7 @@ public class ServerGamePacketListenerImpl
+@@ -3642,7 +3852,7 @@ public class ServerGamePacketListenerImpl
                  return;
              }
              // Paper end - Add API for client-side signs
@@ -26017,7 +26018,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
                  return;
              }
  
-@@ -3780,7 +3991,7 @@ public class ServerGamePacketListenerImpl
+@@ -3780,7 +3990,7 @@ public class ServerGamePacketListenerImpl
          this.chatMessageChain
              .append(
                  () -> {
@@ -26026,7 +26027,7 @@ index c20bdf921cb2b7d964c805c052f529da4f41c10b..91b3a3ffa63f1d5e490f2b245dffcfbc
                      this.player.setChatSession(chatSession);
                      this.server
                          .getPlayerList()
-@@ -3888,19 +4099,7 @@ public class ServerGamePacketListenerImpl
+@@ -3888,19 +4098,7 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
