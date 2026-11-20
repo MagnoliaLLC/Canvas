@@ -2041,7 +2041,7 @@ index b610809a61abb9a7bb334ab26255617c1a4e60f2..99c3d6c986e6d2c2fe0cdce020ab43a3
      }
  }
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
-index 530e062171c4b3f67bca973ee98670c3e852d90b..c9a70b7249d859ac82a97f5ba4946eb3601a1fd6 100644
+index 530e062171c4b3f67bca973ee98670c3e852d90b..1d74f27c501f226ad30d7fab8dcb1d2548ab29c6 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
 @@ -239,7 +239,7 @@ public class CraftWorld extends CraftRegionAccessor implements World {
@@ -2252,9 +2252,9 @@ index 530e062171c4b3f67bca973ee98670c3e852d90b..c9a70b7249d859ac82a97f5ba4946eb3
 -
 -        this.world.noSave = oldSave;
 +        // Canvas start - region threading
-+        this.world.regioniser.computeForAllRegionsUnsynchronised((region) -> {
++        this.world.regioniser.computeForAllRegions((region) -> {
 +            region.getData().canvas$saveAllTicket.propagate(
-+                new io.canvasmc.canvas.threadedregions.ticket.SaveAllTicket(() -> {}, (thrown) -> net.minecraft.server.MinecraftServer.LOGGER.error("Failed to save region", thrown), flush)
++                new io.canvasmc.canvas.threadedregions.ticket.SaveAllTicket(() -> {}, (thrown) -> net.minecraft.server.MinecraftServer.LOGGER.error("Failed to save region", thrown), flush), io.canvasmc.canvas.threadedregions.ticket.SaveAllTicket::and
 +            );
 +        });
 +        // Canvas end - region threading
