@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/ServerExplosion.java
 +++ b/net/minecraft/world/level/ServerExplosion.java
-@@ -507,6 +_,37 @@
+@@ -507,6 +_,39 @@
                                          dragonPart.hurtServer(this.level, this.damageSource, this.damageCalculator.getEntityDamageAmount(this, dragonPart, exposure));
                                      }
                                  }
@@ -16,7 +16,7 @@
 +                                        // copied from EndCrystal#hurtServer
 +                                        // we don't modify the method directly in EndCrystal#hurtServer, because the chain would execute *instantly* which we do *NOT* want
 +                                        // as this can cause major lag spikes given how large the chain is, so spreading this out over multiple ticks is a more efficient idea
-+                                        if (endCrystal.isRemoved() || endCrystal.isInvulnerableToBase(damageSource)) {
++                                        if (endCrystal.isRemoved() || endCrystal.isInvulnerableToBase(damageSource) || damageSource.getEntity() instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) {
 +                                            return;
 +                                        }
 +
@@ -32,6 +32,8 @@
 +
 +                                        endCrystal.remove(Entity.RemovalReason.KILLED, org.bukkit.event.entity.EntityRemoveEvent.Cause.EXPLODE); // Paper - add Bukkit remove cause
 +                                        level.explode(endCrystal, damageSource1, null, endCrystal.getX(), endCrystal.getY(), endCrystal.getZ(), event.getRadius(), event.getFire(), Level.ExplosionInteraction.BLOCK);
++                                        final net.minecraft.world.level.dimension.end.EnderDragonFight fight = level.getDragonFight();
++                                        if (fight != null) fight.onCrystalDestroyed(endCrystal, damageSource);
 +                                    }
 +                                );
 +                            // Canvas end - chain end crystal explosions config
