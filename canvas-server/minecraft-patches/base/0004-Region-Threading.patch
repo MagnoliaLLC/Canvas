@@ -25293,7 +25293,7 @@ index 42408dede2808447281b49f4006c1d8b03c10bf4..82238881ce06874af8a9c1e4a0581be5
              }
              // Spigot end
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb8d5c1d19 100644
+index 152026b4de94cd2507e75d2c8d66f184c82b68c4..77c08a5dc77b2ef133e61c433460b29bae3625a2 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -305,10 +305,14 @@ public class ServerGamePacketListenerImpl
@@ -25788,15 +25788,16 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
              } else {
                  chatHandler.run();
              }
-@@ -2684,6 +2852,7 @@ public class ServerGamePacketListenerImpl
-         if (rawMessage.isEmpty()) {
+@@ -2685,7 +2853,7 @@ public class ServerGamePacketListenerImpl
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
-+            if (true) throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading
              final String conversationInput = rawMessage;
-             this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
+-            this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
++            this.player.getBukkitEntity().taskScheduler.scheduleOrExecute((_) -> this.getCraftPlayer().acceptConversationInput(conversationInput)); // Canvas - region threading
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
-@@ -2891,8 +3060,26 @@ public class ServerGamePacketListenerImpl
+             this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
+         } else {
+@@ -2891,8 +3059,26 @@ public class ServerGamePacketListenerImpl
      // Spigot end
  
      public void switchToConfig() {
@@ -25824,7 +25825,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
          this.send(ClientboundStartConfigurationPacket.INSTANCE);
          this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
      }
-@@ -2916,7 +3103,7 @@ public class ServerGamePacketListenerImpl
+@@ -2916,7 +3102,7 @@ public class ServerGamePacketListenerImpl
              }
              // Spigot end
              this.player.resetLastActionTime();
@@ -25833,7 +25834,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
                  AABB targetBounds = target.getBoundingBox();
                  ItemStack mainHandItem = this.player.getMainHandItem();
                  if (this.player.isWithinAttackRange(mainHandItem, targetBounds, io.papermc.paper.configuration.GlobalConfiguration.get().misc.clientInteractionLeniencyDistance.or(3.0))) { // Paper - configurable lenience
-@@ -2959,7 +3146,7 @@ public class ServerGamePacketListenerImpl
+@@ -2959,7 +3145,7 @@ public class ServerGamePacketListenerImpl
              // Spigot end
              this.player.resetLastActionTime();
              this.player.setShiftKeyDown(packet.usingSecondaryAction());
@@ -25842,7 +25843,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
                  AABB targetBounds = target.getBoundingBox();
                  if (this.player.isWithinEntityInteractionRange(targetBounds, io.papermc.paper.configuration.GlobalConfiguration.get().misc.clientInteractionLeniencyDistance.or(3.0))) { // Paper - configurable lenience value for interact range
                      InteractionHand hand = packet.hand();
-@@ -3064,6 +3251,13 @@ public class ServerGamePacketListenerImpl
+@@ -3064,6 +3250,13 @@ public class ServerGamePacketListenerImpl
          switch (action) {
              case PERFORM_RESPAWN:
                  if (this.player.wonGame) {
@@ -25856,7 +25857,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
                      this.player.wonGame = false;
                      this.player = this.server.getPlayerList().respawn(this.player, true, Entity.RemovalReason.CHANGED_DIMENSION, RespawnReason.END_PORTAL); // CraftBukkit
                      this.resetPosition();
-@@ -3074,6 +3268,17 @@ public class ServerGamePacketListenerImpl
+@@ -3074,6 +3267,17 @@ public class ServerGamePacketListenerImpl
                          return;
                      }
  
@@ -25874,7 +25875,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
                      this.player = this.server.getPlayerList().respawn(this.player, false, Entity.RemovalReason.KILLED, RespawnReason.DEATH); // CraftBukkit
                      this.resetPosition();
                      this.restartClientLoadTimerAfterRespawn();
-@@ -3622,7 +3827,13 @@ public class ServerGamePacketListenerImpl
+@@ -3622,7 +3826,13 @@ public class ServerGamePacketListenerImpl
          };
          List<String> lines = packet.lines().stream().map(lineLimiter).map(ChatFormatting::stripFormatting).collect(Collectors.toList());
          // Paper end - limit client sign length
@@ -25889,7 +25890,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
      }
  
      private void updateSignText(final ServerboundSignUpdatePacket packet, final List<FilteredText> lines) {
-@@ -3641,7 +3852,7 @@ public class ServerGamePacketListenerImpl
+@@ -3641,7 +3851,7 @@ public class ServerGamePacketListenerImpl
                  return;
              }
              // Paper end - Add API for client-side signs
@@ -25898,7 +25899,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
                  return;
              }
  
-@@ -3779,7 +3990,7 @@ public class ServerGamePacketListenerImpl
+@@ -3779,7 +3989,7 @@ public class ServerGamePacketListenerImpl
          this.chatMessageChain
              .append(
                  () -> {
@@ -25907,7 +25908,7 @@ index 152026b4de94cd2507e75d2c8d66f184c82b68c4..f43e414bd0f333c3da455a1c55d1cadb
                      this.player.setChatSession(chatSession);
                      this.server
                          .getPlayerList()
-@@ -3886,19 +4097,7 @@ public class ServerGamePacketListenerImpl
+@@ -3886,19 +4096,7 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
