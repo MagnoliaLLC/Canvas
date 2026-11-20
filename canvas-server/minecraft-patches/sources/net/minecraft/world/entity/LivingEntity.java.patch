@@ -8,7 +8,7 @@
      public Set<UUID> collidableExemptions = new java.util.HashSet<>();
      public boolean bukkitPickUpLoot;
      public boolean silentDeath = true; // Paper - mark entity as dying silently for cancellable death event
-@@ -334,6 +_,8 @@
+@@ -335,6 +_,8 @@
      }
      // Folia end - region threading
  
@@ -17,7 +17,7 @@
      protected LivingEntity(final EntityType<? extends LivingEntity> type, final Level level) {
          super(type, level);
          this.attributes = new AttributeMap(DefaultAttributes.getSupplier(type));
-@@ -421,7 +_,7 @@
+@@ -422,7 +_,7 @@
          if (this.level() instanceof ServerLevel level && onGround && this.fallDistance > 0.0) {
              this.onChangedBlock(level, pos);
              double power = Math.max(0, Mth.floor(this.calculateFallPower(this.fallDistance)));
@@ -40,7 +40,7 @@
                  // CraftBukkit end - visibility API
              }
          }
-@@ -475,14 +_,14 @@
+@@ -476,14 +_,14 @@
              });
          }
  
@@ -101,7 +101,7 @@
      }
  
      @Override
-@@ -971,6 +_,7 @@
+@@ -972,6 +_,7 @@
  
      protected void tickEffects() {
          if (this.level() instanceof ServerLevel serverLevel) {
@@ -109,7 +109,7 @@
              Iterator<Holder<MobEffect>> iterator = this.activeEffects.keySet().iterator();
  
              this.tickingEffects = true; // CraftBukkit
-@@ -993,6 +_,7 @@
+@@ -994,6 +_,7 @@
                  }
              } catch (ConcurrentModificationException var6) {
              }
@@ -117,7 +117,7 @@
              // CraftBukkit start
              this.tickingEffects = false;
              Runnable task;
-@@ -1006,7 +_,7 @@
+@@ -1007,7 +_,7 @@
              }
  
              List<ParticleOptions> particles = this.entityData.get(DATA_EFFECT_PARTICLES);
@@ -152,7 +152,7 @@
      }
  
      private void updateGlowingStatus() {
-@@ -1424,7 +_,7 @@
+@@ -1425,7 +_,7 @@
              return (float) player.getBukkitEntity().getHealth();
          }
          // CraftBukkit end
@@ -161,7 +161,7 @@
      }
  
      // Paper start - Check for NaN
-@@ -2236,7 +_,7 @@
+@@ -2237,7 +_,7 @@
  
      @Override
      public boolean isAlive() {
@@ -188,7 +188,7 @@
              slowDown += (0.54600006F - slowDown) * waterWalker;
              speed += (this.getSpeed() - speed) * waterWalker;
          }
-@@ -3594,6 +_,11 @@
+@@ -3595,6 +_,11 @@
      }
  
      public void detectEquipmentUpdates() {
@@ -200,7 +200,7 @@
          Map<EquipmentSlot, ItemStack> changedItems = this.collectEquipmentChanges(this.lastEquipmentItems);
          if (changedItems != null) {
              this.handleHandSwap(changedItems);
-@@ -3716,6 +_,105 @@
+@@ -3717,6 +_,105 @@
          return 50.0F;
      }
  
@@ -306,7 +306,7 @@
      public void aiStep() {
          if (this.noJumpDelay > 0) {
              this.noJumpDelay--;
-@@ -3805,7 +_,18 @@
+@@ -3806,7 +_,18 @@
          if (this.getControllingPassenger() instanceof Player controller && this.isAlive()) {
              this.travelRidden(controller, input);
          } else if (this.canSimulateMovement() && this.isEffectiveAi()) {
@@ -326,7 +326,7 @@
          }
  
          if (!this.level().isClientSide() || this.isLocalInstanceAuthoritative()) {
-@@ -3818,7 +_,7 @@
+@@ -3819,7 +_,7 @@
  
          if (this.level() instanceof ServerLevel serverLevel) {
              if ((!this.isInPowderSnow || !this.canFreeze()) && !this.freezeLocked) { // Paper - Freeze Tick Lock API
@@ -335,7 +335,7 @@
              }
  
              this.removeFrost();
-@@ -3833,7 +_,7 @@
+@@ -3834,7 +_,7 @@
              this.checkAutoSpinAttack(beforeTravelBox, this.getBoundingBox());
          }
  
@@ -405,7 +405,7 @@
          return entity;
      }
  
-@@ -4295,6 +_,11 @@
+@@ -4296,6 +_,11 @@
      @Override
      public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
          super.onSyncedDataUpdated(accessor);
