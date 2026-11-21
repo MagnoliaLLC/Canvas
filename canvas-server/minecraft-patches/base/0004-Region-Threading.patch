@@ -28077,7 +28077,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +    private final Object transferStateLock = new Object();
 +
 +    public void setRegionTransferState(
-+        final io.canvasmc.canvas.threadedregions.world.entities.EntityRegionTransferState newState
++        final io.canvasmc.canvas.threadedregions.world.entities.@Nullable EntityRegionTransferState newState
 +    ) {
 +        synchronized (transferStateLock) {
 +            regionTransferState = newState;
@@ -28437,7 +28437,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          // Paper end - Forward CraftEntity in teleport command
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
-@@ -4169,198 +4312,1729 @@ public abstract class Entity
+@@ -4169,198 +4312,1736 @@ public abstract class Entity
          this.portalProcess = oldEntity.portalProcess;
      }
  
@@ -29028,6 +29028,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +        this.removeAfterChangingDimensions(); // remove before so that any CBEntity#getHandle call affects this entity before copying
 +
 +        Entity copy = this.getType().create(destination, EntitySpawnReason.DIMENSION_TRAVEL);
++        copy.setRegionTransferState(this.getRegionTransferState()); // Canvas - region threading
 +        copy.restoreFrom(this);
 +        copy.transform(pos, yaw, pitch, velocity);
 +        // vanilla code used to call remove _after_ copying, and some stuff is required to be after copy - so add hook here
@@ -29287,6 +29288,8 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +        // fire teleport events
 +
 +        final Vec3 currPos = this.position();
++        final float currYRot = this.getYRot();
++        final float currXRot = this.getXRot();
 +        final ServerLevel originWorld = (ServerLevel) this.level();
 +
 +        boolean isSameRegion = isIsSameRegion(destination, pos, teleportFlags);
@@ -29412,10 +29415,12 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +
 +            // check the tick thread for if teleport complete removes the entity again
 +            if (
++                callEvents &&
++                !this.isRemoved() &&
 +                ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this) &&
 +                io.canvasmc.canvas.event.EntityPostTeleportAsyncEvent.getHandlerList().getRegisteredListeners().length > 0
 +            ) {
-+                final org.bukkit.Location bukkitFrom = new org.bukkit.Location(originWorld.getWorld(), currPos.x, currPos.y, currPos.z, this.getYRot(), this.getXRot());
++                final org.bukkit.Location bukkitFrom = new org.bukkit.Location(originWorld.getWorld(), currPos.x, currPos.y, currPos.z, currYRot, currXRot);
 +                final org.bukkit.Location bukkitTo = new org.bukkit.Location(destination.getWorld(), pos.x, pos.y, pos.z, yaw == null ? this.getYRot() : yaw, pitch == null ? this.getXRot() : pitch);
 +
 +                new io.canvasmc.canvas.event.EntityPostTeleportAsyncEvent(
@@ -29445,7 +29450,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +
 +        passengerTree.root.placeInAsync(originWorld, destination, teleportFlags, passengerTree, (entity) -> {
 +            // reset the teleporting fields, we finished the teleport
-+            clearRegionTransferState();
++            entity.clearRegionTransferState();
 +
 +            // the entity is sent back instead if the destination unloads, and the completion may move it again
 +            final org.bukkit.Location bukkitTo = new org.bukkit.Location(entity.level().getWorld(), entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), entity.getXRot());
@@ -29467,13 +29472,14 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +
 +            if (
 +                callEvents &&
-+                ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this) &&
++                !entity.isRemoved() &&
++                ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(entity) &&
 +                io.canvasmc.canvas.event.EntityPostTeleportAsyncEvent.getHandlerList().getRegisteredListeners().length > 0
 +            ) {
-+                final org.bukkit.Location bukkitFrom = new org.bukkit.Location(originWorld.getWorld(), currPos.x, currPos.y, currPos.z, this.getYRot(), this.getXRot());
++                final org.bukkit.Location bukkitFrom = new org.bukkit.Location(originWorld.getWorld(), currPos.x, currPos.y, currPos.z, currYRot, currXRot);
 +
 +                new io.canvasmc.canvas.event.EntityPostTeleportAsyncEvent(
-+                    this.getBukkitEntity(), bukkitFrom, bukkitTo, cause
++                    entity.getBukkitEntity(), bukkitFrom, bukkitTo, cause
 +                ).callEvent();
 +            }
 +        });
@@ -29972,13 +29978,13 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +
 +            // we need to advance the transfer state now from START -> FINISH
 +
-+            final io.canvasmc.canvas.threadedregions.world.entities.EntityRegionTransferState existingTransferState = getRegionTransferState();
++            final io.canvasmc.canvas.threadedregions.world.entities.EntityRegionTransferState existingTransferState = passengerTree.root.getRegionTransferState();
 +            if (existingTransferState == null) {
 +                throw new IllegalStateException("Existing transfer state was null?");
 +            }
 +
 +            // try to advance the state
-+            advancePortalTransferState(new io.canvasmc.canvas.util.ServerLocation(
++            passengerTree.root.advancePortalTransferState(new io.canvasmc.canvas.util.ServerLocation(
 +                finalDestination,
 +                info.position(),
 +                info.yRot(),
@@ -30001,7 +30007,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +                        info.postTeleportTransition().onTransition(teleported);
 +                    }
 +
-+                    clearRegionTransferState();
++                    teleported.clearRegionTransferState();
 +                    if (teleportComplete != null) {
 +                        teleportComplete.accept(placedBack ? null : teleported);
 +                    }
@@ -30010,11 +30016,12 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +                    // can remove the entity for any reason(e.g. teleport out of region)
 +
 +                    if (
-+                        ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this) &&
++                        !teleported.isRemoved() &&
++                        ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(teleported) &&
 +                        io.canvasmc.canvas.event.EntityPostPortalAsyncEvent.getHandlerList().getRegisteredListeners().length > 0
 +                    ) {
 +                        new io.canvasmc.canvas.event.EntityPostPortalAsyncEvent(
-+                            this.getBukkitEntity(), originWorld.getWorld(), teleported.level().getWorld(),
++                            teleported.getBukkitEntity(), originWorld.getWorld(), teleported.level().getWorld(),
 +                            switch (type) {
 +                                case END -> org.bukkit.PortalType.ENDER;
 +                                case NETHER -> org.bukkit.PortalType.NETHER;
@@ -30322,7 +30329,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          this.clearMovementThisTick();
      }
  
-@@ -4370,6 +6044,12 @@ public abstract class Entity
+@@ -4370,6 +6051,12 @@ public abstract class Entity
          }
      }
  
@@ -30335,7 +30342,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      protected void removeAfterChangingDimensions() {
          this.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION, null); // CraftBukkit - add Bukkit remove cause
          if (this instanceof Leashable leashable && leashable.isLeashed()) { // Paper - only call if it is leashed
-@@ -4736,6 +6416,12 @@ public abstract class Entity
+@@ -4736,6 +6423,12 @@ public abstract class Entity
      }
  
      public void startSeenByPlayer(final ServerPlayer player) {
@@ -30348,7 +30355,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      }
  
      public void stopSeenByPlayer(final ServerPlayer player) {
-@@ -4745,6 +6431,12 @@ public abstract class Entity
+@@ -4745,6 +6438,12 @@ public abstract class Entity
              new io.papermc.paper.event.player.PlayerUntrackEntityEvent(player.getBukkitEntity(), this.getBukkitEntity()).callEvent();
          }
          // Paper end - entity tracking events
@@ -30361,7 +30368,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      }
  
      public float rotate(final Rotation rotation) {
-@@ -5169,7 +6861,10 @@ public abstract class Entity
+@@ -5169,7 +6868,10 @@ public abstract class Entity
              return;
          }
          // Paper end - Block invalid positions and bounding box
@@ -30373,7 +30380,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
              this.position = new Vec3(x, y, z);
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
-@@ -5200,7 +6895,7 @@ public abstract class Entity
+@@ -5200,7 +6902,7 @@ public abstract class Entity
          }
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
@@ -30382,7 +30389,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
              this.setBoundingBox(this.makeBoundingBox());
          }
          // Paper end - Block invalid positions and bounding box
-@@ -5275,6 +6970,7 @@ public abstract class Entity
+@@ -5275,6 +6977,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
          } else {
              this.yRot = yRot;
@@ -30390,7 +30397,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          }
      }
  
-@@ -5287,6 +6983,7 @@ public abstract class Entity
+@@ -5287,6 +6990,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
          } else {
              this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
@@ -30398,7 +30405,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          }
      }
  
-@@ -5319,6 +7016,12 @@ public abstract class Entity
+@@ -5319,6 +7023,12 @@ public abstract class Entity
          return this.removalReason != null;
      }
  
@@ -30411,7 +30418,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      public Entity.@Nullable RemovalReason getRemovalReason() {
          return this.removalReason;
      }
-@@ -5333,6 +7036,7 @@ public abstract class Entity
+@@ -5333,6 +7043,7 @@ public abstract class Entity
          // Paper end - rewrite chunk system
          org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
          final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
@@ -30419,7 +30426,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          if (this.removalReason == null) {
              this.removalReason = reason;
              this.removeEventCause = cause; // Paper
-@@ -5361,6 +7065,10 @@ public abstract class Entity
+@@ -5361,6 +7072,10 @@ public abstract class Entity
          // Paper end
      }
  
@@ -30430,7 +30437,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      // Paper start - Folia schedulers
      /**
       * Invoked only when the entity is truly removed from the server, never to be added to any world.
-@@ -5372,7 +7080,7 @@ public abstract class Entity
+@@ -5372,7 +7087,7 @@ public abstract class Entity
      // Paper end - Folia schedulers
      // Paper start - optimise Folia entity scheduler
      public final void registerScheduler() {
