@@ -3511,7 +3511,7 @@ index 9dc4a0ebe3670fbdfd4cf4319e2b4b98e247ae71..a7f3dfffe271f595131d88677f794f0b
  
          if (entityTracker == null) {
              return;
-@@ -1233,27 +1246,97 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
+@@ -1233,27 +1246,104 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
          location.checkFinite();
          Location locationClone = location.clone(); // clone so we don't need to worry about mutations after this call.
  
@@ -3574,6 +3574,13 @@ index 9dc4a0ebe3670fbdfd4cf4319e2b4b98e247ae71..a7f3dfffe271f595131d88677f794f0b
 +        // Canvas end - region threading
 +
 +        if (org.bukkit.Bukkit.isOwnedByCurrentRegion(this)) {
++            // Canvas start - region threading
++            // refused before the state is touched, as it belongs to the teleport still placing the entity
++            if (this.getHandle().canvas$placing) {
++                ret.complete(Boolean.FALSE);
++                return ret;
++            }
++            // Canvas end - region threading
 +            setPluginTransferState(transferState); // Canvas - region threading
 +            run.accept(this.getHandle());
 +            return ret;
@@ -3627,7 +3634,7 @@ index 9dc4a0ebe3670fbdfd4cf4319e2b4b98e247ae71..a7f3dfffe271f595131d88677f794f0b
      // Paper end - more teleport API / async chunk API
  
      private final org.bukkit.entity.Entity.Spigot spigot = new org.bukkit.entity.Entity.Spigot() {
-@@ -1325,8 +1408,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
+@@ -1325,8 +1415,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
  
      @Override
      public Set<org.bukkit.entity.Player> getTrackedPlayers() {
@@ -3637,7 +3644,7 @@ index 9dc4a0ebe3670fbdfd4cf4319e2b4b98e247ae71..a7f3dfffe271f595131d88677f794f0b
          if (tracker == null) {
              return java.util.Collections.emptySet();
          }
-@@ -1447,10 +1529,12 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
+@@ -1447,10 +1536,12 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
      }
  
      public boolean considersEntityAsAlly0(final @NotNull org.bukkit.entity.Entity entity) {
@@ -3650,7 +3657,7 @@ index 9dc4a0ebe3670fbdfd4cf4319e2b4b98e247ae71..a7f3dfffe271f595131d88677f794f0b
      }
  
      @Override
-@@ -1461,27 +1545,35 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
+@@ -1461,27 +1552,35 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
  
      @Override
      public @NotNull Map<Key, Predicate<org.bukkit.entity.Entity>> getAdditionalAlliedRules() {
