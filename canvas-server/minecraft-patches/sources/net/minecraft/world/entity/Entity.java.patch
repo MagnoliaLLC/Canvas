@@ -26,7 +26,7 @@
          }
  
          this.firstTick = false;
-@@ -1373,8 +_,10 @@
+@@ -1374,8 +_,10 @@
                      }
                  }
  
@@ -37,7 +37,7 @@
              }
          }
      }
-@@ -1548,7 +_,7 @@
+@@ -1549,7 +_,7 @@
              int previousRemainingFireTicks = this.getRemainingFireTicks();
              this.checkInsideBlocks(movements, this.insideEffectCollector);
              this.insideEffectCollector.applyAndClear(this);
@@ -46,7 +46,7 @@
                  this.clearFire();
              }
  
-@@ -1645,13 +_,14 @@
+@@ -1646,13 +_,14 @@
      }
  
      protected BlockPos getOnPos(final float offset) {
@@ -63,7 +63,7 @@
              return (!(offset <= 0.5) || !belowState.is(BlockTags.FENCES))
                      && !belowState.is(BlockTags.WALLS)
                      && !(belowState.getBlock() instanceof FenceGateBlock)
-@@ -1911,8 +_,122 @@
+@@ -1912,8 +_,122 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -186,7 +186,7 @@
              LongSet visitedBlocks = this.visitedBlocks;
  
              for (Entity.Movement movement : movements) {
-@@ -1953,6 +_,11 @@
+@@ -1954,6 +_,11 @@
          boolean debugEntityBlockIntersections = this.level instanceof ServerLevel serverLevel
              && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
          AtomicInteger iterations = new AtomicInteger();
@@ -286,7 +286,7 @@
                  if (this.level.paperConfig().collisions.onlyPlayersCollide && !(entity instanceof ServerPlayer || this instanceof ServerPlayer)) return; // Paper - Collision option for requiring a player participant
                  // Paper start - Add EntityCollideWithEntity Event
                  if (io.papermc.paper.event.entity.EntityCollideWithEntityEvent.getHandlerList().getRegisteredListeners().length != 0 &&
-@@ -2552,16 +_,26 @@
+@@ -2553,16 +_,26 @@
                      xa *= 0.05F;
                      za *= 0.05F;
                      if (!this.isVehicle() && this.isPushable()) {
@@ -315,7 +315,7 @@
  
      public void push(final Vec3 impulse) {
          if (impulse.isFinite()) {
-@@ -3610,6 +_,7 @@
+@@ -3611,6 +_,7 @@
  
              this.passengers = ImmutableList.copyOf(newPassengers);
          }
@@ -323,7 +323,7 @@
      }
  
      // Paper start - Force entity dismount during teleportation
-@@ -3814,8 +_,7 @@
+@@ -3815,8 +_,7 @@
      }
  
      public boolean isOnFire() {
@@ -333,7 +333,7 @@
      }
  
      public boolean isPassenger() {
-@@ -3985,6 +_,16 @@
+@@ -3986,6 +_,16 @@
              newAmount = event.getAmount();
          }
  
@@ -350,7 +350,7 @@
          this.entityData.set(DATA_AIR_SUPPLY_ID, newAmount);
          // Paper end - EntityAirChangeEvent
      }
-@@ -4072,6 +_,7 @@
+@@ -4073,6 +_,7 @@
      }
  
      protected static void sendBubbleColumnParticles(final Level level, final BlockPos pos) {
@@ -358,7 +358,7 @@
          if (level instanceof ServerLevel serverLevel) {
              RandomSource random = level.getRandom();
  
-@@ -4359,6 +_,7 @@
+@@ -4360,6 +_,7 @@
                  }
  
                  curr.root.passengers = ImmutableList.copyOf(newPassengers);
@@ -366,7 +366,7 @@
              }
          }
  
-@@ -5806,6 +_,15 @@
+@@ -5818,6 +_,15 @@
          return true;
      }
  
@@ -382,7 +382,7 @@
      public void fixPassengerDesync() {
          if (this.isPassenger() || !this.isVehicle()) {
              return;
-@@ -6109,6 +_,7 @@
+@@ -6121,6 +_,7 @@
  
      public void placePortalTicket(final BlockPos ticketPosition) {
          if (this.level() instanceof ServerLevel serverLevel) {
