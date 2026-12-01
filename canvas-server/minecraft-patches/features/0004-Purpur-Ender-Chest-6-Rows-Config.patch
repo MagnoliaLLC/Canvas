@@ -5,7 +5,7 @@ Subject: [PATCH] Purpur Ender Chest 6 Rows Config
 
 
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index b3dbc836373e6af77f9fe24a728c08f10e0c70d8..343a9a4dc434fc7ab18ceade7ca9887eb9ccb862 100644
+index 12b9d33691083eaa03ca8a3184ef1e482900f533..fbd753d9a96c5facf33178c8aafc2598fc3f8a1e 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -1042,6 +1042,27 @@ public abstract class PlayerList {
