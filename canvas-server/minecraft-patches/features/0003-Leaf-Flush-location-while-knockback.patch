@@ -8,7 +8,7 @@ As part of Leaf: https://github.com/Winds-Studio/Leaf/blob/58a4a9cb7994474e63ba4
 Licensed under: https://github.com/Winds-Studio/Leaf/blob/9e1b4ca7bc2e9154bc5620b7a9fef0eab3c7aae5/LICENSE.md
 
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 16233ed30b92fb11e43c1161d23b8a74b3852181..18df30e3b72c935f1bdf92dfb969bb5e6945a43a 100644
+index 0e4070de0a86b626171384e4226f624a2afd1cba..a1982868ec24f6eb3535731cd8f42b5def7e51f2 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
 @@ -1147,6 +1147,12 @@ public abstract class Player extends Avatar implements ContainerUser {
