@@ -765,6 +765,29 @@ index bd68139ae635f2ad7ec8e7a21e0056a139c4c62e..48a43341b17247355a531164019d5cc9
          return true;
      }
  
+diff --git a/src/main/java/io/papermc/paper/configuration/Configurations.java b/src/main/java/io/papermc/paper/configuration/Configurations.java
+index b2c5e5cc2e798ac10c1c9cded65e1f8171a6cf98..d34ff6ccb586ed0756459156ea6fe6f9d08a82c5 100644
+--- a/src/main/java/io/papermc/paper/configuration/Configurations.java
++++ b/src/main/java/io/papermc/paper/configuration/Configurations.java
+@@ -5,6 +5,7 @@ import com.mojang.logging.LogUtils;
+ import io.leangen.geantyref.TypeToken;
+ import io.papermc.paper.configuration.constraint.Constraint;
+ import io.papermc.paper.configuration.constraint.Constraints;
++import io.papermc.paper.configuration.type.number.IntOr;
+ import java.io.IOException;
+ import java.lang.reflect.Type;
+ import java.nio.file.AccessDeniedException;
+@@ -62,7 +63,9 @@ public abstract class Configurations<G, W> {
+         return ObjectMapper.factoryBuilder()
+             .addConstraint(Constraint.class, new Constraint.Factory())
+             .addConstraint(Constraints.Min.class, Number.class, new Constraints.Min.Factory())
+-            .addConstraint(Constraints.Max.class, Number.class, new Constraints.Max.Factory());
++            .addConstraint(Constraints.Max.class, Number.class, new Constraints.Max.Factory())
++            .addConstraint(Constraints.Min.class, IntOr.class, new Constraints.Min.IntOrFactory())
++            .addConstraint(Constraints.Max.class, IntOr.class, new Constraints.Max.IntOrFactory());
+     }
+ 
+     protected YamlConfigurationLoader.Builder createLoaderBuilder() {
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 index 014f8488af19ba4c95365d6867784e76406c9165..d8462fdb17248267720bbc2437007c975bee23e4 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
@@ -790,11 +813,62 @@ index 014f8488af19ba4c95365d6867784e76406c9165..d8462fdb17248267720bbc2437007c97
 +    }
 +    // Folia & Canvas end - threaded regions
  }
+diff --git a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java b/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
+index 0b42ade71258a53dcc65dab932cc1a48802135fc..438d6b92bc07c61b510ce964a4b7a6e3aa284023 100644
+--- a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
++++ b/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
+@@ -29,6 +29,7 @@ import io.papermc.paper.configuration.transformation.world.FeatureSeedsGeneratio
+ import io.papermc.paper.configuration.transformation.world.LegacyPaperWorldConfig;
+ import io.papermc.paper.configuration.transformation.world.versioned.V29_ZeroWorldHeight;
+ import io.papermc.paper.configuration.transformation.world.versioned.V30_RenameFilterNbtFromSpawnEgg;
++import io.papermc.paper.configuration.transformation.world.versioned.V32_SplitItemFrameMapUpdateInterval;
+ import io.papermc.paper.configuration.type.BooleanOrDefault;
+ import io.papermc.paper.configuration.type.DespawnRange;
+ import io.papermc.paper.configuration.type.EngineMode;
+@@ -284,6 +285,7 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
+         final ConfigurationTransformation.VersionedBuilder versionedBuilder = Transformations.versionedBuilder();
+         V29_ZeroWorldHeight.apply(versionedBuilder);
+         V30_RenameFilterNbtFromSpawnEgg.apply(versionedBuilder);
++        V32_SplitItemFrameMapUpdateInterval.apply(versionedBuilder);
+         // ADD FUTURE VERSIONED TRANSFORMS TO versionedBuilder HERE
+         versionedBuilder.build().apply(node);
+     }
 diff --git a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-index f5005cc53cf0b9f85006e403302d3610ee1cadc8..512a88939287f5cf8b3d6dea5eb7ab21c16c77cc 100644
+index f5005cc53cf0b9f85006e403302d3610ee1cadc8..9e018ecbab54ce6ddd5d9e7c86222354cf9aca27 100644
 --- a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-@@ -533,6 +533,7 @@ public class WorldConfiguration extends ConfigurationPart {
+@@ -4,6 +4,7 @@ import com.google.common.collect.HashBasedTable;
+ import com.google.common.collect.Table;
+ import com.mojang.logging.LogUtils;
+ import io.papermc.paper.FeatureHooks;
++import io.papermc.paper.configuration.constraint.Constraints;
+ import io.papermc.paper.configuration.legacy.MaxEntityCollisionsInitializer;
+ import io.papermc.paper.configuration.legacy.RequiresSpigotInitialization;
+ import io.papermc.paper.configuration.mapping.MergeMap;
+@@ -72,7 +73,7 @@ import org.spongepowered.configurate.serialize.SerializationException;
+ @SuppressWarnings({"FieldCanBeLocal", "FieldMayBeFinal", "NotNullFieldNotInitialized", "InnerClassMayBeStatic"})
+ public class WorldConfiguration extends ConfigurationPart {
+     private static final Logger LOGGER = LogUtils.getClassLogger();
+-    static final int CURRENT_VERSION = 31; // (when you change the version, change the comment, so it conflicts on rebases): migrate spawn loaded configs to gamerule
++    static final int CURRENT_VERSION = 32; // (when you change the version, change the comment, so it conflicts on rebases): split item frame map update interval
+ 
+     private final transient SpigotWorldConfig spigotConfig;
+     private final transient Identifier worldKey;
+@@ -464,7 +465,12 @@ public class WorldConfiguration extends ConfigurationPart {
+ 
+     public class Maps extends ConfigurationPart {
+         public int itemFrameCursorLimit = 128;
+-        public int itemFrameCursorUpdateInterval = 10;
++        @Comment("How often maps in item frames are updated and their pixels sent to players who only see them in item frames. Measured in ticks. When disabled, item frames no longer update their maps, so new frame markers are not added, and those players only get the map's pixels once, when they start tracking the frame.")
++        @Constraints.Min(1)
++        public IntOr.Disabled itemFrameMapUpdateInterval = new IntOr.Disabled(OptionalInt.of(10));
++        @Comment("How often players who only see a map in item frames are sent its markers. Measured in ticks. When disabled, those players only get the markers once, when they start tracking the frame.")
++        @Constraints.Min(1)
++        public IntOr.Disabled itemFrameMapCursorUpdateInterval = new IntOr.Disabled(OptionalInt.of(50));
+     }
+ 
+     public Fixes fixes;
+@@ -533,6 +539,7 @@ public class WorldConfiguration extends ConfigurationPart {
  
          @PostProcess
          private void postProcess() {
@@ -802,6 +876,112 @@ index f5005cc53cf0b9f85006e403302d3610ee1cadc8..512a88939287f5cf8b3d6dea5eb7ab21
              FeatureHooks.setPlayerChunkUnloadDelay(this.delayChunkUnloadsBy.ticks());
          }
      }
+diff --git a/src/main/java/io/papermc/paper/configuration/constraint/Constraints.java b/src/main/java/io/papermc/paper/configuration/constraint/Constraints.java
+index 0353ed62e409fceeb05cde6b620bb2baacda1f64..e28a38856433cebc5215e9065c36fad3d6e2ca2f 100644
+--- a/src/main/java/io/papermc/paper/configuration/constraint/Constraints.java
++++ b/src/main/java/io/papermc/paper/configuration/constraint/Constraints.java
+@@ -1,5 +1,6 @@
+ package io.papermc.paper.configuration.constraint;
+ 
++import io.papermc.paper.configuration.type.number.IntOr;
+ import java.lang.annotation.Documented;
+ import java.lang.annotation.ElementType;
+ import java.lang.annotation.Retention;
+@@ -39,6 +40,17 @@ public final class Constraints {
+                 };
+             }
+         }
++
++        final class IntOrFactory implements Constraint.Factory<Min, IntOr> {
++            @Override
++            public Constraint<IntOr> make(Min data, Type type) {
++                return value -> {
++                    if (value != null && value.isDefined() && value.intValue() < data.value()) {
++                        throw new SerializationException(value.intValue() + " is less than the min " + data.value());
++                    }
++                };
++            }
++        }
+     }
+ 
+     @Documented
+@@ -57,5 +69,16 @@ public final class Constraints {
+                 };
+             }
+         }
++
++        final class IntOrFactory implements Constraint.Factory<Max, IntOr> {
++            @Override
++            public Constraint<IntOr> make(Max data, Type type) {
++                return value -> {
++                    if (value != null && value.isDefined() && value.intValue() > data.value()) {
++                        throw new SerializationException(value.intValue() + " is greater than the max " + data.value());
++                    }
++                };
++            }
++        }
+     }
+ }
+diff --git a/src/main/java/io/papermc/paper/configuration/transformation/world/versioned/V32_SplitItemFrameMapUpdateInterval.java b/src/main/java/io/papermc/paper/configuration/transformation/world/versioned/V32_SplitItemFrameMapUpdateInterval.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..92b75619852a14a68f2470588d0cd316874861c2
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/configuration/transformation/world/versioned/V32_SplitItemFrameMapUpdateInterval.java
+@@ -0,0 +1,54 @@
++package io.papermc.paper.configuration.transformation.world.versioned;
++
++import io.papermc.paper.configuration.type.number.IntOr;
++import org.jspecify.annotations.Nullable;
++import org.spongepowered.configurate.ConfigurateException;
++import org.spongepowered.configurate.ConfigurationNode;
++import org.spongepowered.configurate.NodePath;
++import org.spongepowered.configurate.transformation.ConfigurationTransformation;
++import org.spongepowered.configurate.transformation.TransformAction;
++
++import static org.spongepowered.configurate.NodePath.path;
++
++/**
++ * Players viewing a framed map received its pixels every {@code item-frame-cursor-update-interval}
++ * ticks, and its cursors every 5 times that. Each rate now has its own setting, starting with the
++ * rates that the old setting resulted in. A value of 0 or less disabled both.
++ */
++public final class V32_SplitItemFrameMapUpdateInterval implements TransformAction {
++
++    private static final int VERSION = 32;
++
++    private static final String MAPS_KEY = "maps";
++    private static final String OLD_UPDATE_INTERVAL_KEY = "item-frame-cursor-update-interval";
++    private static final String UPDATE_INTERVAL_KEY = "item-frame-map-update-interval";
++    private static final String CURSOR_UPDATE_INTERVAL_KEY = "item-frame-map-cursor-update-interval";
++    private static final int CURSOR_UPDATE_INTERVAL_MULTIPLIER = 5;
++
++    private static final V32_SplitItemFrameMapUpdateInterval INSTANCE = new V32_SplitItemFrameMapUpdateInterval();
++
++    private V32_SplitItemFrameMapUpdateInterval() {
++    }
++
++    public static void apply(final ConfigurationTransformation.VersionedBuilder builder) {
++        final ConfigurationTransformation transformation = ConfigurationTransformation.builder()
++            .addAction(path(MAPS_KEY, OLD_UPDATE_INTERVAL_KEY), INSTANCE)
++            .build();
++        builder.addVersion(VERSION, transformation);
++    }
++
++    @Override
++    public Object @Nullable [] visitPath(final NodePath path, final ConfigurationNode value) throws ConfigurateException {
++        final int interval = value.getInt();
++        final ConfigurationNode maps = value.parent();
++        if (interval > 0) {
++            maps.node(UPDATE_INTERVAL_KEY).set(interval);
++            maps.node(CURSOR_UPDATE_INTERVAL_KEY).set((int) Math.min((long) interval * CURSOR_UPDATE_INTERVAL_MULTIPLIER, Integer.MAX_VALUE));
++        } else {
++            maps.node(UPDATE_INTERVAL_KEY).set(IntOr.Disabled.DISABLED);
++            maps.node(CURSOR_UPDATE_INTERVAL_KEY).set(IntOr.Disabled.DISABLED);
++        }
++        value.raw(null);
++        return null;
++    }
++}
 diff --git a/src/main/java/io/papermc/paper/console/BrigadierCommandCompleter.java b/src/main/java/io/papermc/paper/console/BrigadierCommandCompleter.java
 index c2174c8ae594fe8ec7741ecdbb53e9acc2bbf5b2..0762cfa9748ed6feff74abe060756d7ad55f96cd 100644
 --- a/src/main/java/io/papermc/paper/console/BrigadierCommandCompleter.java
@@ -5854,8 +6034,63 @@ index b7b342f77eb3b296e459dafd72f5f0214e244174..12e628e27944cb6b809528cc2ecb18db
          MinecraftServer.getServer().getPlayerList().reloadRecipes();
      }
  }
+diff --git a/src/main/java/org/bukkit/craftbukkit/map/CraftMapRenderer.java b/src/main/java/org/bukkit/craftbukkit/map/CraftMapRenderer.java
+index e272a32fa809d13afd522ae981bab3cee2392c5b..198e4b39b8f2ab3b39abf1c479d3a4e90510456d 100644
+--- a/src/main/java/org/bukkit/craftbukkit/map/CraftMapRenderer.java
++++ b/src/main/java/org/bukkit/craftbukkit/map/CraftMapRenderer.java
+@@ -1,6 +1,11 @@
+ package org.bukkit.craftbukkit.map;
+ 
++import java.util.Map;
++import io.papermc.paper.adventure.PaperAdventure;
++import net.minecraft.core.Holder;
+ import net.minecraft.world.level.saveddata.maps.MapDecoration;
++import net.minecraft.world.level.saveddata.maps.MapDecorationType;
++import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
+ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+ import org.bukkit.Bukkit;
+ import org.bukkit.entity.Player;
+@@ -34,17 +39,30 @@ public class CraftMapRenderer extends MapRenderer {
+             cursors.removeCursor(cursors.getCursor(0));
+         }
+ 
+-        for (String key : this.worldMap.decorations.keySet()) {
+-            if (io.papermc.paper.FeatureHooks.isMapMarkerHiddenFrom(this.worldMap, key, player.getName())) continue;
+-            // If this cursor is for a player check visibility with vanish system
+-            Player other = Bukkit.getPlayerExact(key);
+-            if (other != null && !player.canSee(other)) {
+-                continue;
++        for (Map.Entry<String, MapDecoration> entry : this.worldMap.decorations.entrySet()) {
++            String key = entry.getKey();
++            MapDecoration decoration = entry.getValue();
++            if (isPlayerMarker(decoration.type())) {
++                if (io.papermc.paper.FeatureHooks.isMapMarkerHiddenFrom(this.worldMap, key, player.getName())) continue;
++                // If this cursor is for a player check visibility with vanish system
++                Player other = Bukkit.getPlayerExact(key);
++                if (other != null && !player.canSee(other)) {
++                    continue;
++                }
+             }
+ 
+-            MapDecoration decoration = this.worldMap.decorations.get(key);
+-            cursors.addCursor(new MapCursor(decoration.x(), decoration.y(), (byte) (decoration.rot() & 15), CraftMapCursor.CraftType.minecraftHolderToBukkit(decoration.type()), true, decoration.name().isEmpty() ? null : io.papermc.paper.adventure.PaperAdventure.asAdventure(decoration.name().get()))); // Paper
++            cursors.addCursor(new MapCursor(
++                decoration.x(),
++                decoration.y(),
++                (byte) (decoration.rot() & 15),
++                CraftMapCursor.CraftType.minecraftHolderToBukkit(decoration.type()),
++                true,
++                decoration.name().isEmpty() ? null : PaperAdventure.asAdventure(decoration.name().get())
++            ));
+         }
+     }
+ 
++    public static boolean isPlayerMarker(Holder<MapDecorationType> type) {
++        return type.is(MapDecorationTypes.PLAYER) || type.is(MapDecorationTypes.PLAYER_OFF_MAP) || type.is(MapDecorationTypes.PLAYER_OFF_LIMITS);
++    }
+ }
 diff --git a/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java b/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java
-index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b52627ad1e 100644
+index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..040d2cbb6e9a732fecebddd91d431b213fead0e8 100644
 --- a/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java
 +++ b/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java
 @@ -38,22 +38,29 @@ public final class CraftMapView implements MapView {
@@ -5888,7 +6123,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          ResourceKey<net.minecraft.world.level.Level> dimension = this.worldMap.dimension;
          ServerLevel world = MinecraftServer.getServer().getLevel(dimension);
  
-@@ -65,35 +72,46 @@ public final class CraftMapView implements MapView {
+@@ -65,65 +72,91 @@ public final class CraftMapView implements MapView {
              return Bukkit.getServer().getWorld(this.worldMap.uniqueId);
          }
          return null;
@@ -5935,7 +6170,24 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
      }
  
      private void markDirty() {
-@@ -106,11 +124,14 @@ public final class CraftMapView implements MapView {
+         FeatureHooks.markMapDirty(this.worldMap);
+     }
+ 
+-    public boolean hasOnlyDefaultRenderer() {
+-        return this.renderers.size() == 1 && this.renderers.getFirst().getClass() == CraftMapRenderer.class;
++    // The default renderer allows unloading since it is added again when the map is read from disk, plugin renderers can opt in
++    public boolean renderersAllowUnload() {
++        if (this.renderers.isEmpty()) {
++            // The default renderer was removed and no renderer allows unloading
++            return false;
++        }
++        for (final MapRenderer renderer : this.renderers) {
++            if (renderer.getClass() != CraftMapRenderer.class && !renderer.allowsMapUnload()) {
++                return false;
++            }
++        }
++        return true;
+     }
  
      @Override
      public List<MapRenderer> getRenderers() {
@@ -5950,7 +6202,10 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          if (!this.renderers.contains(renderer)) {
              this.renderers.add(renderer);
              this.canvases.put(renderer, new WeakHashMap<>());
-@@ -120,10 +141,12 @@ public final class CraftMapView implements MapView {
+             renderer.initialize(this);
+             if (this.worldMap.id != null) {
+-                // Plugin renderers keep the map loaded, load it again in case it was just unloaded
++                // Plugin renderers can keep the map loaded, load it again in case it was just unloaded
                  FeatureHooks.markMapUsed(this.worldMap);
              }
          }
@@ -5963,7 +6218,15 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          if (this.renderers.contains(renderer)) {
              this.renderers.remove(renderer);
              for (Map.Entry<CraftPlayer, CraftMapCanvas> entry : this.canvases.get(renderer).entrySet()) {
-@@ -142,6 +165,7 @@ public final class CraftMapView implements MapView {
+@@ -135,13 +168,14 @@ public final class CraftMapView implements MapView {
+             }
+             this.canvases.remove(renderer);
+             if (this.worldMap.id != null) {
+-                // Changed renderers keep the map loaded, load it again in case it was just unloaded
++                // Changed renderers can keep the map loaded, load it again in case it was just unloaded
+                 FeatureHooks.markMapUsed(this.worldMap);
+             }
+             return true;
          } else {
              return false;
          }
@@ -5971,7 +6234,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
      }
  
      private boolean isContextual() {
-@@ -152,6 +176,7 @@ public final class CraftMapView implements MapView {
+@@ -152,6 +186,7 @@ public final class CraftMapView implements MapView {
      }
  
      public RenderData render(CraftPlayer player) {
@@ -5979,7 +6242,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          boolean context = this.isContextual();
          RenderData render = this.renderCache.get(context ? player : null);
  
-@@ -194,38 +219,51 @@ public final class CraftMapView implements MapView {
+@@ -194,38 +229,51 @@ public final class CraftMapView implements MapView {
          }
  
          return render;
