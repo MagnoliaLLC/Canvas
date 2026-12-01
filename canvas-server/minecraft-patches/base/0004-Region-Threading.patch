@@ -22924,7 +22924,7 @@ index cc6f4e2845ef1e95c765d65f17c8aa1b06652927..7316c756f1c228eef710219a659c7968
                  foundPlayers.add(player);
              }
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index ee09f58101c5fd4fc482655db68707a536ca2643..ba08d5b5847342d28b363ffc908752b4142d725e 100644
+index ee09f58101c5fd4fc482655db68707a536ca2643..5d1535f7641a80bd6e31147d6452e3a6837320ed 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -191,11 +191,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet

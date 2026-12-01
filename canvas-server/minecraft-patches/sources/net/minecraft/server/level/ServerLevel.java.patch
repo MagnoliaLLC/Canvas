@@ -214,7 +214,7 @@
          // CraftBukkit start
          // If we stop due to everyone sleeping we should reset the weather duration to some other random value.
          // Not that everyone ever manages to get the whole server to sleep at the same time....
-@@ -1793,7 +_,7 @@
+@@ -1827,7 +_,7 @@
  
      public void unload(final LevelChunk levelChunk) {
          // Spigot start
@@ -223,7 +223,7 @@
              if (blockEntity instanceof net.minecraft.world.Container) {
                  // Paper start - this area looks like it can load chunks, change the behavior
                  // chests for example can apply physics to the world
-@@ -1848,7 +_,7 @@
+@@ -1882,7 +_,7 @@
                  .callEvent();
          }
          // Paper end - Add BlockBreakProgressUpdateEvent
@@ -232,7 +232,7 @@
              if (player.level() == this && player.getId() != id) {
                  double xd = blockPos.getX() - player.getX();
                  double yd = blockPos.getY() - player.getY();
-@@ -2917,6 +_,7 @@
+@@ -2951,6 +_,7 @@
  
          if (false) { TickingBlockEntity ticker = null; // Folia - region threading
              BlockPos blockPos = ticker.getPos();
@@ -240,7 +240,7 @@
              csvOutput.writeRow(blockPos.getX(), blockPos.getY(), blockPos.getZ(), ticker.getType());
          }
      }
-@@ -3125,6 +_,7 @@
+@@ -3130,6 +_,7 @@
  
      public boolean canSpreadFireAround(final BlockPos pos) {
          int spreadRadius = this.getGameRules().get(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER);
@@ -248,3 +248,12 @@
          return spreadRadius == -1 || this.chunkSource.chunkMap.anyPlayerCloseEnoughTo(pos, spreadRadius);
      }
  
+@@ -3383,7 +_,7 @@
+             regionizedWorldData.debugSynchronizers.dropEntity(entity); // Canvas - region threading
+             // CraftBukkit start
+             entity.valid = false;
+-            if (!(entity instanceof ServerPlayer) && entity.getRemovalReason() != net.minecraft.world.entity.Entity.RemovalReason.CHANGED_DIMENSION) {
++            if (!(entity instanceof ServerPlayer) && entity.getRemovalReason() != net.minecraft.world.entity.Entity.RemovalReason.CHANGED_DIMENSION && io.canvasmc.canvas.util.ViewerVisibility.release(entity.getUUID())) { // Canvas - optimize visibility api
+                 for (ServerPlayer player : ServerLevel.this.server.getPlayerList().getPlayers()) { // Paper - call onEntityRemove for all online players
+                     player.getBukkitEntity().onEntityRemove(entity);
+                 }

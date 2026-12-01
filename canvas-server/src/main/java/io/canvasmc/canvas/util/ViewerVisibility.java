@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import it.unimi.dsi.fastutil.booleans.BooleanPredicate;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
@@ -21,7 +22,21 @@ import org.jspecify.annotations.Nullable;
  *     entries.
  */
 public final class ViewerVisibility {
+    private static final Set<UUID> HELD = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Forced> entries = new ConcurrentHashMap<>();
+
+    /**
+     * Forgets the target as it leaves the world
+     *
+     * @param target
+     *     the target's id
+     *
+     * @return {@code true} if a viewer may still hold the target, so every viewer's entry for it has to be dropped,
+     *     {@code false} if no viewer holds it
+     */
+    public static boolean release(final UUID target) {
+        return HELD.remove(target);
+    }
 
     /**
      * Gets if no target is held away from its default
@@ -66,10 +81,13 @@ public final class ViewerVisibility {
      *     gets the plugin's reference, {@code null} for none
      * @param sender
      *     sends the target's player info when what the viewer sees changes
+     * @param held
+     *     whether the target's removal drops it from every viewer, so a new entry is recorded for {@link #release};
+     *     such a target's changes run on its region, as its removal does
      *
      * @return {@code true} if what the viewer sees changed, {@code false} otherwise
      */
-    public boolean change(final UUID target, final boolean visible, final BooleanSupplier visibleByDefault, final Supplier<? extends @Nullable Object> plugin, final BooleanConsumer sender) {
+    public boolean change(final UUID target, final boolean visible, final BooleanSupplier visibleByDefault, final Supplier<? extends @Nullable Object> plugin, final BooleanConsumer sender, final boolean held) {
         final boolean[] changed = new boolean[1];
 
         this.entries.compute(target, (uuid, forced) -> {
@@ -83,6 +101,9 @@ public final class ViewerVisibility {
                 plugins.add(plugin.get());
                 changed[0] = true;
                 sender.accept(visible);
+                if (held) {
+                    HELD.add(target);
+                }
                 return new Forced(visible, plugins);
             }
 
