@@ -160,16 +160,20 @@
  
      // CraftBukkit start - add a world/entity limited version
      public void broadcastAll(Packet packet, net.minecraft.world.entity.player.Player entityhuman) {
-@@ -1021,16 +_,19 @@
+@@ -1020,17 +_,22 @@
+         final ResourceKey<Level> dimension,
          final Packet<?> packet
      ) {
-         for (ServerPlayer player : this.players) { // Folia - region threading
+-        for (ServerPlayer player : this.players) { // Folia - region threading
 -            // CraftBukkit start - Test if player receiving packet can see the source of the packet
 -            if (except != null && !player.getBukkitEntity().canSee(except.getBukkitEntity())) {
 -               continue;
 -            }
 -            // CraftBukkit end
-+            // Canvas - optimize - move down // TODO - change iteration to use level players instead of all server players
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - optimize
++        final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world.dimension() == dimension && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(worldData.world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4); // Canvas - optimize
++        for (ServerPlayer player : local ? worldData.getLocalPlayers() : this.players) { // Folia - region threading // Canvas - optimize
++            // Canvas - optimize - move down
              if (player != except && player.level().dimension() == dimension) {
                  double xd = x - player.getX();
                  double yd = y - player.getY();
