@@ -1,6 +1,6 @@
 --- a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-@@ -202,6 +_,13 @@
+@@ -395,6 +_,13 @@
                  map.put(EntityTypes.LLAMA_SPIT, IntOr.Disabled.DISABLED);
              });
  

@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -58,6 +_,7 @@
+@@ -57,6 +_,7 @@
      private static final int TOLERANCE_LEVEL_ROTATION = 1;
      private static final double TOLERANCE_LEVEL_POSITION = 7.6293945E-6F;
      public static final int FORCED_POS_UPDATE_PERIOD = 60;
@@ -8,7 +8,7 @@
      private static final int FORCED_TELEPORT_PERIOD = 400;
      private final ServerLevel level;
      private final Entity entity;
-@@ -81,6 +_,11 @@
+@@ -80,6 +_,11 @@
      private final Set<ServerPlayer> mapFrameViewers = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
      private @Nullable MapId viewedMapId;
      // Paper end - Rework map holder tracking
@@ -20,7 +20,7 @@
  
      public ServerEntity(
          final ServerLevel level,
-@@ -102,6 +_,7 @@
+@@ -101,6 +_,7 @@
          this.lastSentYRot = Mth.packDegrees(entity.getYRot());
          this.lastSentXRot = Mth.packDegrees(entity.getXRot());
          this.lastSentYHeadRot = Mth.packDegrees(entity.getYHeadRot());
@@ -28,7 +28,7 @@
          this.wasOnGround = entity.onGround();
          this.trackedDataValues = entity.getEntityData().getNonDefaultValues();
      }
-@@ -172,6 +_,7 @@
+@@ -166,6 +_,7 @@
                  this.positionCodec.setBase(currentPosition);
                  this.sendDirtyEntityData();
                  this.wasRiding = true;
@@ -36,7 +36,7 @@
              } else if (this.entity instanceof AbstractMinecart minecart && minecart.getBehavior() instanceof NewMinecartBehavior newMinecartBehavior) {
                  this.handleMinecartPosRot(newMinecartBehavior, yRotn, xRotn, shouldSendRotation);
              } else {
-@@ -179,6 +_,7 @@
+@@ -173,6 +_,7 @@
                  PositionPath position = this.interpolationTracker.getPositionPath(currentPosition);
                  this.interpolationTracker.clear();
                  MovementPacket<ClientGamePacketListener> packet;
@@ -109,7 +109,7 @@
                      this.sendDirtyEntityData();
                      if (packet.hasPosition()) {
                          this.positionCodec.setBase(currentPosition);
-@@ -233,15 +_,20 @@
+@@ -231,15 +_,20 @@
              }
  
              byte yHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
@@ -131,7 +131,7 @@
          if (this.entity.syncVelocity) {
              // CraftBukkit start - Create PlayerVelocity event
              boolean cancelled = false;
-@@ -267,6 +_,34 @@
+@@ -264,6 +_,34 @@
              this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityMotionPacket(this.entity));
          }
      }
