@@ -9,6 +9,14 @@
      protected static final int SLOT_INPUT = 0;
      protected static final int SLOT_FUEL = 1;
      protected static final int SLOT_RESULT = 2;
+@@ -102,6 +_,7 @@
+                 case 3:
+                     AbstractFurnaceBlockEntity.this.cookingTotalTime = value;
+             }
++            AbstractFurnaceBlockEntity.this.onChange(); // Canvas - block entity sleeping
+         }
+ 
+         @Override
 @@ -112,6 +_,48 @@
      public final Reference2IntOpenHashMap<ResourceKey<Recipe<?>>> recipesUsed = new Reference2IntOpenHashMap<>();
      public final RecipeManager.CachedCheck<SingleRecipeInput, ? extends AbstractCookingRecipe> quickCheck;
@@ -39,7 +47,7 @@
 +    }
 +
 +    private void checkSleep(final BlockState state) {
-+        if (!this.isLit() && this.cookingTimer == 0 && (state.is(net.minecraft.world.level.block.Blocks.FURNACE) || state.is(net.minecraft.world.level.block.Blocks.BLAST_FURNACE) || state.is(net.minecraft.world.level.block.Blocks.SMOKER)) && this.level != null) {
++        if (!this.isLit() && this.cookingTimer == 0 && (this.items.get(SLOT_INPUT).isEmpty() || this.items.get(SLOT_FUEL).isEmpty()) && (state.is(net.minecraft.world.level.block.Blocks.FURNACE) || state.is(net.minecraft.world.level.block.Blocks.BLAST_FURNACE) || state.is(net.minecraft.world.level.block.Blocks.SMOKER)) && this.level != null) {
 +            this.lithium$startSleeping();
 +        }
 +    }
@@ -92,3 +100,11 @@
      }
  
      private static void consumeFuel(final ServerLevel level, final BlockPos pos, final NonNullList<ItemStack> items, final ItemStack fuel) {
+@@ -431,6 +_,7 @@
+             this.cookingTimer = 0;
+             this.setChanged();
+         }
++        this.onChange(); // Canvas - block entity sleeping
+     }
+ 
+     @Override
