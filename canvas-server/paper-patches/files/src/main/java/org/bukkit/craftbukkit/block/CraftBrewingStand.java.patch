@@ -1,0 +1,18 @@
+--- a/src/main/java/org/bukkit/craftbukkit/block/CraftBrewingStand.java
++++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBrewingStand.java
+@@ -39,6 +_,7 @@
+     @Override
+     public void setBrewingTime(int brewTime) {
+         this.getSnapshot().brewTime = brewTime;
++        this.getSnapshot().onChange(); // Canvas - block entity sleeping
+     }
+ 
+     @Override
+@@ -60,6 +_,7 @@
+     @Override
+     public void setFuelLevel(int level) {
+         this.getSnapshot().fuel = level;
++        this.getSnapshot().onChange(); // Canvas - block entity sleeping
+     }
+ 
+     @Override
