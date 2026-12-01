@@ -32,6 +32,17 @@
                  }
                  for (final net.minecraft.world.level.block.RedstoneTorchBlock.Toggle info : from.redstoneUpdateInfos) {
                      info.offsetTime(fromRedstoneTimeOffset);
+@@ -178,6 +_,10 @@
+ 
+             // chunkHoldersToBroadcast
+             into.chunkHoldersToBroadcast.addAll(from.chunkHoldersToBroadcast);
++            // Canvas start - batch light changes
++            into.pendingLight.addAll(from.pendingLight);
++            into.pendingLightChanges += from.pendingLightChanges;
++            // Canvas end - batch light changes
+             // Canvas start - region threading
+ 
+             // debug subscribers
 @@ -292,7 +_,18 @@
                    //       marked as removed. So if there is no section, it's probably removed!
              }
@@ -61,6 +72,24 @@
                          }
                          worldData.redstoneUpdateInfos.add(info);
                      } // else: chunk unloaded
+@@ -360,6 +_,17 @@
+                     into.chunkHoldersToBroadcast.add(chunkHolder);
+                 }
+             }
++            // Canvas start - batch light changes
++            for (final ca.spottedleaf.moonrise.patches.starlight.light.StarLightInterface.ServerLightQueue.ServerChunkTasks tasks : from.pendingLight) {
++                final RegionizedWorldData into = regionToData.get(CoordinateUtils.getChunkKey(CoordinateUtils.getChunkX(tasks.chunkCoordinate) >> chunkToRegionShift, CoordinateUtils.getChunkZ(tasks.chunkCoordinate) >> chunkToRegionShift));
++                if (into != null) {
++                    into.pendingLight.add(tasks);
++                    ++into.pendingLightChanges;
++                } else {
++                    tasks.schedule();
++                }
++            }
++            // Canvas end - batch light changes
+         }
+     };
+ 
 @@ -431,8 +_,8 @@
      private final LevelTicks<Fluid> fluidLevelTicks;
  
@@ -91,13 +120,37 @@
      public List<ItemEntity> captureDrops;
      // Paper start
      public int wakeupInactiveRemainingAnimals;
-@@ -484,11 +_,11 @@
+@@ -484,11 +_,35 @@
      public boolean shouldSignal = true;
      public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new HashMap<>(64, 0.25f);
      public final PathTypeCache pathTypesByPosCache = new PathTypeCache();
 -    public final List<LevelChunk> temporaryChunkTickList = new java.util.ArrayList<>();
 +    public final List<LevelChunk> temporaryChunkTickList = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(); // Canvas - optimized collection
      public final Set<ChunkHolder> chunkHoldersToBroadcast = new ReferenceLinkedOpenHashSet<>();
++    // Canvas start - batch light changes
++    public boolean batchingLight;
++    private final Set<ca.spottedleaf.moonrise.patches.starlight.light.StarLightInterface.ServerLightQueue.ServerChunkTasks> pendingLight = new ReferenceLinkedOpenHashSet<>();
++    private int pendingLightChanges;
++
++    public void deferLight(final ca.spottedleaf.moonrise.patches.starlight.light.StarLightInterface.ServerLightQueue.ServerChunkTasks tasks) {
++        this.pendingLight.add(tasks);
++        if (++this.pendingLightChanges >= 1000) { // as vanilla, which runs its light updates once 1000 are queued
++            this.flushLight();
++        }
++    }
++
++    public void flushLight() {
++        if (this.pendingLight.isEmpty()) {
++            return;
++        }
++
++        this.pendingLightChanges = 0;
++        for (final java.util.Iterator<ca.spottedleaf.moonrise.patches.starlight.light.StarLightInterface.ServerLightQueue.ServerChunkTasks> iterator = this.pendingLight.iterator(); iterator.hasNext();) {
++            iterator.next().schedule();
++            iterator.remove();
++        }
++    }
++    // Canvas end - batch light changes
  
      // not transient
 -    public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos;
