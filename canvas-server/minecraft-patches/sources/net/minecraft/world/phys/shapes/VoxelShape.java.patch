@@ -1,0 +1,32 @@
+--- a/net/minecraft/world/phys/shapes/VoxelShape.java
++++ b/net/minecraft/world/phys/shapes/VoxelShape.java
+@@ -40,6 +_,7 @@
+     // must be power of two
+     private static final int MERGED_CACHE_SIZE = 16;
+     private ca.spottedleaf.moonrise.patches.collisions.shape.MergedORCache[] mergedORCache;
++    private volatile VoxelShape @Nullable [] canvas$movedShapes; // Canvas - cache moving block collision shapes
+ 
+     @Override
+     public final double moonrise$offsetX() {
+@@ -566,6 +_,21 @@
+     public VoxelShape move(final Vec3i delta) {
+         return this.move(delta.getX(), delta.getY(), delta.getZ());
+     }
++
++    // Canvas start - cache moving block collision shapes
++    public @Nullable VoxelShape canvas$getMovedShape(final Direction direction, final float progress) {
++        final VoxelShape[] movedShapes = this.canvas$movedShapes;
++        return movedShapes == null ? null : movedShapes[direction.ordinal() * 5 + (int) (progress * 2.0F) + 2];
++    }
++
++    public void canvas$setMovedShape(final Direction direction, final float progress, final VoxelShape movedShape) {
++        final VoxelShape[] movedShapes = this.canvas$movedShapes;
++        // copied on write, so a region thread reading the array sees whole shapes
++        final VoxelShape[] copy = movedShapes == null ? new VoxelShape[6 * 5] : movedShapes.clone();
++        copy[direction.ordinal() * 5 + (int) (progress * 2.0F) + 2] = movedShape;
++        this.canvas$movedShapes = copy;
++    }
++    // Canvas end - cache moving block collision shapes
+ 
+     public VoxelShape move(final double dx, final double dy, final double dz) {
+         // Paper start - optimise collisions
