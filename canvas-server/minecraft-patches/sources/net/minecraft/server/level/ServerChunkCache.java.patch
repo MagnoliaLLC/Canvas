@@ -19,6 +19,14 @@
  
              // call mid-tick tasks for chunk system
              if ((i & 7) == 0) {
+@@ -512,6 +_,7 @@
+                 this.tickChunks(null);
+             }
+ 
++            io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion().getData().getTaskQueueData().drainChunkTasks(); // Canvas - batch light changes - apply finished light updates before they are broadcast
+             this.broadcastChangedChunks();
+         }
+     }
 @@ -533,6 +_,23 @@
          int chunkCount = this.distanceManager.getNaturalSpawnChunkCount();
          // Paper start - Optional per player mob spawns
@@ -129,3 +137,27 @@
          Runnable run = () -> { // Folia - region threading
              ChunkHolder chunk = this.getVisibleChunkIfPresent(pos.chunk().pack());
              if (chunk != null && chunk.sectionLightChanged(layer, pos.y())) {
+@@ -870,6 +_,23 @@
+         }
+ 
+         // Folia end - region threading
++        // Canvas start - batch light changes
++        @Override
++        public void managedBlock(final java.util.function.BooleanSupplier condition) {
++            final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++            if (worldData == null) {
++                super.managedBlock(condition);
++                return;
++            }
++
++            // vanilla runs its light updates whenever it waits on tasks
++            super.managedBlock(() -> {
++                worldData.flushLight();
++                return condition.getAsBoolean();
++            });
++        }
++        // Canvas end - batch light changes
++
+         @Override
+         protected void doRunTask(final Runnable task) {
+             throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading

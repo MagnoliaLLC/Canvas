@@ -1,0 +1,21 @@
+--- a/io/papermc/paper/threadedregions/RegionizedTaskQueue.java
++++ b/io/papermc/paper/threadedregions/RegionizedTaskQueue.java
+@@ -302,6 +_,18 @@
+             }
+         }
+ 
++        // Canvas start - batch light changes
++        public void drainChunkTasks() {
++            int allowedChunkTasks = this.chunkQueue.getScheduledTasks();
++            if (allowedChunkTasks <= 0) {
++                return;
++            }
++
++            while (allowedChunkTasks-- > 0 && this.chunkQueue.executeTask());
++            this.worldRegionTaskData.world.moonrise$getChunkTaskScheduler().chunkHolderManager.processTicketUpdates();
++        }
++        // Canvas end - batch light changes
++
+         public boolean hasTasks() {
+             return !this.tickTaskQueue.isEmpty() || !this.chunkQueue.isEmpty();
+         }
