@@ -8,7 +8,7 @@
      private float progress = 0.0F;
      private float progressO = 0.0F;
      private long lastTicked = Long.MIN_VALUE; // Folia - region threading
-@@ -362,6 +_,14 @@
+@@ -365,6 +_,14 @@
      }
  
      public VoxelShape getCollisionShape(final BlockGetter level, final BlockPos pos) {
@@ -23,8 +23,22 @@
          VoxelShape pistonHeadShape;
          if (!this.extending && this.isSourcePiston && this.movedState.getBlock() instanceof PistonBaseBlock) {
              pistonHeadShape = this.movedState.setValue(PistonBaseBlock.EXTENDED, true).getCollisionShape(level, pos);
-@@ -390,6 +_,37 @@
+@@ -391,8 +_,51 @@
+         double dx = this.direction.getStepX() * extendedProgress;
+         double dy = this.direction.getStepY() * extendedProgress;
          double dz = this.direction.getStepZ() * extendedProgress;
++        // Canvas start - cache moving block collision shapes
++        if ((this.extending || !this.isSourcePiston || !(this.movedState.getBlock() instanceof PistonBaseBlock)) && (extendedProgress == 0.0F || extendedProgress == 0.5F || extendedProgress == 1.0F || extendedProgress == -0.5F || extendedProgress == -1.0F)) {
++            final VoxelShape blockShape = blockState.getCollisionShape(level, pos);
++            VoxelShape movedShape = blockShape.canvas$getMovedShape(this.direction, extendedProgress);
++            if (movedShape == null) {
++                movedShape = Shapes.or(pistonHeadShape, blockShape.move(dx, dy, dz));
++                blockShape.canvas$setMovedShape(this.direction, extendedProgress, movedShape);
++            }
++
++            return movedShape;
++        }
++        // Canvas end - cache moving block collision shapes
          return Shapes.or(pistonHeadShape, blockState.getCollisionShape(level, pos).move(dx, dy, dz));
      }
 +
