@@ -1,0 +1,18 @@
+--- a/src/main/java/org/bukkit/craftbukkit/block/CraftFurnace.java
++++ b/src/main/java/org/bukkit/craftbukkit/block/CraftFurnace.java
+@@ -50,6 +_,7 @@
+         this.getSnapshot().litTimeRemaining = burnTime;
+         this.block = this.block.trySetValue(AbstractFurnaceBlock.LIT, burnTime > 0);
+         // only try, block data might have changed to something different that would not allow this property
++        this.getSnapshot().onChange(); // Canvas - block entity sleeping
+     }
+ 
+     @Override
+@@ -60,6 +_,7 @@
+     @Override
+     public void setCookTime(short cookTime) {
+         this.getSnapshot().cookingTimer = cookTime;
++        this.getSnapshot().onChange(); // Canvas - block entity sleeping
+     }
+ 
+     @Override
