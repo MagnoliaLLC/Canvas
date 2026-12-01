@@ -9,7 +9,7 @@
      private static final int INGREDIENT_SLOT = 3;
      private static final int FUEL_SLOT = 4;
      private static final int[] SLOTS_FOR_UP = new int[]{3};
-@@ -61,6 +_,44 @@
+@@ -61,6 +_,57 @@
      public int fuel;
      private int totalFuel;
      private float speedMultiplier = 1.0F;
@@ -39,9 +39,22 @@
 +    }
 +
 +    private void checkSleep(final BlockState state) {
-+        if (this.brewTime == 0 && state.is(net.minecraft.world.level.block.Blocks.BREWING_STAND) && this.level != null) {
++        if (this.brewTime == 0 && this.canSleep() && state.is(net.minecraft.world.level.block.Blocks.BREWING_STAND) && this.level != null) {
 +            this.lithium$startSleeping();
 +        }
++    }
++
++    private boolean canSleep() {
++        // with no ingredient and no bottles the tick reads no recipe and has no bottle to show or lose in place
++        for (int slot = 0; slot < FUEL_SLOT; slot++) {
++            if (!this.items.get(slot).isEmpty()) {
++                return false;
++            }
++        }
++
++        final ItemStack fuelItem = this.items.get(FUEL_SLOT);
++        return (this.fuel > 0 || fuelItem.isEmpty() && fuelItem.get(DataComponents.BREWING_FUEL) == null)
++            && this.lastPotionCount != null && !this.lastPotionCount[0] && !this.lastPotionCount[1] && !this.lastPotionCount[2];
 +    }
 +
 +    @Override
@@ -54,6 +67,14 @@
      protected final ContainerData dataAccess = new ContainerData() {
          @Override
          public int get(final int dataId) {
+@@ -88,6 +_,7 @@
+                 case 3:
+                     BrewingStandBlockEntity.this.totalFuel = value;
+             }
++            BrewingStandBlockEntity.this.onChange(); // Canvas - block entity sleeping
+         }
+ 
+         @Override
 @@ -164,6 +_,7 @@
      }
  
