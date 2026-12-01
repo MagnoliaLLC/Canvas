@@ -39,7 +39,7 @@
          this.playersByName.put(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT), player); // Spigot
          this.playersByUUID.put(player.getUUID(), player);
          // this.broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player))); // CraftBukkit - replaced with loop below
-@@ -357,7 +_,11 @@
+@@ -349,7 +_,11 @@
          }
          // Paper start - Use single player info update packet on join
          if (!onlinePlayers.isEmpty()) {
@@ -52,7 +52,7 @@
          }
          // Paper end - Use single player info update packet on join
          player.sentListPacket = true;
-@@ -502,6 +_,7 @@
+@@ -499,6 +_,7 @@
          if (advancements != null) {
              advancements.save();
          }
@@ -60,7 +60,7 @@
      }
  
      public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player) { // Paper - return Component
-@@ -570,6 +_,7 @@
+@@ -567,6 +_,7 @@
          player.getBukkitEntity().packetProcessor.close(); // Folia - region threading
          player.getAdvancements().clearTriggers();
          this.players.remove(player);
@@ -68,7 +68,7 @@
          this.playersByName.remove(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT)); // Spigot
          this.server.getCustomBossEvents().onPlayerDisconnect(player);
          UUID uuid = player.getUUID();
-@@ -597,6 +_,7 @@
+@@ -590,6 +_,7 @@
          // This removes the scoreboard (and player reference) for the specific player in the manager
          this.cserver.getScoreboardManager().removePlayer(player.getBukkitEntity());
          // CraftBukkit end
@@ -76,7 +76,7 @@
          return playerQuitEvent.quitMessage(); // Paper - Adventure
      }
  
-@@ -813,6 +_,20 @@
+@@ -806,6 +_,20 @@
      }
  
      public void tick() {
@@ -97,7 +97,7 @@
          if (++this.sendAllPlayerInfoIn > 600) {
              // CraftBukkit start
              // Folia start - region threading
-@@ -826,6 +_,62 @@
+@@ -819,6 +_,62 @@
              this.sendAllPlayerInfoIn = 0;
          }
      }
@@ -160,16 +160,20 @@
  
      // CraftBukkit start - add a world/entity limited version
      public void broadcastAll(Packet packet, net.minecraft.world.entity.player.Player entityhuman) {
-@@ -1024,16 +_,19 @@
+@@ -1016,17 +_,22 @@
+         final ResourceKey<Level> dimension,
          final Packet<?> packet
      ) {
-         for (ServerPlayer player : this.players) { // Folia - region threading
+-        for (ServerPlayer player : this.players) { // Folia - region threading
 -            // CraftBukkit start - Test if player receiving packet can see the source of the packet
 -            if (except != null && !player.getBukkitEntity().canSee(except.getBukkitEntity())) {
 -               continue;
 -            }
 -            // CraftBukkit end
-+            // Canvas - optimize - move down // TODO - change iteration to use level players instead of all server players
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - optimize
++        final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world.dimension() == dimension && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(worldData.world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4); // Canvas - optimize
++        for (ServerPlayer player : local ? worldData.getLocalPlayers() : this.players) { // Folia - region threading // Canvas - optimize
++            // Canvas - optimize - move down
              if (player != except && player.level().dimension() == dimension) {
                  double xd = x - player.getX();
                  double yd = y - player.getY();
@@ -185,7 +189,7 @@
                      player.connection.send(packet);
                  }
              }
-@@ -1051,9 +_,9 @@
+@@ -1044,9 +_,9 @@
              int numSaved = 0;
              final long now = System.nanoTime(); // Folia - region threading
              final long timeInterval = (long)interval * io.papermc.paper.threadedregions.TickRegionScheduler.getTimeBetweenTicks(); // Folia - region threading // Canvas - region threading
@@ -197,7 +201,7 @@
                  continue;
              }
              // Folia end - region threading
-@@ -1297,6 +_,7 @@
+@@ -1290,6 +_,7 @@
      }
  
      public boolean verifyChatTrusted(final PlayerChatMessage message) {

@@ -5,10 +5,10 @@ Subject: [PATCH] Purpur Ender Chest 6 Rows Config
 
 
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 68f562f4c1f7765070674b93db601047455d946b..788b3e94f7ef70594aea14f111467f3596c30e54 100644
+index 7ac215eebf20be44d0fd388f9103f1003bceb150..901278eb92053fd2108540f8483c2441c4d7f927 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -1045,6 +1045,27 @@ public abstract class PlayerList {
+@@ -1038,6 +1038,27 @@ public abstract class PlayerList {
          player.getBukkitEntity().recalculatePermissions(); // CraftBukkit
          this.server.getCommands().sendCommands(player);
          } // Paper - Add sendOpLevel API
