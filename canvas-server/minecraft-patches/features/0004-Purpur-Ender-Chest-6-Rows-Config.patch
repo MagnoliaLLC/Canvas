@@ -37,10 +37,10 @@ index b3dbc836373e6af77f9fe24a728c08f10e0c70d8..343a9a4dc434fc7ab18ceade7ca9887e
  
      // Paper start - whitelist verify event / login event
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index c036d5816321ea6638360f3ce1f814ec518eef54..0daddec5e755cd9b25aa9b1ae1163daa7b8782ac 100644
+index 02c9561d1097dd16eb676902c2097fe5cb6bf2d8..2ff10bda880d2e24813eefc5f941ea8aca05ddc4 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -180,6 +180,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -182,6 +182,7 @@ public abstract class Player extends Avatar implements ContainerUser {
      public boolean affectsSpawning = true; // Paper - Affects Spawning API
      public net.kyori.adventure.util.TriState flyingFallDamage = net.kyori.adventure.util.TriState.NOT_SET; // Paper - flying fall damage
      public boolean canvas$isTemporarilyBlocking = false; // Canvas - implement sword blocking

@@ -14254,6 +14254,29 @@ index 0000000000000000000000000000000000000000..31b1ebc481fc46693fde48842fa31ec2
 +        }
 +    }
 +}
+diff --git a/io/papermc/paper/world/MapDataCache.java b/io/papermc/paper/world/MapDataCache.java
+index e721bae44bc871eea9a154c8d7427fd9d6f9bccc..513c39c82909a1ca8ec23b4d2a8d10ae8e083b5b 100644
+--- a/io/papermc/paper/world/MapDataCache.java
++++ b/io/papermc/paper/world/MapDataCache.java
+@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
+  *
+  * <p>Maps are unloaded by {@link #unloadUnused}, which runs before map data is saved. A map is unloaded when it was
+  * not used since the previous run and nothing holds it: no player carries or views it, and no plugin changed its
+- * renderers (those live on the MapView and would be lost).</p>
++ * renderers (those live on the MapView and would be lost), unless the renderers allow unloading
++ * (see {@link org.bukkit.map.MapRenderer#allowsMapUnload()}).</p>
+  *
+  * <p>Since unloaded maps are not saved, the file of an unloaded map must stay up to date until it is collected:</p>
+  * <ul>
+@@ -162,7 +163,7 @@ public final class MapDataCache {
+ 
+     private static boolean canUnload(final MapItemSavedData data) {
+         synchronized (data) {
+-            return !data.isDirty() && data.carriedBy.isEmpty() && data.mapView.hasOnlyDefaultRenderer();
++            return !data.isDirty() && data.carriedBy.isEmpty() && data.mapView.renderersAllowUnload();
+         }
+     }
+ 
 diff --git a/net/minecraft/advancements/predicates/NbtPredicate.java b/net/minecraft/advancements/predicates/NbtPredicate.java
 index fe1fb1e3773e3efe7f228275b8753981db7cfa7a..b7e9f9637827b623f22eb47f3027f917f7f8a1e4 100644
 --- a/net/minecraft/advancements/predicates/NbtPredicate.java
@@ -22793,6 +22816,61 @@ index 74ccb47240b5db39b24ac218f882789f7b56b89b..6827ae83f879bd4d53dce95390bce676
          }
      }
  }
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 48eaad3bf8093d921812a126a9414b23d1fd5bf8..a2317244b127d3f450cb7fd70c0f1ac9029c4e8e 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -134,14 +134,16 @@ public class ServerEntity {
+         if (!this.trackedPlayers.isEmpty() && this.entity instanceof ItemFrame frame /*&& this.tickCount % 10 == 0*/) { // CraftBukkit - moved tickCount below // Paper - Perf: Only tick item frames if players can see it
+             this.updateFrameMapViewers(); // Paper - Rework map holder tracking
+             ItemStack itemStack = frame.getItem();
+-            if (this.level.paperConfig().maps.itemFrameCursorUpdateInterval > 0 && this.tickCount % this.level.paperConfig().maps.itemFrameCursorUpdateInterval == 0 && itemStack.getItem() instanceof MapItem) { // CraftBukkit - Moved this.tickCounter % 10 logic here so item frames do not enter the other blocks // Paper - Make item frame map cursor update interval configurable
++            final io.papermc.paper.configuration.type.number.IntOr.Disabled mapUpdateInterval = this.level.paperConfig().maps.itemFrameMapUpdateInterval; // Paper - Rework map holder tracking
++            if (mapUpdateInterval.enabled() && this.tickCount % mapUpdateInterval.intValue() == 0 && itemStack.getItem() instanceof MapItem) { // CraftBukkit - Moved this.tickCounter % 10 logic here so item frames do not enter the other blocks // Paper - Rework map holder tracking
+                 MapId id = frame.cachedMapId; // Paper - Perf: Cache map ids on item frames
+                 MapItemSavedData data = MapItem.getSavedData(id, this.level);
+                 if (data != null) {
+-                    // Paper start - Rework map holder tracking - tick the frame once, then update its viewers
++                    // Paper start - Rework map holder tracking - tick the frame once, viewers are sent the map's updates from their own tick
+                     data.tickFrame(frame, itemStack);
+                     for (final ServerPlayer player : this.mapFrameViewers) {
+-                        this.addFrameMapViewer(player, id, data);
++                        // re-adding existing viewers is a no-op, this subscribes viewers to map data that did not exist when they started tracking the frame
++                        data.addFrameViewer(player, this.entity.getId());
+                     }
+                     // Paper end - Rework map holder tracking
+                 }
+@@ -359,7 +361,7 @@ public class ServerEntity {
+         this.sendPairingData(player, packets::add);
+         player.connection.send(new ClientboundBundlePacket(packets));
+         this.entity.startSeenByPlayer(player);
+-        // Paper start - Rework map holder tracking - send the framed map right away instead of at the next frame update
++        // Paper start - Rework map holder tracking - send the framed map right away instead of at the viewer's next map update
+         if (this.entity instanceof ItemFrame) {
+             this.updateFrameMapViewers();
+             this.mapFrameViewers.add(player);
+@@ -389,16 +391,11 @@ public class ServerEntity {
+         final MapId mapId = this.viewedMapId;
+         final MapItemSavedData data = mapId == null ? null : MapItem.getSavedData(mapId, this.level);
+         if (data != null) {
+-            this.addFrameMapViewer(player, mapId, data);
+-        }
+-    }
+-
+-    // Also called at every frame update, which re-adds existing viewers (no-op) and picks up map data that did not exist at pairing
+-    private void addFrameMapViewer(final ServerPlayer player, final MapId mapId, final MapItemSavedData data) {
+-        data.addFrameViewer(player, this.entity.getId());
+-        final Packet<?> packet = data.getUpdatePacket(mapId, player);
+-        if (packet != null) {
+-            player.connection.send(packet);
++            data.addFrameViewer(player, this.entity.getId());
++            final Packet<?> packet = data.getUpdatePacket(mapId, player);
++            if (packet != null) {
++                player.connection.send(packet);
++            }
+         }
+     }
+ 
 diff --git a/net/minecraft/server/level/ServerEntityGetter.java b/net/minecraft/server/level/ServerEntityGetter.java
 index cc6f4e2845ef1e95c765d65f17c8aa1b06652927..7316c756f1c228eef710219a659c79684d155183 100644
 --- a/net/minecraft/server/level/ServerEntityGetter.java
@@ -24086,7 +24164,7 @@ index ee09f58101c5fd4fc482655db68707a536ca2643..45c232195950286170272ff2db7d81c1
      // Paper end - lag compensation
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739c468070e 100644
+index 4832794f7578b2f9429676f1863f21cc5f83ff2d..39aa05ee4f4c79f585f19cc31811102860bbbc66 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -210,7 +210,7 @@ import org.slf4j.Logger;
@@ -24428,7 +24506,21 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
              } else {
                  this.setCamera(this);
              }
-@@ -904,9 +1145,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -834,12 +1075,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             // Paper end - Rework map holder tracking
+             }
+ 
+-            for (int i = 0; i < this.getInventory().getContainerSize(); i++) {
+-                ItemStack itemStack = this.getInventory().getItem(i);
+-                if (!itemStack.isEmpty()) {
+-                    this.synchronizeSpecialItemUpdates(itemStack);
+-                }
+-            }
++            this.sendMapUpdates(); // Paper - Rework map holder tracking - send each held map's updates once, instead of once per copy in the inventory
+ 
+             if (this.getHealth() != this.lastSentHealth
+                 || this.lastSentFood != this.foodData.getFoodLevel()
+@@ -904,9 +1140,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  this.oldLevel = this.experienceLevel;
              }
  
@@ -24439,7 +24531,35 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
              // CraftBukkit end
          } catch (Throwable t) {
              CrashReport report = CrashReport.forThrowable(t, "Ticking player");
-@@ -1424,7 +1663,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -916,16 +1150,22 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         }
+     }
+ 
+-    private void synchronizeSpecialItemUpdates(final ItemStack itemStack) {
+-        MapId mapId = itemStack.get(DataComponents.MAP_ID);
+-        MapItemSavedData data = MapItem.getSavedData(mapId, this.level());
+-        if (data != null) {
+-            Packet<?> packet = data.getUpdatePacket(mapId, this);
++    // Paper start - Rework map holder tracking
++    // Sends updates for every map the player holds, both carried and viewed in item frames, at the rates decided by each holder
++    private void sendMapUpdates() {
++        this.mapUpdateTick++;
++        if (this.subscribedMaps.isEmpty()) {
++            return;
++        }
++        // Copied, plugin renderers may change which maps the player holds
++        for (final MapItemSavedData data : this.subscribedMaps.toArray(new MapItemSavedData[0])) {
++            final Packet<?> packet = data.getUpdatePacket(data.id, this);
+             if (packet != null) {
+                 this.connection.send(packet);
+             }
+         }
+     }
++    // Paper end - Rework map holder tracking
+ 
+     @Override
+     protected void tickRegeneration() {
+@@ -1424,7 +1664,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      protected void onAttributeUpdated(final Holder<Attribute> attribute) {
          if (attribute.is(Attributes.WAYPOINT_RECEIVE_RANGE)) {
              ServerWaypointManager waypointManager = this.level().getWaypointManager();
@@ -24451,7 +24571,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
                  waypointManager.addPlayer(this);
              } else {
                  waypointManager.removePlayer(this);
-@@ -1441,6 +1683,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1441,6 +1684,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      // Paper start - Post effects API
      public boolean setPostEffects(final Collection<Identifier> postEffects) {
@@ -24459,7 +24579,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          if (com.google.common.collect.Iterables.elementsEqual(this.postEffects, postEffects)) {
              return false;
          }
-@@ -1453,6 +1696,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1453,6 +1697,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      // Paper end - Post effects API
  
      public boolean addPostEffect(final Identifier postEffect) {
@@ -24467,7 +24587,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          if (this.postEffects.contains(postEffect)) {
              return false;
          }
-@@ -1463,6 +1707,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1463,6 +1708,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public boolean clearPostEffects() {
@@ -24475,7 +24595,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          if (this.postEffects.isEmpty()) {
              return false;
          }
-@@ -1477,6 +1722,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1477,6 +1723,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public boolean removePostEffect(final Identifier postEffect) {
@@ -24483,7 +24603,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          if (this.postEffects.remove(postEffect)) {
              this.postEffectsDirty = true;
              return true;
-@@ -1501,7 +1747,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1501,7 +1748,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              Runnable consumeAnchorCharge = null; // Paper - Fix SPIGOT-5989 (don't use charge until after respawn event)
              Optional<Vec3> standUpPosition = RespawnAnchorBlock.findStandUpPosition(EntityTypes.PLAYER, level, pos);
              if (!forced && consumeSpawnBlock && standUpPosition.isPresent()) {
@@ -24500,7 +24620,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
              }
              final Runnable finalConsumeAnchorCharge = consumeAnchorCharge; // Paper - Fix SPIGOT-5989
  
-@@ -1533,8 +1787,518 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1533,8 +1788,518 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
      }
  
@@ -25019,7 +25139,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          if (this.isSleeping()) return null; // CraftBukkit - SPIGOT-3154
          if (this.isRemoved()) {
              return null;
-@@ -1630,7 +2394,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1630,7 +2395,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.connection.send(new ClientboundPlayerRotationPacket(yRot, relativeY, xRot, relativeX));
      }
  
@@ -25028,7 +25148,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          ResourceKey<Level> oldKey = oldLevel.dimension();
          ResourceKey<Level> newKey = this.level().dimension();
          // CraftBukkit start
-@@ -1649,7 +2413,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1649,7 +2414,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
          if (oldMainDimensionKey == Level.NETHER && newMainDimensionKey == Level.OVERWORLD && this.enteredNetherPosition != null) {
              // CraftBukkit end
@@ -25037,7 +25157,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          }
  
          if (newMainDimensionKey != Level.NETHER) { // CraftBukkit
-@@ -1658,6 +2422,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1658,6 +2423,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.gameMode.hasDelayedDestroy = false; // Paper
      }
  
@@ -25050,7 +25170,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
      @Override
      public boolean broadcastToPlayer(final ServerPlayer player) {
          return player.isSpectator() ? this.getCamera() == this : !this.isSpectator() && super.broadcastToPlayer(player);
-@@ -1841,7 +2611,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1841,7 +2612,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      protected void pushEntities() {
@@ -25059,7 +25179,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
              super.pushEntities();
          }
      }
-@@ -1864,6 +2634,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1864,6 +2635,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public OptionalInt openMenu(final @Nullable MenuProvider provider) {
@@ -25067,7 +25187,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          if (provider == null) {
              return OptionalInt.empty();
          }
-@@ -2003,6 +2774,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2003,6 +2775,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
      @Override
      public void closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
@@ -25075,7 +25195,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
          // Paper end - Inventory close reason
          this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
-@@ -2270,14 +3042,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2270,14 +3043,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              this.levitationStartPos = this.position();
          }
  
@@ -25092,7 +25212,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
      }
  
      @Override
-@@ -2592,7 +3364,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2592,7 +3365,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.camera == null ? this : this.camera;
      }
  
@@ -25123,7 +25243,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          Entity oldCamera = this.getCamera();
          this.camera = newCamera == null ? this : newCamera;
          if (oldCamera != this.camera) {
-@@ -2611,16 +3406,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2611,16 +3407,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  }
              }
              // Paper end - Add PlayerStartSpectatingEntityEvent and PlayerStopSpectatingEntity
@@ -25152,7 +25272,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
          }
      }
  
-@@ -2837,7 +3637,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2837,7 +3638,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public void onItemPickup(final ItemEntity entity) {
          super.onItemPickup(entity);
          Entity thrower = entity.getOwner();
@@ -25161,7 +25281,7 @@ index 4832794f7578b2f9429676f1863f21cc5f83ff2d..804689d28724ca95a8682e82dcacc739
              CriteriaTriggers.THROWN_ITEM_PICKED_UP_BY_PLAYER.trigger(this, entity.getItem(), thrower);
          }
      }
-@@ -3162,7 +3962,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -3162,7 +3963,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.experienceLevel = this.newLevel;
          this.totalExperience = this.newTotalExp;
          this.experienceProgress = 0;
@@ -32554,10 +32674,19 @@ index 625996a7e1c6ec51312d25d7a94a08caccba32de..21208994311a2fc3f5403a4d9dce6155
              return true;
          }
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 61609199068ac89ee4fcb9890fa75c720b6c0408..f6fb2eaf71dece97a1e5510c477867e6da312e7b 100644
+index 61609199068ac89ee4fcb9890fa75c720b6c0408..16b0ff89e98a48cd4b0cb62a2d093ad0bad050a3 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -169,7 +169,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -154,6 +154,8 @@ public abstract class Player extends Avatar implements ContainerUser {
+     // maps this player is subscribed to (a holder of), and the subset of those in their inventory or equipment
+     public final java.util.Set<net.minecraft.world.level.saveddata.maps.MapItemSavedData> subscribedMaps = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
+     public final java.util.Set<net.minecraft.world.level.saveddata.maps.MapItemSavedData> inventoryMaps = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++    // incremented each time the player's map updates are sent, map update rates are measured in it
++    public int mapUpdateTick;
+     // Paper end - Rework map holder tracking
+     public final InventoryMenu inventoryMenu;
+     public AbstractContainerMenu containerMenu;
+@@ -169,7 +171,7 @@ public abstract class Player extends Avatar implements ContainerUser {
      public int enchantmentSeed = 0;
      protected final float defaultFlySpeed = 0.02F;
      private int lastLevelUpTime;
@@ -32566,7 +32695,21 @@ index 61609199068ac89ee4fcb9890fa75c720b6c0408..f6fb2eaf71dece97a1e5510c477867e6
      private boolean reducedDebugInfo;
      private ItemStack lastItemInMainHand = ItemStack.EMPTY;
      private final ItemCooldowns cooldowns = this.createItemCooldowns();
-@@ -1423,6 +1423,14 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -528,6 +530,13 @@ public abstract class Player extends Avatar implements ContainerUser {
+ 
+     // Paper start - Rework map holder tracking
+     private void checkInventoryMaps() {
++        final ItemStack carried = this.containerMenu.getCarried();
++        if (carried.getItem() instanceof net.minecraft.world.item.MapItem) {
++            final net.minecraft.world.level.saveddata.maps.MapItemSavedData data = net.minecraft.world.item.MapItem.getSavedData(carried, this.level());
++            if (data != null) {
++                data.tickOnCursor(this);
++            }
++        }
+         // checkStillInInventory must not modify inventoryMaps, this iterator does not detect concurrent modification
+         for (final java.util.Iterator<net.minecraft.world.level.saveddata.maps.MapItemSavedData> iterator = this.inventoryMaps.iterator(); iterator.hasNext();) {
+             if (!iterator.next().checkStillInInventory(this)) {
+@@ -1423,6 +1432,14 @@ public abstract class Player extends Avatar implements ContainerUser {
          return this.isLocalPlayer();
      }
  
@@ -36268,10 +36411,24 @@ index 6b3ce2ded53a7ea46cf7f0cb49043a022f6d9ee7..3a6e7e7906cdfae1b29d9c6f5c1c976a
          return id;
      }
 diff --git a/net/minecraft/world/level/saveddata/maps/MapItemSavedData.java b/net/minecraft/world/level/saveddata/maps/MapItemSavedData.java
-index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030cdb52072 100644
+index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..d40b1d23eb899376a0d0f982f4f02e6f0c0456ec 100644
 --- a/net/minecraft/world/level/saveddata/maps/MapItemSavedData.java
 +++ b/net/minecraft/world/level/saveddata/maps/MapItemSavedData.java
-@@ -178,7 +178,7 @@ public class MapItemSavedData extends SavedData {
+@@ -75,7 +75,12 @@ public class MapItemSavedData extends SavedData {
+     public final Map<String, MapDecoration> decorations = Maps.newLinkedHashMap();
+     private final Map<String, MapFrame> frameMarkers = Maps.newHashMap();
+     private int trackedDecorationCount;
+-    private final java.util.Set<String> hiddenPlayerMarkers = new java.util.HashSet<>(); // Paper - Rework map holder tracking
++    // Paper start - Rework map holder tracking
++    private final java.util.Set<String> hiddenPlayerMarkers = new java.util.HashSet<>();
++    // Vanilla rates for players carrying the map, players only viewing it in item frames use the item frame map settings
++    private static final int CARRIED_PIXEL_UPDATE_INTERVAL = 1;
++    private static final int CARRIED_DECORATION_UPDATE_INTERVAL = 5;
++    // Paper end - Rework map holder tracking
+ 
+     // CraftBukkit start
+     public final org.bukkit.craftbukkit.map.CraftMapView mapView;
+@@ -178,7 +183,7 @@ public class MapItemSavedData extends SavedData {
          return new MapItemSavedData(0, 0, scale, false, false, isLocked, dimension);
      }
  
@@ -36280,7 +36437,16 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          MapItemSavedData result = new MapItemSavedData(
              this.centerX, this.centerZ, this.scale, this.trackingPosition, this.unlimitedTracking, true, this.dimension
          );
-@@ -201,7 +201,7 @@ public class MapItemSavedData extends SavedData {
+@@ -189,7 +194,7 @@ public class MapItemSavedData extends SavedData {
+         // Player markers are live state maintained by each holder's tick, not part of the map's content, so they are not copied
+         for (final java.util.Iterator<MapDecoration> iterator = result.decorations.values().iterator(); iterator.hasNext();) {
+             final MapDecoration decoration = iterator.next();
+-            if (decoration.type().is(MapDecorationTypes.PLAYER) || decoration.type().is(MapDecorationTypes.PLAYER_OFF_MAP) || decoration.type().is(MapDecorationTypes.PLAYER_OFF_LIMITS)) {
++            if (org.bukkit.craftbukkit.map.CraftMapRenderer.isPlayerMarker(decoration.type())) {
+                 iterator.remove();
+                 if (decoration.type().value().trackCount()) {
+                     result.trackedDecorationCount--;
+@@ -201,7 +206,7 @@ public class MapItemSavedData extends SavedData {
          return result;
      }
  
@@ -36289,7 +36455,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          return createFresh(this.centerX, this.centerZ, (byte)Mth.clamp(this.scale + 1, 0, 4), this.trackingPosition, this.unlimitedTracking, this.dimension);
      }
  
-@@ -211,7 +211,8 @@ public class MapItemSavedData extends SavedData {
+@@ -211,33 +216,54 @@ public class MapItemSavedData extends SavedData {
      }
  
      // Paper start - Rework map holder tracking - frames use tickFrame; only update the ticking player, the map is in their inventory since it is ticked from there
@@ -36299,9 +36465,58 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          final MapItemSavedData.HoldingPlayer holdingPlayer = this.getOrCreateHolder(tickingPlayer);
          if (!holdingPlayer.inInventory) {
              holdingPlayer.inInventory = true;
-@@ -237,7 +238,8 @@ public class MapItemSavedData extends SavedData {
+             tickingPlayer.inventoryMaps.add(this);
+         }
+-        holdingPlayer.inventoryTicked = true;
++        // The player's marker only depends on the player, update it once even if several stacks of this map are ticked
++        if (!holdingPlayer.inventoryTicked) {
++            holdingPlayer.inventoryTicked = true;
+ 
+-        final String name = tickingPlayer.getPlainTextName();
+-        if (tickingPlayer.level().dimension() == this.dimension && this.trackingPosition) {
+-            this.addDecoration(
+-                MapDecorationTypes.PLAYER, tickingPlayer.level(), name, tickingPlayer.getX(), tickingPlayer.getZ(), tickingPlayer.getYRot(), null
+-            );
+-        } else {
+-            this.removeDecoration(name);
+-        }
++            final String name = tickingPlayer.getPlainTextName();
++            if (tickingPlayer.level().dimension() == this.dimension && this.trackingPosition) {
++                this.addDecoration(
++                    MapDecorationTypes.PLAYER, tickingPlayer.level(), name, tickingPlayer.getX(), tickingPlayer.getZ(), tickingPlayer.getYRot(), null
++                );
++            } else {
++                this.removeDecoration(name);
++            }
+ 
+-        final boolean hiddenChanged = hasMapInvisibilityItemEquipped(tickingPlayer) ? this.hiddenPlayerMarkers.add(name) : this.hiddenPlayerMarkers.remove(name);
+-        if (hiddenChanged) {
+-            this.setDecorationsDirty();
++            final boolean hiddenChanged = hasMapInvisibilityItemEquipped(tickingPlayer) ? this.hiddenPlayerMarkers.add(name) : this.hiddenPlayerMarkers.remove(name);
++            if (hiddenChanged) {
++                this.setDecorationsDirty();
++            }
+         }
+ 
+         this.addStaticDecorations(tickingPlayer.level(), itemStack);
      }
  
++    // Called for a map on the player's cursor, which is not ticked, after their inventory and equipment were ticked.
++    // Like vanilla, the player's marker is not shown while the map is only on the cursor, but a carrier stays
++    // subscribed so that moving the map with the cursor does not resend it.
++    public synchronized void tickOnCursor(final Player player) { // Canvas - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(player, "Ticking map cursor in incorrect region"); // Canvas - region threading
++        final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
++        if (holdingPlayer == null || !holdingPlayer.inInventory || holdingPlayer.inventoryTicked) {
++            // not carried, or a copy in the inventory was ticked and updated the marker
++            return;
++        }
++        holdingPlayer.inventoryTicked = true;
++        final String name = player.getPlainTextName();
++        this.removeDecoration(name);
++        this.hiddenPlayerMarkers.remove(name);
++    }
++
      // Frame logic split from tickCarriedBy, runs once per frame instead of once per viewer
 -    public void tickFrame(final ItemFrame placedInFrame, final ItemStack itemStack) {
 +    public synchronized void tickFrame(final ItemFrame placedInFrame, final ItemStack itemStack) { // Folia - make map data thread-safe
@@ -36309,7 +36524,15 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          final Level level = placedInFrame.level();
          if (this.trackingPosition) {
          // Paper end - Rework map holder tracking
-@@ -315,7 +317,8 @@ public class MapItemSavedData extends SavedData {
+@@ -269,6 +295,7 @@ public class MapItemSavedData extends SavedData {
+         this.addStaticDecorations(level, itemStack);
+     }
+ 
++    // Static decorations come from the stack, which may differ between stacks of this map, so this runs for every stack
+     private void addStaticDecorations(final Level level, final ItemStack itemStack) {
+         // Paper end - Rework map holder tracking
+         MapDecorations staticDecorations = itemStack.getOrDefault(DataComponents.MAP_DECORATIONS, MapDecorations.EMPTY);
+@@ -315,7 +342,8 @@ public class MapItemSavedData extends SavedData {
  
      // Called for each of the player's inventoryMaps after their inventory and equipment were ticked:
      // the map has left their inventory if it was not ticked since the last check. Returns whether it is still in their inventory.
@@ -36319,7 +36542,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
          if (holdingPlayer == null || !holdingPlayer.inInventory) {
              return false;
-@@ -328,11 +331,13 @@ public class MapItemSavedData extends SavedData {
+@@ -328,11 +356,13 @@ public class MapItemSavedData extends SavedData {
          return false;
      }
  
@@ -36335,7 +36558,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
          if (holdingPlayer != null && holdingPlayer.viewedFrames.remove(frameId)) {
              this.removeHolderIfUnused(holdingPlayer);
-@@ -340,7 +345,8 @@ public class MapItemSavedData extends SavedData {
+@@ -340,7 +370,8 @@ public class MapItemSavedData extends SavedData {
      }
  
      // Called when the player is removed from the world
@@ -36345,7 +36568,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.remove(player);
          player.subscribedMaps.remove(this);
          player.inventoryMaps.remove(this);
-@@ -353,7 +359,7 @@ public class MapItemSavedData extends SavedData {
+@@ -353,7 +384,7 @@ public class MapItemSavedData extends SavedData {
      }
  
      // Players wearing map invisibility equipment are hidden from every viewer but themselves
@@ -36354,7 +36577,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          return !decorationKey.equals(viewerName) && this.hiddenPlayerMarkers.contains(decorationKey);
      }
      // Paper end - Rework map holder tracking
-@@ -490,7 +496,7 @@ public class MapItemSavedData extends SavedData {
+@@ -490,7 +521,7 @@ public class MapItemSavedData extends SavedData {
          }
      }
  
@@ -36363,7 +36586,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
          return holdingPlayer == null ? null : holdingPlayer.nextUpdatePacket(id);
      }
-@@ -499,16 +505,17 @@ public class MapItemSavedData extends SavedData {
+@@ -499,16 +530,17 @@ public class MapItemSavedData extends SavedData {
      // Paper start - Fix unnecessary map data saves
          this.setColorsDirty(x, y, true);
      }
@@ -36384,7 +36607,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          this.carriedBy.forEach(MapItemSavedData.HoldingPlayer::markDecorationsDirty);
      }
  
-@@ -517,7 +524,7 @@ public class MapItemSavedData extends SavedData {
+@@ -517,7 +549,7 @@ public class MapItemSavedData extends SavedData {
          throw new UnsupportedOperationException("Holders are managed by inventory ticking and item frame tracking"); // Paper - Rework map holder tracking
      }
  
@@ -36393,7 +36616,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          double xPos = pos.getX() + 0.5;
          double zPos = pos.getZ() + 0.5;
          int scale = 1 << this.scale;
-@@ -525,7 +532,7 @@ public class MapItemSavedData extends SavedData {
+@@ -525,7 +557,7 @@ public class MapItemSavedData extends SavedData {
          double yd = (zPos - this.centerZ) / scale;
          int halfSize = 63;
          if (xd >= -63.0 && yd >= -63.0 && xd <= 63.0 && yd <= 63.0) {
@@ -36402,7 +36625,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
              if (banner == null) {
                  return false;
              }
-@@ -547,7 +554,7 @@ public class MapItemSavedData extends SavedData {
+@@ -547,7 +579,7 @@ public class MapItemSavedData extends SavedData {
          return false;
      }
  
@@ -36411,7 +36634,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          Iterator<MapBanner> iterator = this.bannerMarkers.values().iterator();
  
          while (iterator.hasNext()) {
-@@ -567,13 +574,13 @@ public class MapItemSavedData extends SavedData {
+@@ -567,13 +599,13 @@ public class MapItemSavedData extends SavedData {
          return this.bannerMarkers.values();
      }
  
@@ -36427,7 +36650,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          byte oldColor = this.colors[x + y * 128];
          if (oldColor != newColor) {
              this.setColor(x, y, newColor);
-@@ -583,12 +590,12 @@ public class MapItemSavedData extends SavedData {
+@@ -583,12 +615,12 @@ public class MapItemSavedData extends SavedData {
          }
      }
  
@@ -36442,7 +36665,7 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          this.decorations.clear();
          this.trackedDecorationCount = 0;
  
-@@ -605,7 +612,7 @@ public class MapItemSavedData extends SavedData {
+@@ -605,7 +637,7 @@ public class MapItemSavedData extends SavedData {
          return this.decorations.values();
      }
  
@@ -36451,7 +36674,110 @@ index b3ea13a6ae4496645c52e8c88ef3faa2e966cbc4..98b4c8ce3f86ba42e7587e37bb0cf030
          return this.trackedDecorationCount > limit;
      }
  
-@@ -766,11 +773,13 @@ public class MapItemSavedData extends SavedData {
+@@ -621,12 +653,16 @@ public class MapItemSavedData extends SavedData {
+         private int maxDirtyX = 127;
+         private int maxDirtyY = 127;
+         private boolean dirtyDecorations = true;
+-        private int tick;
++        // private int tick; // Paper - Rework map holder tracking - update intervals are measured in the player's mapUpdateTick instead
+         public int step;
+         // Paper start - Rework map holder tracking
+         private boolean inInventory;
+         private boolean inventoryTicked;
+         private final it.unimi.dsi.fastutil.ints.IntSet viewedFrames = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
++        private boolean sentFirstUpdate;
++        // in the player's mapUpdateTick
++        private int lastPixelUpdate;
++        private int lastDecorationUpdate;
+         // Paper end - Rework map holder tracking
+ 
+         private HoldingPlayer(final Player player) {
+@@ -652,17 +688,19 @@ public class MapItemSavedData extends SavedData {
+         private @Nullable Packet<?> nextUpdatePacket(final MapId id) {
+             MapItemSavedData.MapPatch patch;
+             // Paper start
+-            if (!this.dirtyData && this.tick % 5 != 0) {
++            final boolean vanillaMaps = this.shouldUseVanillaMap();
++            // Paper - Rework map holder tracking - pixels and decorations are each sent at most once per interval, instead of on every fifth call, which depended on how many copies of the map the player has or sees
++            final boolean decorationsDue = (!vanillaMaps || this.dirtyDecorations) && this.isDecorationUpdateDue(); // Paper - bypass dirtyDecorations for custom maps // Paper - Rework map holder tracking
++            if (!(this.dirtyData && this.isPixelUpdateDue()) && !decorationsDue) { // Paper - Rework map holder tracking
+                 // this won't end up sending, so don't render it!
+-                this.tick++;
+                 return null;
+             }
+ 
+-            final boolean vanillaMaps = this.shouldUseVanillaMap();
+             // Use Vanilla map renderer when possible - much simpler/faster than the CB rendering
+             org.bukkit.craftbukkit.map.RenderData render = !vanillaMaps ? MapItemSavedData.this.mapView.render((org.bukkit.craftbukkit.entity.CraftPlayer) this.player.getBukkitEntity()) : MapItemSavedData.this.vanillaRender;
+             // Paper end
+-            if (this.dirtyData) {
++            if (this.dirtyData && this.isPixelUpdateDue()) { // Paper - Rework map holder tracking - rendering may have marked the pixels dirty
++                this.lastPixelUpdate = this.player.mapUpdateTick; // Paper - Rework map holder tracking
+                 this.dirtyData = false;
+                 patch = this.createPatch(render.buffer); // CraftBukkit
+             } else {
+@@ -670,7 +708,8 @@ public class MapItemSavedData extends SavedData {
+             }
+ 
+             Collection<MapDecoration> decorations;
+-            if ((!vanillaMaps || this.dirtyDecorations) && this.tick++ % 5 == 0) { // Paper - bypass dirtyDecorations for custom maps
++            if (decorationsDue) { // Paper - Rework map holder tracking
++                this.lastDecorationUpdate = this.player.mapUpdateTick; // Paper - Rework map holder tracking
+                 this.dirtyDecorations = false;
+                 // CraftBukkit start
+                 Collection<MapDecoration> icons = new java.util.ArrayList<>();
+@@ -687,11 +726,27 @@ public class MapItemSavedData extends SavedData {
+                 decorations = null;
+             }
+ 
++            this.sentFirstUpdate = true; // Paper - Rework map holder tracking
+             return decorations == null && patch == null
+                 ? null
+                 : new ClientboundMapItemDataPacket(id, MapItemSavedData.this.scale, MapItemSavedData.this.locked, decorations, patch);
+         }
+ 
++        // Paper start - Rework map holder tracking
++        private boolean isPixelUpdateDue() {
++            return this.isUpdateDue(this.lastPixelUpdate, this.inInventory ? CARRIED_PIXEL_UPDATE_INTERVAL : this.player.level().paperConfig().maps.itemFrameMapUpdateInterval.or(-1));
++        }
++
++        private boolean isDecorationUpdateDue() {
++            return this.isUpdateDue(this.lastDecorationUpdate, this.inInventory ? CARRIED_DECORATION_UPDATE_INTERVAL : this.player.level().paperConfig().maps.itemFrameMapCursorUpdateInterval.or(-1));
++        }
++
++        // A disabled (-1) interval is only due for the first update
++        private boolean isUpdateDue(final int lastUpdate, final int interval) {
++            return !this.sentFirstUpdate || interval > 0 && this.player.mapUpdateTick - lastUpdate >= interval;
++        }
++        // Paper end - Rework map holder tracking
++
+         private void markColorsDirty(final int x, final int y) {
+             if (this.dirtyData) {
+                 this.minDirtyX = Math.min(this.minDirtyX, x);
+@@ -714,14 +769,16 @@ public class MapItemSavedData extends SavedData {
+         // Paper start
+         private void addSeenPlayers(java.util.Collection<MapDecoration> icons) {
+             org.bukkit.entity.Player player = (org.bukkit.entity.Player) this.player.getBukkitEntity();
+-            final String viewerName = this.player.getPlainTextName(); // Paper - Rework map holder tracking
+             MapItemSavedData.this.decorations.forEach((name, mapIcon) -> {
+-                // If this cursor is for a player check visibility with vanish system
+-                if (MapItemSavedData.this.isMarkerHiddenFrom(name, viewerName)) return; // Paper - Rework map holder tracking
+-                org.bukkit.entity.Player other = org.bukkit.Bukkit.getPlayerExact(name); // Spigot
+-                if (other == null || player.canSee(other)) {
+-                    icons.add(mapIcon);
++                if (org.bukkit.craftbukkit.map.CraftMapRenderer.isPlayerMarker(mapIcon.type())) {
++                    if (io.papermc.paper.FeatureHooks.isMapMarkerHiddenFrom(MapItemSavedData.this, name, player.getName())) return;
++                    // If this cursor is for a player check visibility with vanish system
++                    org.bukkit.entity.Player other = org.bukkit.Bukkit.getPlayerExact(name); // Spigot
++                    if (other != null && !player.canSee(other)) {
++                        return;
++                    }
+                 }
++                icons.add(mapIcon);
+             });
+         }
+ 
+@@ -766,11 +823,13 @@ public class MapItemSavedData extends SavedData {
          }
  
          public void applyToMap(final MapItemSavedData map) {

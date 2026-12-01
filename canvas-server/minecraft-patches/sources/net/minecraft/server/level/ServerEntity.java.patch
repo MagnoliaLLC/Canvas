@@ -28,7 +28,7 @@
          this.wasOnGround = entity.onGround();
          this.trackedDataValues = entity.getEntityData().getNonDefaultValues();
      }
-@@ -172,6 +_,7 @@
+@@ -174,6 +_,7 @@
                  this.positionCodec.setBase(currentPosition);
                  this.sendDirtyEntityData();
                  this.wasRiding = true;
@@ -36,7 +36,7 @@
              } else if (this.entity instanceof AbstractMinecart minecart && minecart.getBehavior() instanceof NewMinecartBehavior newMinecartBehavior) {
                  this.handleMinecartPosRot(newMinecartBehavior, yRotn, xRotn, shouldSendRotation);
              } else {
-@@ -179,6 +_,7 @@
+@@ -181,6 +_,7 @@
                  PositionPath position = this.interpolationTracker.getPositionPath(currentPosition);
                  this.interpolationTracker.clear();
                  MovementPacket<ClientGamePacketListener> packet;
@@ -44,7 +44,7 @@
                  if (this.entity instanceof AbstractArrow) {
                      packet = this.createMovePacket(position, yRotn, xRotn, true, true);
                  } else {
-@@ -189,7 +_,7 @@
+@@ -191,7 +_,7 @@
                      double dz = currentPosition.z - base.z;
                      boolean positionChanged = (dx * dx + dy * dy + dz * dz) >= 7.62939453125E-6D;
                      // Paper end - reduce allocation of Vec3 here
@@ -53,7 +53,7 @@
                      packet = this.createMovePacket(position, yRotn, xRotn, shouldSendPosition, shouldSendRotation);
                  }
  
-@@ -208,14 +_,53 @@
+@@ -210,14 +_,53 @@
                                          )
                                      )
                                  );
@@ -109,7 +109,7 @@
                      this.sendDirtyEntityData();
                      if (packet.hasPosition()) {
                          this.positionCodec.setBase(currentPosition);
-@@ -233,16 +_,21 @@
+@@ -235,16 +_,21 @@
              }
  
              byte yHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
@@ -132,7 +132,7 @@
          if (this.entity.syncVelocity) {
              // CraftBukkit start - Create PlayerVelocity event
              boolean cancelled = false;
-@@ -267,6 +_,35 @@
+@@ -269,6 +_,35 @@
              this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityMotionPacket(this.entity));
          }
      }

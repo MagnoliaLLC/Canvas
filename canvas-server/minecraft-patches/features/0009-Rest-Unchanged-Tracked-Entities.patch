@@ -443,10 +443,10 @@ index 19e677ccb7cf8a712b27b007b0918f4c8e130d29..37568d67fb6ad972502f6fef7e9c2d9e
                          // Canvas end - fix canceled entity tracking
                          // Paper end - entity tracking events
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index fa8cbd030acd41f6bd28c24afbea1122d408f921..e944c15055707d2222a9974a013b9e695b9bab97 100644
+index a63e96239365f100f2584225d052e8cf7b8885fc..23494a61614b808eddaefd67e1b22d8fc9a41199 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -350,6 +350,77 @@ public class ServerEntity {
+@@ -352,6 +352,77 @@ public class ServerEntity {
      }
      // Canvas end - optimize movement packets
  
