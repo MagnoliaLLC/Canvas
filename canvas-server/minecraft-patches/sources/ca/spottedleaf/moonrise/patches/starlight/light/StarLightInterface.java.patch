@@ -16,3 +16,41 @@
      public int getSkyLightValue(final BlockPos blockPos, final ChunkAccess chunk) {
          if (!this.hasSkyLight) {
              return 0;
+@@ -798,7 +_,9 @@
+                 return valueInMap;
+             });
+ 
+-            ret.schedule();
++            if (!this.deferToRegion(ret)) { // Canvas - batch light changes
++                ret.schedule();
++            }
+ 
+             return ret;
+         }
+@@ -817,10 +_,25 @@
+                 return valueInMap;
+             });
+ 
+-            ret.schedule();
++            if (!this.deferToRegion(ret)) { // Canvas - batch light changes
++                ret.schedule();
++            }
+ 
+             return ret;
+         }
++
++        // Canvas start - batch light changes
++        private boolean deferToRegion(final ServerChunkTasks tasks) {
++            final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++            if (worldData == null || !worldData.batchingLight || worldData.world != this.lightInterface.getWorld()
++                || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(worldData.world, CoordinateUtils.getChunkX(tasks.chunkCoordinate), CoordinateUtils.getChunkZ(tasks.chunkCoordinate))) {
++                return false;
++            }
++
++            worldData.deferLight(tasks);
++            return true;
++        }
++        // Canvas end - batch light changes
+ 
+         public ServerChunkTasks queueChunkLightTask(final ChunkPos pos, final BooleanSupplier lightTask, final Priority priority) {
+             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {

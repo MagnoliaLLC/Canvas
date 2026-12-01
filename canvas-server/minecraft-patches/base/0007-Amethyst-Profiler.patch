@@ -1667,12 +1667,12 @@ index 0000000000000000000000000000000000000000..cfb1c5e1a8b73a6a301eb171c55d3124
 +
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/papermc/paper/threadedregions/RegionShutdownThread.java b/io/papermc/paper/threadedregions/RegionShutdownThread.java
-index 7d5c16c513605ac149d8ce55d0cfe54a837bdb18..4023b9101358734199186a7128e987d9ce4edc42 100644
+index 1fc394fa0f6be6a158b8724ade0c2fe9b5a4583f..422c5acc6729ab2fa391168c7142045eaaaa3850 100644
 --- a/io/papermc/paper/threadedregions/RegionShutdownThread.java
 +++ b/io/papermc/paper/threadedregions/RegionShutdownThread.java
-@@ -304,6 +304,7 @@ public class RegionShutdownThread extends TickThread {
-             TickRegions.getScheduler().dumpAliveThreadTraces("Did not shut down in time");
+@@ -347,6 +347,7 @@ public class RegionShutdownThread extends TickThread {
          }
+         // Canvas end - region threading
  
 +        io.canvasmc.canvas.profiler.ProfilerLifecycle.shutdown(); // Canvas - amethyst profiler
          MinecraftServer.getServer().stopServer(); // stop part 1: most logic, kicking players, plugins, etc

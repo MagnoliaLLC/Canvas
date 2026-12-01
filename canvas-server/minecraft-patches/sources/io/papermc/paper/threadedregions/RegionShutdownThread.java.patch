@@ -1,5 +1,13 @@
 --- a/io/papermc/paper/threadedregions/RegionShutdownThread.java
 +++ b/io/papermc/paper/threadedregions/RegionShutdownThread.java
+@@ -130,6 +_,7 @@
+             this.shuttingDown = region;
+             center = region.getCenterChunk();
+             LOGGER.info("Saving chunks around region around chunk {} in world '{}'", center, region.regioniser.world.getWorld().getName());
++            region.regioniser.world.worldRegionData.get().flushLight(); // Canvas - batch light changes
+             region.regioniser.world.moonrise$getChunkTaskScheduler().chunkHolderManager.close(true, true, false, last, false);
+         } catch (final Throwable thrown) {
+             LOGGER.error("Failed to save chunks for region around chunk {} in world '{}'", center, region.regioniser.world.getWorld().getName(), thrown);
 @@ -179,6 +_,7 @@
                          player.containerMenu.setCarried(ItemStack.EMPTY);
                          player.drop(carried, false, Prediction.SERVER_ONLY);
