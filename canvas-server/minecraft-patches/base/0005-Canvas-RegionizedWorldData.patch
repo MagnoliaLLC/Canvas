@@ -112,7 +112,7 @@ index 0000000000000000000000000000000000000000..eabe29b9c0fd7056145de4466819ddf2
 +    }
 +}
 diff --git a/io/papermc/paper/threadedregions/RegionizedWorldData.java b/io/papermc/paper/threadedregions/RegionizedWorldData.java
-index 6993ad191ae05e45ed9a5eff940536e3b2099318..fa82efa0e7c1cd7f6c6791a0f4b896a7097feba6 100644
+index eb7c4492b63754813da56c515fe705c5c4fbf158..9869cb8046ebe58641b08114fc327dd65c296bec 100644
 --- a/io/papermc/paper/threadedregions/RegionizedWorldData.java
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
 @@ -364,6 +364,20 @@ public final class RegionizedWorldData {
