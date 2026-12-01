@@ -8746,7 +8746,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..f8b2bac6c6f39aaec4bcf7f8ea8c6c3b56c44f80
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
-@@ -0,0 +1,964 @@
+@@ -0,0 +1,965 @@
 +package io.papermc.paper.threadedregions;
 +
 +import alternate.current.wire.WireHandler;
@@ -9254,6 +9254,7 @@ index 0000000000000000000000000000000000000000..f8b2bac6c6f39aaec4bcf7f8ea8c6c3b
 +    // Canvas start - region threading
 +
 +    public final net.minecraft.world.entity.ai.sensing.Sensor.Targeting sensorTargeting = new net.minecraft.world.entity.ai.sensing.Sensor.Targeting();
++    public final net.minecraft.world.item.crafting.RecipeCache crafterRecipeCache = new net.minecraft.world.item.crafting.RecipeCache(10);
 +
 +    // Debug subscribers/samplers
 +    public final ServerDebugSubscribers debugSubscribers;
@@ -34628,6 +34629,20 @@ index 5cdf7439fd303e2d0ada2b773551bebde693944b..bb492e379e09333ac95cf145fec48d10
          if (level.getBlockEntity(pos) instanceof CommandBlockEntity commandBlockEntity && (player.canUseGameMasterBlocks() || (player.isCreative() && player.getBukkitEntity().hasPermission("minecraft.commandblock")))) { // Paper - command block permission
              player.openCommandBlock(commandBlockEntity);
              return InteractionResult.SUCCESS;
+diff --git a/net/minecraft/world/level/block/CrafterBlock.java b/net/minecraft/world/level/block/CrafterBlock.java
+index 967783ace64c99d27c3bee488be19008b3d897fa..c36c73564d3c52d11421855b780e979dd7c3152c 100644
+--- a/net/minecraft/world/level/block/CrafterBlock.java
++++ b/net/minecraft/world/level/block/CrafterBlock.java
+@@ -182,7 +182,8 @@ public class CrafterBlock extends BaseEntityBlock {
+     }
+ 
+     public static Optional<RecipeHolder<CraftingRecipe>> getPotentialResults(final ServerLevel level, final CraftingInput input) {
+-        return RECIPE_CACHE.get(level, input);
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - region threading
++        return (worldData == null ? RECIPE_CACHE : worldData.crafterRecipeCache).get(level, input); // Canvas - region threading
+     }
+ 
+     private void dispenseItem(
 diff --git a/net/minecraft/world/level/block/DaylightDetectorBlock.java b/net/minecraft/world/level/block/DaylightDetectorBlock.java
 index 2e59dadab096c32fa4d395a43ea1403b95e47473..aa5c0d09b3320f03bfbe6e17f93f847f504910e9 100644
 --- a/net/minecraft/world/level/block/DaylightDetectorBlock.java
