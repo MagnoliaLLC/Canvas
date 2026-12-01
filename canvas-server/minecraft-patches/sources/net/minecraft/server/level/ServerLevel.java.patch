@@ -248,3 +248,12 @@
          return spreadRadius == -1 || this.chunkSource.chunkMap.anyPlayerCloseEnoughTo(pos, spreadRadius);
      }
  
+@@ -3375,7 +_,7 @@
+             regionizedWorldData.debugSynchronizers.dropEntity(entity); // Canvas - region threading
+             // CraftBukkit start
+             entity.valid = false;
+-            if (!(entity instanceof ServerPlayer) && entity.getRemovalReason() != net.minecraft.world.entity.Entity.RemovalReason.CHANGED_DIMENSION) {
++            if (!(entity instanceof ServerPlayer) && entity.getRemovalReason() != net.minecraft.world.entity.Entity.RemovalReason.CHANGED_DIMENSION && io.canvasmc.canvas.util.ViewerVisibility.release(entity.getUUID())) { // Canvas - optimize visibility api
+                 for (ServerPlayer player : ServerLevel.this.server.getPlayerList().getPlayers()) { // Paper - call onEntityRemove for all online players
+                     player.getBukkitEntity().onEntityRemove(entity);
+                 }

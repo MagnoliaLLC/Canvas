@@ -1,5 +1,14 @@
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -1941,7 +_,7 @@
+ 
+     // Canvas start - fix folia visibility api
+     private boolean changeVisibility(@Nullable Plugin plugin, org.bukkit.entity.Entity entity, boolean visible) {
+-        return this.invertedVisibilityEntities.change(entity.getUniqueId(), visible, entity::isVisibleByDefault, () -> CraftPlayer.getPluginWeakReference(plugin), shown -> this.sendInfo(entity, shown));
++        return this.invertedVisibilityEntities.change(entity.getUniqueId(), visible, entity::isVisibleByDefault, () -> CraftPlayer.getPluginWeakReference(plugin), shown -> this.sendInfo(entity, shown), !(entity instanceof Player)); // Canvas - optimize visibility api
+     }
+ 
+     private boolean resetVisibility(org.bukkit.entity.Entity entity, boolean visible) {
 @@ -2162,6 +_,7 @@
      // Paper end
  
