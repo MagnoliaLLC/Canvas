@@ -21,7 +21,24 @@
  
              while (this.running) {
                  final long tickStart = System.nanoTime(); // Paper - improve tick loop
-@@ -1831,6 +_,8 @@
+@@ -1654,12 +_,16 @@
+         // this.tickCount++;
+         // this.tickRateManager.tick();
+         try {
++            regionizedWorldData.batchingLight = true; // Canvas - batch light changes
+             this.tickChildren(haveTime, region, regionizedWorldData);
+         } catch (final Throwable thrown) {
+             CrashReport crashReport = CrashReport.forThrowable(thrown, "Exception ticking region");
+             region.world.fillReportDetails(crashReport);
+             throw new ReportedException(crashReport);
++        } finally {
++            regionizedWorldData.batchingLight = false; // Canvas - batch light changes
+         }
++        regionizedWorldData.flushLight(); // Canvas - batch light changes
+         // Folia & Canvas end - region threading
+         if (false && nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) { // Folia - region threading
+             this.lastServerStatus = nano;
+@@ -1825,6 +_,8 @@
          if (false) while (!this.processQueue.isEmpty()) { // Folia - region threading
              this.processQueue.remove().run();
          }

@@ -1,0 +1,40 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -1346,6 +_,7 @@
+     // note: never call while inside the chunk system, this will absolutely break everything
+     public void processUnloads() {
+         TickThread.ensureTickThread("Cannot unload chunks off-main");
++        boolean unloaded = false; // Canvas - batch light changes
+ 
+         if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
+             throw new IllegalStateException("Cannot unload chunks recursively");
+@@ -1442,6 +_,7 @@
+                         if (state == null) {
+                             // can unload immediately
+                             this.removeChunkHolder(chunkHolder);
++                            unloaded = true; // Canvas - batch light changes
+                             continue;
+                         }
+                         stage2.add(state);
+@@ -1479,6 +_,7 @@
+ 
+                         if (holder.unloadStage3()) {
+                             this.removeChunkHolder(holder);
++                            unloaded = true; // Canvas - batch light changes
+                         } else {
+                             // add cooldown so the next unload check is not immediately next tick
+                             this.addTicketAtLevel(UNLOAD_COOLDOWN, CoordinateUtils.getChunkKey(holder.chunkX, holder.chunkZ), MAX_TICKET_LEVEL, null, false);
+@@ -1497,6 +_,13 @@
+                 break;
+             }
+         }
++
++        // Canvas start - batch light changes - vanilla runs its light updates once a chunk unloads
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        if (unloaded && worldData != null) {
++            worldData.flushLight();
++        }
++        // Canvas end - batch light changes
+     }
+ 
+     public enum TicketOperationType {
