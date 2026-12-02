@@ -150,6 +150,21 @@
      @Override
      public BlockPos getBlockPosBelowThatAffectsMyMovement() {
          return this.getOnPos(0.999999F);
+@@ -249,11 +_,12 @@
+     private void mergeWithNeighbours() {
+         if (this.isMergable()) {
+             double radius = this.level().spigotConfig.itemMerge; // Spigot
+-            for (ItemEntity entity : this.level()
+-                .getEntitiesOfClass(ItemEntity.class, this.getBoundingBox().inflate(radius, this.level().paperConfig().entities.behavior.onlyMergeItemsHorizontally ? 0 : radius - 0.5D, radius), other -> other != this && other.isMergable())) { // Spigot // Paper - configuration to only merge items horizontally
++            for (ItemEntity entity : this
++                .canvas$getMergeCandidates(this.getBoundingBox().inflate(radius, this.level().paperConfig().entities.behavior.onlyMergeItemsHorizontally ? 0 : radius - 0.5D, radius), other -> other != this && other.isMergable())) { // Spigot // Paper - configuration to only merge items horizontally // Canvas - optimize item merging
+                 if (entity.isMergable()) {
+                     // Paper start - Fix items merging through walls
+                     if (this.level().paperConfig().fixes.fixItemsMergingThroughWalls) {
++                        if (!Objects.equals(this.target, entity.target) || !areMergable(this.getItem(), entity.getItem())) continue; // Canvas - optimize item merging - no clip for items that would not merge
+                         if (this.level().clipDirect(this.position(), entity.position(),
+                             net.minecraft.world.phys.shapes.CollisionContext.of(this)) == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                             continue;
 @@ -261,7 +_,7 @@
                      }
                      // Paper end - Fix items merging through walls
@@ -159,6 +174,26 @@
                          break;
                      }
                  }
+@@ -269,6 +_,19 @@
+         }
+     }
+ 
++    // Canvas start - optimize item merging
++    private static final int ITEM_CLASS_INDEX = io.canvasmc.canvas.util.EntityClassIndex.of(ItemEntity.class);
++
++    private java.util.List<ItemEntity> canvas$getMergeCandidates(final net.minecraft.world.phys.AABB box, final java.util.function.Predicate<ItemEntity> predicate) {
++        final java.util.List<ItemEntity> candidates = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++
++        ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this.level()).moonrise$getEntityLookup()
++            .canvas$getMergeCandidates(ITEM_CLASS_INDEX, ItemEntity.class, this.getItem().getItem(), box, (java.util.List)candidates, (java.util.function.Predicate)predicate);
++
++        return candidates;
++    }
++    // Canvas end - optimize item merging
++
+     private boolean isMergable() {
+         ItemStack item = this.getItem();
+         return this.isAlive() && this.pickupDelay != 32767 && this.age != -32768 && this.age < this.despawnRate && item.getCount() < item.getMaxStackSize(); // Paper - Alternative item-despawn-rate
 @@ -322,6 +_,15 @@
          return !this.getItem().canBeHurtBy(this.damageSources().inFire()) || super.fireImmune();
      }

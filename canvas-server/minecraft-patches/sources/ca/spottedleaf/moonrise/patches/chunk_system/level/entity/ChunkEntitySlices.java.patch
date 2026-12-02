@@ -16,7 +16,7 @@
      private final EntityList entities = new EntityList();
  
      public FullChunkStatus status;
-@@ -376,27 +_,42 @@
+@@ -376,27 +_,50 @@
          return ret;
      }
  
@@ -73,10 +73,18 @@
 +        return this.canvas$byClass(classIndex, clazz).canvas$noneIn(box);
 +    }
 +    // Canvas end - optimize hoppers
++
++    // Canvas start - optimize item merging
++    public void canvas$getMergeCandidates(final int classIndex, final Class<? extends net.minecraft.world.entity.item.ItemEntity> clazz,
++                                          final net.minecraft.world.item.Item item, final AABB box, final List<Entity> into,
++                                          final Predicate<? super Entity> predicate) {
++        this.canvas$byClass(classIndex, clazz).canvas$getMergeCandidates(item, box, into, predicate);
++    }
++    // Canvas end - optimize item merging
  
      private static final class BasicEntityList<E extends Entity> {
  
-@@ -516,6 +_,29 @@
+@@ -516,6 +_,68 @@
                  this.entitiesBySection[sectionIndex] = null;
              }
          }
@@ -103,6 +111,45 @@
 +            return true;
 +        }
 +        // Canvas end - optimize hoppers
++
++        // Canvas start - optimize item merging
++        public void canvas$getMergeCandidates(final net.minecraft.world.item.Item item, final AABB box, final List<Entity> into,
++                                              final Predicate<? super Entity> predicate) {
++            if (this.count == 0) {
++                return;
++            }
++
++            final int minSection = this.slices.minSection;
++            final int maxSection = this.slices.maxSection;
++
++            final int min = Mth.clamp(Mth.floor(box.minY - 4.0) >> 4, minSection, maxSection);
++            final int max = Mth.clamp(Mth.floor(box.maxY + 0.0) >> 4, minSection, maxSection);
++
++            final BasicEntityList<Entity>[] entitiesBySection = this.entitiesBySection;
++
++            for (int section = min; section <= max; ++section) {
++                final BasicEntityList<Entity> list = entitiesBySection[section - minSection];
++
++                if (list == null) {
++                    continue;
++                }
++
++                final Entity[] storage = list.storage;
++
++                for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
++                    final Entity entity = storage[i];
++
++                    // another item type never merges, so skip it before the predicate
++                    if (entity == null || !entity.getBoundingBox().intersects(box)
++                        || ((net.minecraft.world.entity.item.ItemEntity)entity).getItem().getItem() != item || !predicate.test(entity)) {
++                        continue;
++                    }
++
++                    into.add(entity);
++                }
++            }
++        }
++        // Canvas end - optimize item merging
  
          public void getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
              if (this.count == 0) {
