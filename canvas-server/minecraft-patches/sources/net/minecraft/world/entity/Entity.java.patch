@@ -366,7 +366,7 @@
              }
          }
  
-@@ -5818,6 +_,15 @@
+@@ -5861,6 +_,15 @@
          return true;
      }
  
@@ -382,7 +382,7 @@
      public void fixPassengerDesync() {
          if (this.isPassenger() || !this.isVehicle()) {
              return;
-@@ -6121,6 +_,7 @@
+@@ -6164,6 +_,7 @@
  
      public void placePortalTicket(final BlockPos ticketPosition) {
          if (this.level() instanceof ServerLevel serverLevel) {
