@@ -531,10 +531,10 @@ index fad788a6541a7e9edd42f699d2968897d446a353..6d11d9282b82a7f5ccbbec63ea0e21fa
              this.flushDelayedTicketOps();
 diff --git a/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java b/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..323e172026c6fa0845a09933d54df059f692d9fe
+index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa054b162d2
 --- /dev/null
 +++ b/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,238 @@
 +package io.canvasmc.canvas.extendedview;
 +
 +import ca.spottedleaf.concurrentutil.util.Priority;
@@ -554,6 +554,7 @@ index 0000000000000000000000000000000000000000..323e172026c6fa0845a09933d54df059
 +import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 +import net.minecraft.server.level.ServerLevel;
 +import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.chunk.ChunkAccess;
 +import net.minecraft.world.level.chunk.LevelChunk;
 +import net.minecraft.world.level.chunk.LevelChunkSection;
 +import net.minecraft.world.level.chunk.PalettedContainerFactory;
@@ -650,11 +651,13 @@ index 0000000000000000000000000000000000000000..323e172026c6fa0845a09933d54df059
 +                    data.chunkStatus().isOrAfter(ChunkStatus.FULL) &&
 +                    data.chunkPos().equals(new ChunkPos(chunkX, chunkZ))
 +                ) {
-+                    final Result.Success result = this.buildRealChunkPacket(chunkX, chunkZ, data);
++                    // without stored light the client lights the whole chunk as open sky
++                    if (!data.lightCorrect()) {
++                        this.relight(chunkX, chunkZ, data, future);
++                        return;
++                    }
 +
-+                    // set "ready" bc of antixray
-+                    result.packet().setReady(true);
-+                    future.complete(result);
++                    this.completeRealChunkPacket(chunkX, chunkZ, data, PacketConstructorUtils.createLightData(data, this.world), future);
 +                    return;
 +                }
 +            }
@@ -662,22 +665,70 @@ index 0000000000000000000000000000000000000000..323e172026c6fa0845a09933d54df059
 +            // not generated or something
 +            future.complete(Result.NotGenerated.INSTANCE);
 +        } catch (final Throwable thrown) {
-+            LOGGER.warn(
-+                "Failed to build VV chunk at ({}, {}) in '{}', treating it as ungenerated",
-+                chunkX,
-+                chunkZ,
-+                Util.getLevelName(this.world),
-+                thrown
-+            );
-+
-+            future.complete(new Result.Failure(thrown));
++            this.failBuild(chunkX, chunkZ, thrown, future);
 +        }
++    }
++
++    private void relight(
++        final int chunkX,
++        final int chunkZ,
++        final SerializableChunkData data,
++        final CompletableFuture<Result> future
++    ) {
++        // light it as loading it for a player would, without loading it any further than its light
++        this.world.moonrise$getChunkTaskScheduler().scheduleChunkLoad(
++            chunkX, chunkZ, false, ChunkStatus.LIGHT, true, Priority.IDLE,
++            (final ChunkAccess chunk) -> {
++                try {
++                    if (chunk == null || !chunk.isLightCorrect()) {
++                        throw new IllegalStateException("Chunk could not be lit");
++                    }
++
++                    final ClientboundLightUpdatePacketData lightData = PacketConstructorUtils.createLightData(chunk, this.world);
++                    PACKET_BUILD_EXECUTOR.execute(() -> this.completeRealChunkPacket(chunkX, chunkZ, data, lightData, future));
++                } catch (final Throwable thrown) {
++                    // a build left incomplete would be held forever
++                    this.failBuild(chunkX, chunkZ, thrown, future);
++                }
++            }
++        );
++    }
++
++    private void completeRealChunkPacket(
++        final int chunkX,
++        final int chunkZ,
++        final SerializableChunkData data,
++        final ClientboundLightUpdatePacketData lightData,
++        final CompletableFuture<Result> future
++    ) {
++        try {
++            final Result.Success result = this.buildRealChunkPacket(chunkX, chunkZ, data, lightData);
++
++            // set "ready" bc of antixray
++            result.packet().setReady(true);
++            future.complete(result);
++        } catch (final Throwable thrown) {
++            this.failBuild(chunkX, chunkZ, thrown, future);
++        }
++    }
++
++    private void failBuild(final int chunkX, final int chunkZ, final Throwable thrown, final CompletableFuture<Result> future) {
++        LOGGER.warn(
++            "Failed to build VV chunk at ({}, {}) in '{}', treating it as ungenerated",
++            chunkX,
++            chunkZ,
++            Util.getLevelName(this.world),
++            thrown
++        );
++
++        future.complete(new Result.Failure(thrown));
 +    }
 +
 +    private Result.Success buildRealChunkPacket(
 +        final int chunkX,
 +        final int chunkZ,
-+        final SerializableChunkData data
++        final SerializableChunkData data,
++        final ClientboundLightUpdatePacketData lightData
 +    ) {
 +        final int sectionCount = this.world.getSectionsCount();
 +        final int minSectionY = this.world.getMinSectionY();
@@ -718,31 +769,30 @@ index 0000000000000000000000000000000000000000..323e172026c6fa0845a09933d54df059
 +        // construct and return the finished packet
 +        //noinspection DataFlowIssue - chunkPacketInfo can be null, Paper didnt add that annotation
 +        final ClientboundLevelChunkPacketData chunkData = new ClientboundLevelChunkPacketData(chunk, null);
-+        final ClientboundLightUpdatePacketData lightData = PacketConstructorUtils.createLightData(
-+            data,
-+            this.world
-+        );
 +
 +        return new Result.Success(new ClientboundLevelChunkWithLightPacket(chunkX, chunkZ, chunkData, lightData));
 +    }
 +}
 diff --git a/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java b/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e3ff46088b73054366eb53e2ea44b71c9f5546e
+index 0000000000000000000000000000000000000000..e406f1605de41a940b7786c65abc942f0a1878f2
 --- /dev/null
 +++ b/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,404 @@
 +package io.canvasmc.canvas.extendedview;
 +
++import ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk;
 +import ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray;
 +import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 +import java.util.BitSet;
++import java.util.function.IntFunction;
 +import java.util.function.Predicate;
 +import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 +import net.minecraft.server.level.ServerLevel;
 +import net.minecraft.tags.BlockTags;
 +import net.minecraft.world.level.block.Blocks;
 +import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.ChunkAccess;
 +import net.minecraft.world.level.chunk.DataLayer;
 +import net.minecraft.world.level.chunk.GlobalPalette;
 +import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -1036,7 +1086,6 @@ index 0000000000000000000000000000000000000000..5e3ff46088b73054366eb53e2ea44b71
 +        final LevelLightEngine lightEngine = world.getLightEngine();
 +        final int minLightSection = lightEngine.getMinLightSection();
 +        final int sectionCount = lightEngine.getLightSectionCount();
-+        final boolean hasSkyLight = world.dimensionType().hasSkyLight();
 +
 +        final SerializableChunkData.@Nullable SectionData[] byY = new SerializableChunkData.SectionData[sectionCount];
 +
@@ -1047,6 +1096,32 @@ index 0000000000000000000000000000000000000000..5e3ff46088b73054366eb53e2ea44b71
 +            }
 +        }
 +
++        return createLightData(
++            world,
++            (lIdx) -> byY[lIdx] == null ? null : storedLayer(byY[lIdx].blockLight(), byY[lIdx].starlight$getBlockLightState()),
++            (lIdx) -> byY[lIdx] == null ? null : storedLayer(byY[lIdx].skyLight(), byY[lIdx].starlight$getSkyLightState())
++        );
++    }
++
++    public static ClientboundLightUpdatePacketData createLightData(final ChunkAccess chunk, final ServerLevel world) {
++        final SWMRNibbleArray[] blockNibbles = ((StarlightChunk)chunk).starlight$getBlockNibbles();
++        final SWMRNibbleArray[] skyNibbles = ((StarlightChunk)chunk).starlight$getSkyNibbles();
++
++        return createLightData(
++            world,
++            (lIdx) -> blockNibbles[lIdx].toVanillaNibble(),
++            (lIdx) -> skyNibbles[lIdx].toVanillaNibble()
++        );
++    }
++
++    private static ClientboundLightUpdatePacketData createLightData(
++        final ServerLevel world,
++        final IntFunction<@Nullable DataLayer> blockLight,
++        final IntFunction<@Nullable DataLayer> skyLight
++    ) {
++        final int sectionCount = world.getLightEngine().getLightSectionCount();
++        final boolean hasSkyLight = world.dimensionType().hasSkyLight();
++
 +        final BitSet skyMask = new BitSet();
 +        final BitSet blockMask = new BitSet();
 +        final BitSet emptySkyMask = new BitSet();
@@ -1056,19 +1131,11 @@ index 0000000000000000000000000000000000000000..5e3ff46088b73054366eb53e2ea44b71
 +        final ObjectArrayList<byte[]> blockUpdates = new ObjectArrayList<>();
 +
 +        for (int lIdx = 0; lIdx < sectionCount; ++lIdx) {
-+            final SerializableChunkData.SectionData stored = byY[lIdx];
-+
-+            recordLayer(
-+                stored == null ? null : stored.blockLight(), stored == null ? -1 : stored.starlight$getBlockLightState(),
-+                lIdx, blockMask, emptyBlockMask, blockUpdates
-+            );
++            recordLayer(blockLight.apply(lIdx), lIdx, blockMask, emptyBlockMask, blockUpdates);
 +
 +            // only record skylight if the dimension HAS skylight
 +            if (hasSkyLight) {
-+                recordLayer(
-+                    stored == null ? null : stored.skyLight(), stored == null ? -1 : stored.starlight$getSkyLightState(),
-+                    lIdx, skyMask, emptySkyMask, skyUpdates
-+                );
++                recordLayer(skyLight.apply(lIdx), lIdx, skyMask, emptySkyMask, skyUpdates);
 +            }
 +        }
 +
@@ -1082,21 +1149,23 @@ index 0000000000000000000000000000000000000000..5e3ff46088b73054366eb53e2ea44b71
 +        );
 +    }
 +
++    private static @Nullable DataLayer storedLayer(@Nullable final DataLayer layer, final int state) {
++        // send what the live light engine would, the client lights an empty section from above
++        if (state < 0) {
++            return null;
++        }
++
++        return new SWMRNibbleArray(layer == null ? null : layer.getData(), state).toVanillaNibble();
++    }
++
 +    private static void recordLayer(
 +        @Nullable
-+        final DataLayer layer,
-+        final int state,
++        final DataLayer visible,
 +        final int idx,
 +        final BitSet mask,
 +        final BitSet emptyMask,
 +        final ObjectArrayList<byte[]> updates
 +    ) {
-+        // send what the live light engine would, the client lights an empty section from above
-+        if (state < 0) {
-+            return;
-+        }
-+
-+        final DataLayer visible = new SWMRNibbleArray(layer == null ? null : layer.getData(), state).toVanillaNibble();
 +        if (visible == null) {
 +            return;
 +        }
