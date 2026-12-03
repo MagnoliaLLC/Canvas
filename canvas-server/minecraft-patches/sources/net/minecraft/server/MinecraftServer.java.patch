@@ -1,6 +1,15 @@
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1091,6 +_,7 @@
+@@ -1048,7 +_,7 @@
+         // CraftBukkit start
+         if (this.server != null) {
+             this.server.spark.disable(); // Paper - spark
+-            this.server.disablePlugins();
++            io.canvasmc.canvas.util.ThreadDumps.watch("Disabling plugins", 15L, LOGGER::error, this.server::disablePlugins); // Canvas - say where a plugin's disable hangs the stop
+             this.server.waitForAsyncTasksShutdown(); // Paper - Wait for Async Tasks during shutdown
+         }
+         // CraftBukkit end
+@@ -1096,6 +_,7 @@
      // Folia end - region threading
          this.savedDataStorage.close();
          this.resources.close();
@@ -8,7 +17,7 @@
  
          try {
              this.storageSource.close();
-@@ -1308,11 +_,7 @@
+@@ -1313,11 +_,7 @@
                  LOGGER.info("*************************************************************************************");
              }
              // Paper end - Add onboarding message for initial server start
@@ -21,7 +30,7 @@
  
              while (this.running) {
                  final long tickStart = System.nanoTime(); // Paper - improve tick loop
-@@ -1654,12 +_,16 @@
+@@ -1659,12 +_,16 @@
          // this.tickCount++;
          // this.tickRateManager.tick();
          try {
@@ -38,7 +47,7 @@
          // Folia & Canvas end - region threading
          if (false && nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) { // Folia - region threading
              this.lastServerStatus = nano;
-@@ -1825,6 +_,8 @@
+@@ -1831,6 +_,8 @@
          if (false) while (!this.processQueue.isEmpty()) { // Folia - region threading
              this.processQueue.remove().run();
          }
