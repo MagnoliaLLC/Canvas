@@ -1,0 +1,29 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
+@@ -170,7 +_,7 @@
+         return true;
+     }
+ 
+-    public int expireAndRemoveInto(final Ticket[] array) {
++    public int expireAndRemoveInto(final Ticket[] array, final long elapsed, final io.canvasmc.canvas.world.chunk.SectionTicketExpiry expiry) { // Canvas - expire chunk tickets on their due tick
+         Objects.checkFromIndexSize(0, this.size, array.length);
+ 
+         int removed = 0;
+@@ -184,7 +_,7 @@
+             }
+ 
+             final Ticket ticket = tickets[i++];
+-            if (!ChunkHolderManager.tickTicket(ticket)) {
++            if (!ChunkHolderManager.tickTicket(ticket, elapsed, expiry)) { // Canvas - expire chunk tickets on their due tick
+                 continue;
+             }
+             array[removed++] = ticket;
+@@ -197,7 +_,7 @@
+ 
+         for (; i < len; ++i) {
+             final Ticket curr = tickets[i];
+-            if (!ChunkHolderManager.tickTicket(curr)) { // if test throws we're screwed
++            if (!ChunkHolderManager.tickTicket(curr, elapsed, expiry)) { // if test throws we're screwed // Canvas - expire chunk tickets on their due tick
+                 tickets[lastIndex++] = curr;
+             } else {
+                 array[removed++] = curr;
