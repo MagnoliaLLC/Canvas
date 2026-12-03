@@ -1819,7 +1819,7 @@ index eebe15316088f7d32595cc7c235c89a6812b5641..1d7b61848df8b94060d97857d47b7ae5
              if (BuiltInRegistries.REGISTRY.keySet().isEmpty()) {
                  throw new IllegalStateException("Unable to load registries");
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 46a4174223ce963f56c8629e7a448ea12274add6..c09b664ceff34fdbf044b2ece7f7f967bd8266c9 100644
+index dcbc5fd883d248daa10d58ad3ee952a2f9a32d91..1abeeb62683971bfd2b50aa2feaa99f766f8d528 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -1284,6 +1284,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
