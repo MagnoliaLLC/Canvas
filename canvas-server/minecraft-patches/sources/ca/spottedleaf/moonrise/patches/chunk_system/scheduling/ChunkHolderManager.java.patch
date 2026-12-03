@@ -1,5 +1,191 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -78,7 +_,7 @@
+     public final ReentrantAreaLock ticketLockArea;
+ 
+     private final ConcurrentChainedLong2ReferenceHashTable<TicketSet> tickets = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
+-    private final ConcurrentChainedLong2ReferenceHashTable<Long2IntOpenHashMap> sectionToChunkToExpireCount = new ConcurrentChainedLong2ReferenceHashTable<>();
++    private final ConcurrentChainedLong2ReferenceHashTable<io.canvasmc.canvas.world.chunk.SectionTicketExpiry> sectionToChunkToExpireCount = new ConcurrentChainedLong2ReferenceHashTable<>(); // Canvas - expire chunk tickets on their due tick
+     final ChunkUnloadQueue unloadQueue;
+ 
+     private final ConcurrentChainedLong2ReferenceHashTable<NewChunkHolder> chunkHolders = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
+@@ -543,7 +_,7 @@
+         try {
+             final TicketSet tickets = this.tickets.get(coordinate);
+ 
+-            return tickets != null ? tickets.first().toString() : "no_ticket";
++            return tickets != null ? this.canvas$withTicksLeft(tickets.first(), CoordinateUtils.getChunkX(coordinate), CoordinateUtils.getChunkZ(coordinate)).toString() : "no_ticket"; // Canvas - expire chunk tickets on their due tick
+         } finally {
+             if (ticketLock != null) {
+                 this.ticketLockArea.unlock(ticketLock);
+@@ -618,7 +_,13 @@
+                         // removed before we acquired lock
+                         continue;
+                     }
+-                    ret.put(coord, tickets.copy());
++                    // Canvas start - expire chunk tickets on their due tick
++                    final List<Ticket> copy = new ArrayList<>(tickets.size());
++                    for (final Ticket ticket : tickets) {
++                        copy.add(this.canvas$withTicksLeft(ticket, CoordinateUtils.getChunkX(coord), CoordinateUtils.getChunkZ(coord)));
++                    }
++                    ret.put(coord, copy);
++                    // Canvas end - expire chunk tickets on their due tick
+                 }
+             } finally {
+                 this.ticketLockArea.unlock(ticketLock);
+@@ -686,9 +_,41 @@
+         );
+ 
+         this.sectionToChunkToExpireCount.computeIfAbsent(sectionKey, (final long keyInMap) -> {
+-            return new Long2IntOpenHashMap();
+-        }).addTo(chunkKey, 1);
+-    }
++            return new io.canvasmc.canvas.world.chunk.SectionTicketExpiry(); // Canvas - expire chunk tickets on their due tick
++        }).chunkToExpireCount.addTo(chunkKey, 1); // Canvas - expire chunk tickets on their due tick
++    }
++
++    // Canvas start - expire chunk tickets on their due tick
++    private io.canvasmc.canvas.world.chunk.SectionTicketExpiry canvas$expiryAt(final int chunkX, final int chunkZ) {
++        final int sectionShift = ((ChunkSystemServerLevel)this.world).moonrise$getRegionChunkShift();
++        return this.sectionToChunkToExpireCount.get(CoordinateUtils.getChunkKey(chunkX >> sectionShift, chunkZ >> sectionShift));
++    }
++
++    // a timed ticket holds a stamp, so what is handed out is a copy holding the ticks it has left; called under the ticket lock
++    private Ticket canvas$withTicksLeft(final Ticket ticket, final int chunkX, final int chunkZ) {
++        if (((ChunkSystemTicket<?>)(Object)ticket).moonrise$getRemoveDelay() == NO_TIMEOUT_MARKER) {
++            return ticket;
++        }
++        final io.canvasmc.canvas.world.chunk.SectionTicketExpiry expiry = this.canvas$expiryAt(chunkX, chunkZ);
++        if (expiry == null) {
++            return ticket;
++        }
++        final Ticket copy = new Ticket(ticket.getType(), ticket.getTicketLevel(), expiry.ticksLeft(ticket));
++        ((ChunkSystemTicket<Object>)(Object)copy).moonrise$setIdentifier(((ChunkSystemTicket<?>)(Object)ticket).moonrise$getIdentifier());
++        return copy;
++    }
++
++    public String canvas$describe(final Ticket ticket, final long coordinate) {
++        final int chunkX = CoordinateUtils.getChunkX(coordinate);
++        final int chunkZ = CoordinateUtils.getChunkZ(coordinate);
++        final ReentrantAreaLock.Node ticketLock = this.ticketLockArea.lock(chunkX, chunkZ);
++        try {
++            return this.canvas$withTicksLeft(ticket, chunkX, chunkZ).toString();
++        } finally {
++            this.ticketLockArea.unlock(ticketLock);
++        }
++    }
++    // Canvas end - expire chunk tickets on their due tick
+ 
+     private void removeExpireCount(final int chunkX, final int chunkZ) {
+         final long chunkKey = CoordinateUtils.getChunkKey(chunkX, chunkZ);
+@@ -699,7 +_,7 @@
+             chunkZ >> sectionShift
+         );
+ 
+-        final Long2IntOpenHashMap removeCounts = this.sectionToChunkToExpireCount.get(sectionKey);
++        final Long2IntOpenHashMap removeCounts = this.sectionToChunkToExpireCount.get(sectionKey).chunkToExpireCount; // Canvas - expire chunk tickets on their due tick
+         final int prevCount = removeCounts.addTo(chunkKey, -1);
+ 
+         if (prevCount == 1) {
+@@ -753,6 +_,11 @@
+                 }
+                 this.addTicketCounter(type, chunk);
+             }
++            // Canvas start - expire chunk tickets on their due tick
++            if (removeDelay != NO_TIMEOUT_MARKER) {
++                this.canvas$expiryAt(chunkX, chunkZ).stamp(ticket, removeDelay);
++            }
++            // Canvas end - expire chunk tickets on their due tick
+ 
+             if (levelBefore != levelAfter) {
+                 this.updateTicketLevel(chunk, levelAfter);
+@@ -826,6 +_,7 @@
+                 final Ticket unknownTicket = new Ticket(TicketType.UNKNOWN, level);
+                 if (ticketsAtChunk.add(unknownTicket)) {
+                     this.addExpireCount(chunkX, chunkZ);
++                    this.canvas$expiryAt(chunkX, chunkZ).stamp(unknownTicket, TicketType.UNKNOWN.timeout()); // Canvas - expire chunk tickets on their due tick
+                     this.addTicketCounter(TicketType.UNKNOWN, chunk);
+                 } else {
+                     throw new IllegalStateException("Should have been able to add " + unknownTicket + " to " + ticketsAtChunk);
+@@ -931,14 +_,20 @@
+     }
+ 
+     // ret true if expired
+-    public static boolean tickTicket(final Ticket ticket) {
++    public static boolean tickTicket(final Ticket ticket, final long elapsed, final io.canvasmc.canvas.world.chunk.SectionTicketExpiry expiry) { // Canvas - expire chunk tickets on their due tick
+         long removeDelay = ((ChunkSystemTicket<?>)(Object)ticket).moonrise$getRemoveDelay();
+         if (removeDelay == NO_TIMEOUT_MARKER) {
+             return false;
+         }
+-        --removeDelay;
++        removeDelay -= elapsed; // Canvas - expire chunk tickets on their due tick
+         ((ChunkSystemTicket<?>)(Object)ticket).moonrise$setRemoveDelay(removeDelay);
+-        return removeDelay <= 0L;
++        // Canvas start - expire chunk tickets on their due tick
++        if (removeDelay <= 0L) {
++            return true;
++        }
++        expiry.keep(ticket, removeDelay);
++        return false;
++        // Canvas end - expire chunk tickets on their due tick
+     }
+ 
+     public void tick() {
+@@ -960,10 +_,18 @@
+         for (final LongIterator iterator = region.getOwnedSectionsUnsynchronised(); iterator.hasNext();) { // Folia - region threading
+             final long sectionKey = iterator.nextLong();
+ 
+-            if (!this.sectionToChunkToExpireCount.containsKey(sectionKey)) {
++            // Canvas start - expire chunk tickets on their due tick
++            final io.canvasmc.canvas.world.chunk.SectionTicketExpiry sectionExpiry = this.sectionToChunkToExpireCount.get(sectionKey);
++            if (sectionExpiry == null) {
+                 // removed concurrently
+                 continue;
+             }
++            if (!sectionExpiry.dueThisTick()) {
++                // no ticket here is due yet, so the sweep would remove nothing
++                sectionExpiry.countIdleTick();
++                continue;
++            }
++            // Canvas end - expire chunk tickets on their due tick
+ 
+             final int lowerChunkX = CoordinateUtils.getChunkX(sectionKey) << sectionShift;
+             final int lowerChunkZ = CoordinateUtils.getChunkZ(sectionKey) << sectionShift;
+@@ -978,11 +_,15 @@
+             );
+ 
+             try {
+-                final Long2IntOpenHashMap chunkToExpireCount = this.sectionToChunkToExpireCount.get(sectionKey);
+-                if (chunkToExpireCount == null) {
++                // Canvas start - expire chunk tickets on their due tick
++                final io.canvasmc.canvas.world.chunk.SectionTicketExpiry expiry = this.sectionToChunkToExpireCount.get(sectionKey);
++                if (expiry == null) {
+                     // lost to some race
+                     continue;
+                 }
++                final Long2IntOpenHashMap chunkToExpireCount = expiry.chunkToExpireCount;
++                final long elapsed = expiry.beginSweep(); // counts this tick under the lock, with the sweep
++                // Canvas end - expire chunk tickets on their due tick
+ 
+                 for (final Iterator<Long2IntMap.Entry> iterator1 = chunkToExpireCount.long2IntEntrySet().fastIterator(); iterator1.hasNext();) {
+                     final Long2IntMap.Entry entry = iterator1.next();
+@@ -996,7 +_,7 @@
+                     if (tickets.size() > removedList.length) {
+                         removedList = new Ticket[tickets.size()];
+                     }
+-                    final int removed = tickets.expireAndRemoveInto(removedList);
++                    final int removed = tickets.expireAndRemoveInto(removedList, elapsed, expiry); // Canvas - expire chunk tickets on their due tick
+                     final int levelAfter = getTicketLevelAt(tickets);
+ 
+                     if (tickets.isEmpty()) {
+@@ -1023,6 +_,7 @@
+                     }
+                 }
+ 
++                expiry.endSweep(); // Canvas - expire chunk tickets on their due tick
+                 if (chunkToExpireCount.isEmpty()) {
+                     this.sectionToChunkToExpireCount.remove(sectionKey);
+                 }
 @@ -1346,6 +_,7 @@
      // note: never call while inside the chunk system, this will absolutely break everything
      public void processUnloads() {
@@ -38,3 +224,12 @@
      }
  
      public enum TicketOperationType {
+@@ -1772,7 +_,7 @@
+                 ticketSerialized.addProperty("type", ticket.getType().toString());
+                 ticketSerialized.addProperty("level", Integer.valueOf(ticket.getTicketLevel()));
+                 ticketSerialized.addProperty("identifier", Objects.toString(((ChunkSystemTicket<?>)(Object)ticket).moonrise$getIdentifier()));
+-                ticketSerialized.addProperty("remove_tick", Long.valueOf(((ChunkSystemTicket<?>)(Object)ticket).moonrise$getRemoveDelay()));
++                ticketSerialized.addProperty("remove_tick", Long.valueOf(((ChunkSystemTicket<?>)(Object)this.canvas$withTicksLeft(ticket, CoordinateUtils.getChunkX(coordinate), CoordinateUtils.getChunkZ(coordinate))).moonrise$getRemoveDelay())); // Canvas - expire chunk tickets on their due tick
+             }
+         }
+ 

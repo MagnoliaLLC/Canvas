@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/TicketStorage.java
++++ b/net/minecraft/world/level/TicketStorage.java
+@@ -254,7 +_,7 @@
+     public String getTicketDebugString(final long key, final boolean simulation) {
+         List<Ticket> tickets = this.getTickets(key);
+         Ticket lowestTicket = getLowestTicket(tickets, simulation);
+-        return lowestTicket == null ? "no_ticket" : lowestTicket.toString();
++        return lowestTicket == null ? "no_ticket" : ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.chunkMap.level).moonrise$getChunkTaskScheduler().chunkHolderManager.canvas$describe(lowestTicket, key); // Canvas - expire chunk tickets on their due tick
+     }
+ 
+     public void purgeStaleTickets(final ChunkMap chunkMap) {
