@@ -6305,18 +6305,16 @@ index f7820568b78f630e4d234d3dfb36c2167149777a..4520eabef8eb5e5ae7daf53476cea7f1
          // If 'k' has the highest level of all neighbors, then the power level of this
 diff --git a/io/papermc/paper/threadedregions/FoliaWatchdogThread.java b/io/papermc/paper/threadedregions/FoliaWatchdogThread.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a6d46b55bd25103638fbb84de781ff337079df7
+index 0000000000000000000000000000000000000000..eaca45d13bc44fca256e67dcbebdedeb4319dfa9
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/FoliaWatchdogThread.java
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,129 @@
 +package io.papermc.paper.threadedregions;
 +
 +import com.mojang.logging.LogUtils;
 +import io.canvasmc.canvas.util.Util;
 +import io.papermc.paper.ServerBuildInfo;
 +import io.papermc.paper.threadedregions.TickRegionScheduler.RegionScheduleHandle;
-+import java.lang.management.ManagementFactory;
-+import java.lang.management.MonitorInfo;
 +import java.lang.management.OperatingSystemMXBean;
 +import java.lang.management.RuntimeMXBean;
 +import java.lang.management.ThreadInfo;
@@ -6404,7 +6402,10 @@ index 0000000000000000000000000000000000000000..6a6d46b55bd25103638fbb84de781ff3
 +
 +                // Canvas start - more detailed watchdog output
 +                dumpVersionInfo();
-+                dumpThread(ManagementFactory.getThreadMXBean().getThreadInfo(tick.thread.threadId(), Integer.MAX_VALUE));
++                final ThreadInfo threadInfo = io.canvasmc.canvas.util.ThreadDumps.info(tick.thread.threadId()); // Canvas - name the locks and plugins a stuck region waits on
++                if (threadInfo != null) {
++                    dumpThread(threadInfo);
++                }
 +                // Canvas end - more detailed watchdog output
 +            }
 +        }
@@ -6414,26 +6415,7 @@ index 0000000000000000000000000000000000000000..6a6d46b55bd25103638fbb84de781ff3
 +    private static void dumpThread(final @NonNull ThreadInfo threadInfo) {
 +        //noinspection LoggingSimilarMessage
 +        LOGGER.error(BREAK_LINE);
-+        LOGGER.error("Current Thread: {}", threadInfo.getThreadName());
-+        LOGGER.error("\tPID: {} | Suspended: {} | Native: {} | State: {}",
-+            threadInfo.getThreadId(),
-+            threadInfo.isSuspended(),
-+            threadInfo.isInNative(),
-+            threadInfo.getThreadState()
-+        );
-+
-+        final MonitorInfo[] lockedMonitors = threadInfo.getLockedMonitors();
-+        if (lockedMonitors.length > 0) {
-+            LOGGER.error("\tThread is waiting on {} monitor(s):", lockedMonitors.length);
-+            for (final MonitorInfo lockedMonitor : lockedMonitors) {
-+                LOGGER.error("\t\tLocked on:{}", lockedMonitor.getLockedStackFrame());
-+            }
-+        }
-+
-+        LOGGER.error("\tStack:");
-+        for (final StackTraceElement stackElement : threadInfo.getStackTrace()) {
-+            LOGGER.error("\t\t{}", stackElement);
-+        }
++        io.canvasmc.canvas.util.ThreadDumps.dumpWithOwners(threadInfo, LOGGER::error); // Canvas - name the locks and plugins a stuck region waits on
 +    }
 +
 +    private static void dumpVersionInfo() {
