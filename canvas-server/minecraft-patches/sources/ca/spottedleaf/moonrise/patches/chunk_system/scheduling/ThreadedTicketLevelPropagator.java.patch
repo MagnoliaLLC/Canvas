@@ -1,0 +1,46 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ThreadedTicketLevelPropagator.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ThreadedTicketLevelPropagator.java
+@@ -340,7 +_,8 @@
+     }
+ 
+     public boolean performUpdates(final ReentrantAreaLock ticketLock, final ReentrantAreaLock schedulingLock,
+-                                  final List<ChunkProgressionTask> scheduledTasks, final List<NewChunkHolder> changedFullStatus) {
++                                  final List<ChunkProgressionTask> scheduledTasks, final List<NewChunkHolder> changedFullStatus,
++                                  final boolean waitForOthers) { // Canvas - chunk ticket wait fix
+         if (this.updateQueue.isEmpty()) {
+             return false;
+         }
+@@ -351,9 +_,9 @@
+         Propagator propagator = null;
+ 
+         for (;;) {
+-            final UpdateQueue.UpdateQueueNode toUpdate = this.updateQueue.acquireNextOrWait(maxOrder);
++            final UpdateQueue.UpdateQueueNode toUpdate = this.updateQueue.acquireNextOrWait(maxOrder, waitForOthers); // Canvas - chunk ticket wait fix
+             if (toUpdate == null) {
+-                if (!this.updateQueue.hasRemainingUpdates(maxOrder)) {
++                if (!waitForOthers || !this.updateQueue.hasRemainingUpdates(maxOrder)) { // Canvas - chunk ticket wait fix
+                     if (propagator != null) {
+                         Propagator.returnPropagator(propagator);
+                     }
+@@ -467,7 +_,7 @@
+             }
+         }
+ 
+-        public UpdateQueueNode acquireNextOrWait(final long maxOrder) {
++        public UpdateQueueNode acquireNextOrWait(final long maxOrder, final boolean waitForOthers) { // Canvas - chunk ticket wait fix
+             final List<UpdateQueueNode> blocking = new ArrayList<>();
+ 
+             node_search:
+@@ -498,6 +_,12 @@
+             }
+ 
+             if (!blocking.isEmpty()) {
++                // Canvas start - chunk ticket wait fix
++                if (!waitForOthers) {
++                    // every blocking node is claimed by a thread that removes it when done, and the next caller takes what it blocked
++                    return null;
++                }
++                // Canvas end - chunk ticket wait fix
+                 await(blocking.get(0));
+             }
+ 
