@@ -1,0 +1,59 @@
+--- a/net/minecraft/world/entity/vehicle/boat/AbstractBoat.java
++++ b/net/minecraft/world/entity/vehicle/boat/AbstractBoat.java
+@@ -277,16 +_,32 @@
+         }
+ 
+         // CraftBukkit start
+-        org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(this.position(), this.level(), this.getYRot(), this.getXRot());
++        // Canvas start - optimize vehicle events
++        final Level level = this.level();
++        final Vec3 position = this.position();
++        final float yaw = this.getYRot();
++        final float pitch = this.getXRot();
++        // Canvas end - optimize vehicle events
+         org.bukkit.entity.Vehicle vehicle = (org.bukkit.entity.Vehicle) this.getBukkitEntity();
+ 
+-        new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent();
++        if (org.bukkit.event.vehicle.VehicleUpdateEvent.getHandlerList().getRegisteredListeners().length > 0) { // Canvas - optimize vehicle events
++            new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent();
++        } // Canvas - optimize vehicle events
+ 
+-        if (this.lastLocation != null && !this.lastLocation.equals(to)) {
+-            org.bukkit.event.vehicle.VehicleMoveEvent event = new org.bukkit.event.vehicle.VehicleMoveEvent(vehicle, this.lastLocation, to);
+-            event.callEvent();
++        if (this.lastLocation != null && !canvas$isAt(this.lastLocation, level, position, yaw, pitch)) { // Canvas - optimize vehicle events
++            // Canvas start - optimize vehicle events
++            if (org.bukkit.event.vehicle.VehicleMoveEvent.getHandlerList().getRegisteredListeners().length > 0) {
++                org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(position, level, yaw, pitch);
++                org.bukkit.event.vehicle.VehicleMoveEvent event = new org.bukkit.event.vehicle.VehicleMoveEvent(vehicle, this.lastLocation, to);
++                event.callEvent();
++            }
++            // a listener may keep the event's from location
++            this.lastLocation = null;
++            // Canvas end - optimize vehicle events
+         }
+-        this.lastLocation = vehicle.getLocation();
++        if (this.lastLocation == null || !canvas$isAt(this.lastLocation, this.level(), this.position(), this.getBukkitYaw(), this.getXRot())) { // Canvas - optimize vehicle events
++            this.lastLocation = vehicle.getLocation();
++        } // Canvas - optimize vehicle events
+         // CraftBukkit end
+         this.applyEffectsFromBlocks();
+         this.applyEffectsFromBlocks(List.of(new Entity.Movement(this.oldPosition(), this.position())), false);
+@@ -342,6 +_,17 @@
+             }
+         }
+     }
++
++    // Canvas start - optimize vehicle events
++    private static boolean canvas$isAt(final org.bukkit.Location location, final Level level, final Vec3 position, final float yaw, final float pitch) {
++        return level.getWorld().equals(location.getWorld())
++            && Double.doubleToLongBits(location.getX()) == Double.doubleToLongBits(position.x)
++            && Double.doubleToLongBits(location.getY()) == Double.doubleToLongBits(position.y)
++            && Double.doubleToLongBits(location.getZ()) == Double.doubleToLongBits(position.z)
++            && Float.floatToIntBits(location.getYaw()) == Float.floatToIntBits(yaw)
++            && Float.floatToIntBits(location.getPitch()) == Float.floatToIntBits(pitch);
++    }
++    // Canvas end - optimize vehicle events
+ 
+     private void tickBubbleColumn() {
+         if (this.level().isClientSide()) {
