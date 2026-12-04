@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -81,10 +_,18 @@
+@@ -82,10 +_,18 @@
      @Override
      public final void moonrise$setFullChunk(final int chunkX, final int chunkZ, final LevelChunk chunk) {
          final long key = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ);
@@ -19,7 +19,7 @@
          }
      }
  
-@@ -93,6 +_,26 @@
+@@ -94,6 +_,26 @@
          return this.fullChunks.get(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ));
      }
  
@@ -46,7 +46,7 @@
      @Override
      public void moonrise$chunkHolderUnload(final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder) {
          this.level.getCurrentWorldData().chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder); // Canvas - region threading
-@@ -165,7 +_,8 @@
+@@ -166,7 +_,8 @@
  
          // TODO check on update: impl of forEachBlockTickingChunk will only iterate ENTITY ticking chunks!
          // TODO check on update: consumer just runs tickChunk
@@ -65,7 +65,7 @@
  
              // call mid-tick tasks for chunk system
              if ((i & 7) == 0) {
-@@ -280,7 +_,7 @@
+@@ -281,7 +_,7 @@
  
      @Nullable
      public LevelChunk getChunkAtIfLoadedImmediately(int x, int z) {
@@ -74,7 +74,7 @@
      }
      // Paper end
  
-@@ -309,7 +_,7 @@
+@@ -310,7 +_,7 @@
      public @Nullable ChunkAccess getChunk(final int x, final int z, final ChunkStatus targetStatus, final boolean loadOrGenerate) {
          // Paper start - rewrite chunk system
          if (targetStatus == ChunkStatus.FULL) {
@@ -83,21 +83,51 @@
  
              if (ret != null) {
                  return ret;
+@@ -448,13 +_,19 @@
+     }
+ 
+     public boolean pollTask() {
+-        return this.mainThreadProcessor.pollTask();
++        return this.mainThreadProcessor.canvas$pollTask(false); // Canvas - chunk ticket wait fix
+     }
+ 
+     public boolean runDistanceManagerUpdates() {
+         return ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.processTicketUpdates(); // Paper - rewrite chunk system
+     }
+ 
++    // Canvas start - chunk ticket wait fix
++    private boolean canvas$runDistanceManagerUpdates(final boolean waitForOthers) {
++        return ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.canvas$processTicketUpdates(waitForOthers);
++    }
++    // Canvas end - chunk ticket wait fix
++
+     public boolean isPositionTicking(final long chunkKey) {
+         // Paper start - rewrite chunk system
+         final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder newChunkHolder = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolder(chunkKey);
+@@ -496,7 +_,7 @@
+             this.ticketStorage.purgeStaleTickets(this.chunkMap);
+         }
+ 
+-        this.runDistanceManagerUpdates();
++        this.canvas$runDistanceManagerUpdates(false); // Canvas - chunk ticket wait fix
+         if (tickChunks) {
+             ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getPlayerChunkLoader().tick(); // Paper - rewrite chunk system
+             this.tickChunks();
 @@ -508,10 +_,12 @@
+     }
  
      private void tickChunks() {
-         if (!this.level.isDebug()) {
--            if (this.level.getCurrentWorldData().regionData.tickHandle.getTickManager().doesRunGameElements() && this.level.paperConfig().unsupportedSettings.ticking.chunks) { // Paper - option to disable ticking // Canvas - region threading
-+            final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData(); // Canvas - region threading
-+            if (worldData.regionData.tickHandle.getTickManager().doesRunGameElements() && this.level.paperConfig().unsupportedSettings.ticking.chunks) { // Paper - option to disable ticking // Canvas - region threading
-                 this.tickChunks(null);
-             }
- 
-+            worldData.regionData.getTaskQueueData().drainChunkTasks(); // Canvas - batch light changes - apply finished light updates before they are broadcast
-             this.broadcastChangedChunks();
+-        if (this.level.getCurrentWorldData().regionData.tickHandle.getTickManager().doesRunGameElements() && this.level.paperConfig().unsupportedSettings.ticking.chunks) { // Paper - option to disable ticking // Canvas - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData(); // Canvas - region threading
++        if (worldData.regionData.tickHandle.getTickManager().doesRunGameElements() && this.level.paperConfig().unsupportedSettings.ticking.chunks) { // Paper - option to disable ticking // Canvas - region threading
+             this.tickChunks(null);
          }
+ 
++        worldData.regionData.getTaskQueueData().drainChunkTasks(); // Canvas - batch light changes - apply finished light updates before they are broadcast
+         this.broadcastChangedChunks();
      }
-@@ -533,6 +_,23 @@
+ 
+@@ -532,6 +_,23 @@
          int chunkCount = this.distanceManager.getNaturalSpawnChunkCount();
          // Paper start - Optional per player mob spawns
          NaturalSpawner.SpawnState spawnCookie;
@@ -121,7 +151,7 @@
          if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
              // re-set mob counts
              for (ServerPlayer player : regionizedWorldData.getLocalPlayers()) { // Folia & Canvas - region threading
-@@ -548,26 +_,42 @@
+@@ -547,26 +_,42 @@
                  }
                  // Paper end - per player mob spawning backoff
              }
@@ -141,7 +171,7 @@
 +        if (mobSpawning && (this.spawnEnemies || this.spawnFriendlies)) { // Paper // Canvas - optimize natural spawning
              // Paper start - PlayerNaturallySpawnCreaturesEvent
              for (ServerPlayer player : regionizedWorldData.getLocalPlayers()) { // Folia & Canvas - region threading
-                 int chunkRange = Math.min(level.spigotConfig.mobSpawnRange, player.getBukkitEntity().getViewDistance());
+                 int chunkRange = Math.min(level.paperConfig().entities.spawning.mobSpawnRange, player.getBukkitEntity().getViewDistance());
                  chunkRange = Math.min(chunkRange, 8);
                  player.playerNaturallySpawnedEvent = new com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent(player.getBukkitEntity(), (byte) chunkRange);
                  player.playerNaturallySpawnedEvent.callEvent();
@@ -169,7 +199,7 @@
          } else {
              spawningCategories = List.of();
          }
-@@ -575,16 +_,21 @@
+@@ -574,16 +_,21 @@
          List<LevelChunk> spawningChunks = regionizedWorldData.temporaryChunkTickList; // Folia - region threading
  
          try {
@@ -194,7 +224,7 @@
              spawningChunks.clear();
          }
  
-@@ -656,6 +_,12 @@
+@@ -655,6 +_,12 @@
  
      @Override
      public void onLightUpdate(final LightLayer layer, final SectionPos pos) {
@@ -207,7 +237,7 @@
          Runnable run = () -> { // Folia - region threading
              ChunkHolder chunk = this.getVisibleChunkIfPresent(pos.chunk().pack());
              if (chunk != null && chunk.sectionLightChanged(layer, pos.y())) {
-@@ -870,6 +_,23 @@
+@@ -869,6 +_,23 @@
          }
  
          // Folia end - region threading
@@ -231,3 +261,23 @@
          @Override
          protected void doRunTask(final Runnable task) {
              throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading
+@@ -876,12 +_,18 @@
+ 
+         @Override
+         protected boolean pollTask() {
++            // Canvas start - chunk ticket wait fix
++            return this.canvas$pollTask(true);
++        }
++
++        private boolean canvas$pollTask(final boolean waitForOthers) {
++            // Canvas end - chunk ticket wait fix
+             // Folia start - region threading
+             if (ServerChunkCache.this.level != io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData().world) {
+                 throw new IllegalStateException("Polling tasks from non-owned region");
+             }
+             // Folia end - region threading
+-            if (ServerChunkCache.this.runDistanceManagerUpdates()) {
++            if (ServerChunkCache.this.canvas$runDistanceManagerUpdates(waitForOthers)) { // Canvas - chunk ticket wait fix
+                 return true;
+             }
+ 
