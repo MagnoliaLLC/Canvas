@@ -33073,7 +33073,7 @@ index 1f42a7cf7c9c5e7ce1b7eba3b065bf2bd9272e90..34fa2690ef80a62689f9ae24c12bb549
                  if (!user.isSilent()) {
                      SoundSource soundSource;
 diff --git a/net/minecraft/world/item/crafting/RecipeManager.java b/net/minecraft/world/item/crafting/RecipeManager.java
-index d9ac0c84285c96df934d8649ea659ab11925cb9a..580330f37177f4ee02a6041be026719531e47c52 100644
+index 52d8b5df16b0619f9b6f1c52c77cdb2c49ddf2d0..d8653b52d0aff35deb745827d96d712a814b59fe 100644
 --- a/net/minecraft/world/item/crafting/RecipeManager.java
 +++ b/net/minecraft/world/item/crafting/RecipeManager.java
 @@ -46,7 +46,7 @@ public class RecipeManager implements RecipeAccess {
