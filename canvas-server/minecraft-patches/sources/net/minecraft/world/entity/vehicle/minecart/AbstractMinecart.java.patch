@@ -1,0 +1,38 @@
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -311,16 +_,30 @@
+         // this.handlePortal(); // CraftBukkit - handled in postTick
+         this.behavior.tick();
+         // CraftBukkit start
+-        org.bukkit.World bworld = this.level().getWorld();
+-        org.bukkit.Location from = new org.bukkit.Location(bworld, prevX, prevY, prevZ, prevYaw, prevPitch);
+-        org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(this.position(), this.level(), this.getYRot(), this.getXRot());
++        // Canvas start - optimize vehicle events
++        final Vec3 position = this.position();
++        final float yaw = this.getYRot();
++        final float pitch = this.getXRot();
++        // Canvas end - optimize vehicle events
+         org.bukkit.entity.Vehicle vehicle = (org.bukkit.entity.Vehicle) this.getBukkitEntity();
+ 
+-        new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent();
++        if (org.bukkit.event.vehicle.VehicleUpdateEvent.getHandlerList().getRegisteredListeners().length > 0) { // Canvas - optimize vehicle events
++            new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent();
++        } // Canvas - optimize vehicle events
+ 
+-        if (!from.equals(to)) {
++        // Canvas start - optimize vehicle events
++        if ((Double.doubleToLongBits(prevX) != Double.doubleToLongBits(position.x)
++            || Double.doubleToLongBits(prevY) != Double.doubleToLongBits(position.y)
++            || Double.doubleToLongBits(prevZ) != Double.doubleToLongBits(position.z)
++            || Float.floatToIntBits(prevYaw) != Float.floatToIntBits(yaw)
++            || Float.floatToIntBits(prevPitch) != Float.floatToIntBits(pitch))
++            && org.bukkit.event.vehicle.VehicleMoveEvent.getHandlerList().getRegisteredListeners().length > 0) {
++            org.bukkit.World bworld = this.level().getWorld();
++            org.bukkit.Location from = new org.bukkit.Location(bworld, prevX, prevY, prevZ, prevYaw, prevPitch);
++            org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(position, this.level(), yaw, pitch);
+             new org.bukkit.event.vehicle.VehicleMoveEvent(vehicle, from, to).callEvent();
+         }
++        // Canvas end - optimize vehicle events
+         // CraftBukkit end
+         this.updateFluidInteraction();
+         if (this.isInLava()) {
