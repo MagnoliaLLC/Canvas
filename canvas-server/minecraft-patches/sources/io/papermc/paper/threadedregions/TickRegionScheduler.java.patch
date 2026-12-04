@@ -21,12 +21,24 @@
  
              if (handle instanceof TickRegions.ConcreteRegionTickHandle concrete && concrete.region != null) {
                  regionSpecificInfo.setDetail("Region", concrete.region.region.toString());
-@@ -384,6 +_,8 @@
+@@ -270,6 +_,8 @@
+             throw new IllegalStateException("Trying to double unset ticking region!");
+         }
+         tickThreadRunner.currentTickingRegion = region;
++        tickThreadRunner.canvas$lastChunkSource = null; // Canvas - reduce chunk lookups
++        tickThreadRunner.canvas$lastChunk = null; // Canvas - reduce chunk lookups
+         if (region != null) {
+             tickThreadRunner.currentTickingWorldRegionizedData = region.regioniser.world.worldRegionData.get();
+         } else {
+@@ -384,6 +_,11 @@
          public ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> currentTickingRegion;
          public RegionizedWorldData currentTickingWorldRegionizedData;
          public SchedulableTick currentTickingTask;
 +        public boolean canvas$holdingSends; // Canvas - coalesce tracker sends
 +        public final java.util.List<net.minecraft.network.Connection> canvas$heldConnections = new java.util.ArrayList<>(); // Canvas - coalesce tracker sends
++        public net.minecraft.server.level.ServerChunkCache canvas$lastChunkSource; // Canvas - reduce chunk lookups
++        public long canvas$lastChunkPos; // Canvas - reduce chunk lookups
++        public net.minecraft.world.level.chunk.LevelChunk canvas$lastChunk; // Canvas - reduce chunk lookups
  
          public TickThreadRunner(final ThreadGroup group, final Runnable run, final String name) {
              super(group, run, name);
