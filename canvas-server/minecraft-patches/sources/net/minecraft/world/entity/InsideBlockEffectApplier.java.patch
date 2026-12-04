@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/InsideBlockEffectApplier.java
 +++ b/net/minecraft/world/entity/InsideBlockEffectApplier.java
-@@ -30,20 +_,28 @@
+@@ -30,20 +_,30 @@
      void runAfter(InsideBlockEffectType type, Consumer<Entity> effect);
  
      class StepBasedCollector implements InsideBlockEffectApplier {
@@ -18,7 +18,9 @@
 -        );
 -        private final List<Consumer<Entity>> finalEffects = new ArrayList<>();
 +
-+        private final Consumer<Entity>[] effectsInStep = new Consumer[APPLY_ORDER.length];
++        private final long[] positionsInStep = new long[APPLY_ORDER.length];
++        private final RecordedEffect[] lastRecorded = new RecordedEffect[APPLY_ORDER.length];
++        private int typesInStep;
 +        private final it.unimi.dsi.fastutil.objects.ObjectArrayList<Consumer<Entity>>[] beforeEffectsInStep = new it.unimi.dsi.fastutil.objects.ObjectArrayList[APPLY_ORDER.length];
 +        private final it.unimi.dsi.fastutil.objects.ObjectArrayList<Consumer<Entity>>[] afterEffectsInStep = new it.unimi.dsi.fastutil.objects.ObjectArrayList[APPLY_ORDER.length];
 +
@@ -41,7 +43,7 @@
              if (this.lastStep != step) {
                  this.lastStep = step;
                  this.flushStep();
-@@ -53,46 +_,92 @@
+@@ -53,53 +_,103 @@
          public void applyAndClear(final Entity entity) {
              this.flushStep();
  
@@ -101,6 +103,7 @@
 -                List<Consumer<Entity>> afterEffects = this.afterEffectsInStep.get(type);
 -                this.finalEffects.addAll(afterEffects);
 -                afterEffects.clear();
+-            }
 +            // Canvas start - optimize checkInsideBlocks
 +            if (!this.canvas$recorded) {
 +                return;
@@ -108,7 +111,6 @@
 +            this.canvas$recorded = false;
 +            // Canvas end - optimize checkInsideBlocks
 +            final int len = APPLY_ORDER.length;
-+            final Consumer<Entity>[] effectArr = this.effectsInStep;
 +            final List<Consumer<Entity>> finalList = this.finalEffects;
 +
 +            for (int i = 0; i < len; i++) {
@@ -118,10 +120,8 @@
 +                    beforeList.clear();
 +                }
 +
-+                Consumer<Entity> effect = effectArr[i];
-+                if (effect != null) {
-+                    finalList.add(effect);
-+                    effectArr[i] = null;
++                if ((this.typesInStep & 1 << i) != 0) {
++                    finalList.add(this.recorded(i));
 +                }
 +
 +                List<Consumer<Entity>> afterList = this.afterEffectsInStep[i];
@@ -129,14 +129,16 @@
 +                    finalList.addAll(afterList);
 +                    afterList.clear();
 +                }
-             }
++            }
++            this.typesInStep = 0;
          }
  
          @Override
          public void apply(final InsideBlockEffectType type) {
 -            this.effectsInStep.put(type, recorded(type)); // Paper - track position inside effect was triggered on
 +            this.canvas$recorded = true; // Canvas - optimize checkInsideBlocks
-+            effectsInStep[type.ordinal()] = recorded(type);
++            this.positionsInStep[type.ordinal()] = java.util.Objects.requireNonNull(this.currentBlockPos, "Cannot record effect without a current block position set").asLong();
++            this.typesInStep |= 1 << type.ordinal();
          }
  
          @Override
@@ -154,6 +156,20 @@
          }
  
          // Paper start - track position inside effect was triggered on
+         private net.minecraft.core.@org.jspecify.annotations.Nullable BlockPos currentBlockPos = null;
+ 
+-        private Consumer<Entity> recorded(final InsideBlockEffectType type) {
+-            return new RecordedEffect(java.util.Objects.requireNonNull(this.currentBlockPos, "Cannot record effect without a current block position set").immutable(), type.effect());
++        private Consumer<Entity> recorded(final int type) {
++            final long pos = this.positionsInStep[type];
++            RecordedEffect effect = this.lastRecorded[type];
++            if (effect == null || effect.blockPos().asLong() != pos) {
++                effect = this.lastRecorded[type] = new RecordedEffect(net.minecraft.core.BlockPos.of(pos), APPLY_ORDER[type].effect());
++            }
++            return effect;
+         }
+ 
+         record RecordedEffect(
 @@ -113,5 +_,6 @@
              }
          }
