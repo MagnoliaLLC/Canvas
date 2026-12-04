@@ -1,0 +1,51 @@
+--- a/net/minecraft/world/phys/AABB.java
++++ b/net/minecraft/world/phys/AABB.java
+@@ -405,6 +_,48 @@
+         return false;
+     }
+ 
++    // Canvas start - optimize checkInsideBlocks
++    // collidedAlongVector for a box and one ordered part given by their bounds, without the vectors and boxes
++    public static boolean canvas$collidedAlongVector(
++        final double minX,
++        final double minY,
++        final double minZ,
++        final double maxX,
++        final double maxY,
++        final double maxZ,
++        final double dx,
++        final double dy,
++        final double dz,
++        final double partMinX,
++        final double partMinY,
++        final double partMinZ,
++        final double partMaxX,
++        final double partMaxY,
++        final double partMaxZ
++    ) {
++        final double fromX = Mth.lerp(0.5, minX, maxX);
++        final double fromY = Mth.lerp(0.5, minY, maxY);
++        final double fromZ = Mth.lerp(0.5, minZ, maxZ);
++        final double toX = fromX + dx;
++        final double toY = fromY + dy;
++        final double toZ = fromZ + dz;
++        final double inflateX = (maxX - minX) * 0.5 - 1.0E-7;
++        final double inflateY = (maxY - minY) * 0.5 - 1.0E-7;
++        final double inflateZ = (maxZ - minZ) * 0.5 - 1.0E-7;
++        final double x1 = Math.min(partMinX - inflateX, partMaxX + inflateX);
++        final double y1 = Math.min(partMinY - inflateY, partMaxY + inflateY);
++        final double z1 = Math.min(partMinZ - inflateZ, partMaxZ + inflateZ);
++        final double x2 = Math.max(partMinX - inflateX, partMaxX + inflateX);
++        final double y2 = Math.max(partMinY - inflateY, partMaxY + inflateY);
++        final double z2 = Math.max(partMinZ - inflateZ, partMaxZ + inflateZ);
++        if (toX >= x1 && toX < x2 && toY >= y1 && toY < y2 && toZ >= z1 && toZ < z2 || fromX >= x1 && fromX < x2 && fromY >= y1 && fromY < y2 && fromZ >= z1 && fromZ < z2) {
++            return true;
++        }
++
++        return getDirection(x1, y1, z1, x2, y2, z2, new Vec3(fromX, fromY, fromZ), new double[]{1.0}, null, toX - fromX, toY - fromY, toZ - fromZ) != null;
++    }
++    // Canvas end - optimize checkInsideBlocks
++
+     public double distanceToSqr(final Vec3 point) {
+         double dx = Math.max(Math.max(this.minX - point.x, point.x - this.maxX), 0.0);
+         double dy = Math.max(Math.max(this.minY - point.y, point.y - this.maxY), 0.0);
