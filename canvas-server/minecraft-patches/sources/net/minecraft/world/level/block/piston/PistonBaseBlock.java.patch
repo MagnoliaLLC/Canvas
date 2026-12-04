@@ -1,0 +1,102 @@
+--- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
++++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -115,6 +_,20 @@
+     }
+ 
+     private boolean getNeighborSignal(final SignalGetter level, final BlockPos pos, final Direction pushDirection) {
++        // Canvas start - piston signal reads
++        if (level.getClass() == ServerLevel.class) {
++            final ServerLevel world = (ServerLevel) level;
++            if (world.signalsDisabled()) {
++                return false;
++            }
++
++            // the tree capture check level.getBlockState does per read is constant for the whole scan
++            final io.papermc.paper.threadedregions.RegionizedWorldData worldData = world.getCurrentWorldData();
++            if (worldData != null && !worldData.captureTreeGeneration) {
++                return canvas$neighborSignal(world, pos, pushDirection);
++            }
++        }
++        // Canvas end - piston signal reads
+         for (Direction direction : Direction.values()) {
+             if (direction != pushDirection && level.hasSignal(pos.relative(direction), direction)) {
+                 return true;
+@@ -135,6 +_,78 @@
+ 
+         return false;
+     }
++
++    // Canvas start - piston signal reads
++    private static boolean canvas$neighborSignal(final ServerLevel level, final BlockPos pos, final Direction pushDirection) {
++        for (Direction direction : SignalGetter.DIRECTIONS) {
++            if (direction != pushDirection && canvas$signal(level, pos.relative(direction), direction) > 0) {
++                return true;
++            }
++        }
++
++        if (canvas$signal(level, pos, Direction.DOWN) > 0) {
++            return true;
++        }
++
++        BlockPos above = pos.above();
++
++        for (Direction direction : SignalGetter.DIRECTIONS) {
++            if (direction != Direction.DOWN && canvas$signal(level, above.relative(direction), direction) > 0) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
++    private static int canvas$signal(final ServerLevel level, final BlockPos pos, final Direction direction) {
++        BlockState state = canvas$blockState(level, pos);
++        int signal = state.getSignal(level, pos, direction);
++        return state.isRedstoneConductor(level, pos) ? Math.max(signal, canvas$directSignalTo(level, pos)) : signal;
++    }
++
++    private static int canvas$directSignalTo(final ServerLevel level, final BlockPos pos) {
++        int result = 0;
++        result = Math.max(result, canvas$directSignal(level, pos.below(), Direction.DOWN));
++        if (result >= net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX) {
++            return result;
++        }
++
++        result = Math.max(result, canvas$directSignal(level, pos.above(), Direction.UP));
++        if (result >= net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX) {
++            return result;
++        }
++
++        result = Math.max(result, canvas$directSignal(level, pos.north(), Direction.NORTH));
++        if (result >= net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX) {
++            return result;
++        }
++
++        result = Math.max(result, canvas$directSignal(level, pos.south(), Direction.SOUTH));
++        if (result >= net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX) {
++            return result;
++        }
++
++        result = Math.max(result, canvas$directSignal(level, pos.west(), Direction.WEST));
++        if (result >= net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX) {
++            return result;
++        }
++
++        return Math.max(result, canvas$directSignal(level, pos.east(), Direction.EAST));
++    }
++
++    private static int canvas$directSignal(final ServerLevel level, final BlockPos pos, final Direction direction) {
++        return canvas$blockState(level, pos).getDirectSignal(level, pos, direction);
++    }
++
++    private static BlockState canvas$blockState(final ServerLevel level, final BlockPos pos) {
++        if (!level.isInValidBounds(pos)) {
++            return Blocks.VOID_AIR.defaultBlockState();
++        }
++
++        return level.getChunk(pos.getX() >> 4, pos.getZ() >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true).getBlockState(pos);
++    }
++    // Canvas end - piston signal reads
+ 
+     @Override
+     protected boolean triggerEvent(final BlockState state, final Level level, final BlockPos pos, final int b0, final int b1) {
