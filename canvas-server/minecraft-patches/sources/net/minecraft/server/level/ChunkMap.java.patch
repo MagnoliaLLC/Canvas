@@ -26,7 +26,7 @@
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
-@@ -1068,18 +_,20 @@
+@@ -1068,10 +_,11 @@
                  if (tracker == null) {
                      continue;
                  }
@@ -39,8 +39,7 @@
          }
      }
  
-     private void newSendEntityChanges() {
-         // Canvas start - region threading
+@@ -1080,6 +_,7 @@
          final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData();
          worldData.iteratingTrackerEntities = true;
          // Canvas end - region threading
@@ -48,7 +47,7 @@
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Canvas - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
-@@ -1094,6 +_,7 @@
+@@ -1096,6 +_,7 @@
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
@@ -56,7 +55,7 @@
          }
      }
      // Paper end - optimise entity tracker
-@@ -1222,16 +_,37 @@
+@@ -1224,16 +_,37 @@
      }
  
      public class TrackedEntity implements ServerEntity.Synchronizer, ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity { // Paper - optimise entity tracker
@@ -94,7 +93,7 @@
  
          @Override
          public final void moonrise$tick(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
-@@ -1262,17 +_,36 @@
+@@ -1264,17 +_,36 @@
  
              if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
                  // need to purge any players possible not in the chunk list
@@ -132,7 +131,7 @@
              boolean foundToRemove = false;
              for (final ServerPlayerConnection conn : this.seenBy) {
                  if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer())) {
-@@ -1297,6 +_,7 @@
+@@ -1299,6 +_,7 @@
          public final void moonrise$clearPlayers() {
              this.lastChunkUpdate = -1;
              this.lastTrackedChunk = null;
@@ -140,7 +139,7 @@
              if (this.seenBy.isEmpty()) {
                  return;
              }
-@@ -1366,6 +_,8 @@
+@@ -1368,6 +_,8 @@
                  if (this.seenBy.isEmpty()) {
                      ChunkMap.this.level.debugSynchronizers().dropEntity(this.entity);
                  }
@@ -149,7 +148,7 @@
              }
          }
  
-@@ -1379,10 +_,15 @@
+@@ -1381,10 +_,15 @@
                  // Paper end - remove allocation of Vec3 here
                  int playerViewDistance = ChunkMap.this.getPlayerViewDistance(player);
                  double visibleRange = Math.min(this.getEffectiveRange(), playerViewDistance * 16);
