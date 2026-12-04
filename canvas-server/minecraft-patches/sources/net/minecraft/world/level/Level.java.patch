@@ -98,12 +98,22 @@
                                      selectedDistance = distance;
                                      continue;
                                  }
-@@ -734,7 +_,7 @@
+@@ -734,7 +_,17 @@
              }
          }
  
 -        return java.util.Optional.ofNullable(selected);
-+        return found ? java.util.Optional.of(new BlockPos(selectedX, selectedY, selectedZ)) : java.util.Optional.empty(); // Canvas - optimize supporting block search
++        // Canvas start - optimize supporting block search
++        if (!found) {
++            return java.util.Optional.empty();
++        }
++        final java.util.Optional<BlockPos> current = entity.mainSupportingBlockPos;
++        final BlockPos currentPos = current.orElse(null);
++        if (currentPos != null && currentPos.getX() == selectedX && currentPos.getY() == selectedY && currentPos.getZ() == selectedZ) {
++            return current;
++        }
++        return java.util.Optional.of(new BlockPos(selectedX, selectedY, selectedZ));
++        // Canvas end - optimize supporting block search
      }
      // Paper end - optimise collisions
      // Paper start - getblock optimisations - cache world height/sections
