@@ -58,10 +58,6 @@ public final class ViewerVisibility {
      * @return {@code true} if the target is visible to the viewer, {@code false} otherwise
      */
     public boolean canSee(final UUID target, final boolean visibleByDefault) {
-        if (this.entries.isEmpty()) {
-            return visibleByDefault;
-        }
-
         final Forced forced = this.entries.get(target);
         return forced == null ? visibleByDefault : forced.visible();
     }
