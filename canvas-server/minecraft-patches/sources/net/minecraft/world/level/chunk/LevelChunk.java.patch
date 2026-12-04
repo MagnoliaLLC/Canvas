@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -89,12 +_,20 @@
+@@ -89,12 +_,21 @@
              return "<null>";
          }
      };
@@ -10,6 +10,7 @@
      private final ServerLevel level; // CraftBukkit - type
      private @Nullable Supplier<FullChunkStatus> fullStatus;
 +    public @Nullable FullChunkStatus canvas$fullStatus; // Canvas - optimize chunk status
++    public volatile boolean canvas$fullChunk; // Canvas - reduce chunk lookups
 +    // Canvas start - optimize random tick
 +    private final io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$randomTickSchedule = new io.canvasmc.canvas.world.chunk.RandomTickSchedule(this.sections.length);
 +    private final LevelChunkSection[] canvas$scheduledSections = this.sections.clone();
