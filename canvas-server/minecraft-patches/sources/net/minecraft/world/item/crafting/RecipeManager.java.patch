@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/item/crafting/RecipeManager.java
++++ b/net/minecraft/world/item/crafting/RecipeManager.java
+@@ -153,6 +_,17 @@
+     }
+ 
+     public <I extends RecipeInput, T extends Recipe<I>> Optional<RecipeHolder<T>> getRecipeFor(final RecipeType<T> type, final I input, final Level level) {
++        // Canvas start - optimize recipe lookup
++        if (type == RecipeType.CRAFTING && input instanceof CraftingInput crafting && crafting.ingredientCount() >= 1 && crafting.ingredientCount() <= 9) {
++            RecipeHolder<CraftingRecipe> found = null;
++            for (final RecipeHolder<CraftingRecipe> recipe : this.recipes.canvas$craftingFor(crafting.ingredientCount())) {
++                if ((found == null || recipe.runtimeAddedRecipe()) && recipe.value().matches(crafting, level)) {
++                    found = recipe;
++                }
++            }
++            return (Optional) Optional.ofNullable(found);
++        }
++        // Canvas end - optimize recipe lookup
+         return this.recipes.getRecipesFor(type, input, level).reduce((first, second) -> second.runtimeAddedRecipe() ? second : first); // Paper - prioritize runtime added recipes and prioritize these by insertion order.
+     }
+ 
