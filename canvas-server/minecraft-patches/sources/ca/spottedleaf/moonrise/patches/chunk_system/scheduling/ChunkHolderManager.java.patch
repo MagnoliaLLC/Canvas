@@ -9,7 +9,7 @@
      final ChunkUnloadQueue unloadQueue;
  
      private final ConcurrentChainedLong2ReferenceHashTable<NewChunkHolder> chunkHolders = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
-@@ -543,7 +_,7 @@
+@@ -545,7 +_,7 @@
          try {
              final TicketSet tickets = this.tickets.get(coordinate);
  
@@ -18,7 +18,7 @@
          } finally {
              if (ticketLock != null) {
                  this.ticketLockArea.unlock(ticketLock);
-@@ -618,7 +_,13 @@
+@@ -620,7 +_,13 @@
                          // removed before we acquired lock
                          continue;
                      }
@@ -33,7 +33,7 @@
                  }
              } finally {
                  this.ticketLockArea.unlock(ticketLock);
-@@ -686,9 +_,41 @@
+@@ -688,9 +_,41 @@
          );
  
          this.sectionToChunkToExpireCount.computeIfAbsent(sectionKey, (final long keyInMap) -> {
@@ -78,7 +78,7 @@
  
      private void removeExpireCount(final int chunkX, final int chunkZ) {
          final long chunkKey = CoordinateUtils.getChunkKey(chunkX, chunkZ);
-@@ -699,7 +_,7 @@
+@@ -701,7 +_,7 @@
              chunkZ >> sectionShift
          );
  
@@ -87,7 +87,7 @@
          final int prevCount = removeCounts.addTo(chunkKey, -1);
  
          if (prevCount == 1) {
-@@ -753,6 +_,11 @@
+@@ -755,6 +_,11 @@
                  }
                  this.addTicketCounter(type, chunk);
              }
@@ -99,7 +99,7 @@
  
              if (levelBefore != levelAfter) {
                  this.updateTicketLevel(chunk, levelAfter);
-@@ -826,6 +_,7 @@
+@@ -828,6 +_,7 @@
                  final Ticket unknownTicket = new Ticket(TicketType.UNKNOWN, level);
                  if (ticketsAtChunk.add(unknownTicket)) {
                      this.addExpireCount(chunkX, chunkZ);
@@ -107,7 +107,7 @@
                      this.addTicketCounter(TicketType.UNKNOWN, chunk);
                  } else {
                      throw new IllegalStateException("Should have been able to add " + unknownTicket + " to " + ticketsAtChunk);
-@@ -931,14 +_,20 @@
+@@ -933,14 +_,20 @@
      }
  
      // ret true if expired
@@ -131,7 +131,7 @@
      }
  
      public void tick() {
-@@ -960,10 +_,18 @@
+@@ -962,10 +_,18 @@
          for (final LongIterator iterator = region.getOwnedSectionsUnsynchronised(); iterator.hasNext();) { // Folia - region threading
              final long sectionKey = iterator.nextLong();
  
@@ -151,7 +151,7 @@
  
              final int lowerChunkX = CoordinateUtils.getChunkX(sectionKey) << sectionShift;
              final int lowerChunkZ = CoordinateUtils.getChunkZ(sectionKey) << sectionShift;
-@@ -978,11 +_,15 @@
+@@ -980,11 +_,15 @@
              );
  
              try {
@@ -169,7 +169,7 @@
  
                  for (final Iterator<Long2IntMap.Entry> iterator1 = chunkToExpireCount.long2IntEntrySet().fastIterator(); iterator1.hasNext();) {
                      final Long2IntMap.Entry entry = iterator1.next();
-@@ -996,7 +_,7 @@
+@@ -998,7 +_,7 @@
                      if (tickets.size() > removedList.length) {
                          removedList = new Ticket[tickets.size()];
                      }
@@ -178,7 +178,7 @@
                      final int levelAfter = getTicketLevelAt(tickets);
  
                      if (tickets.isEmpty()) {
-@@ -1023,6 +_,7 @@
+@@ -1025,6 +_,7 @@
                      }
                  }
  
@@ -186,7 +186,16 @@
                  if (chunkToExpireCount.isEmpty()) {
                      this.sectionToChunkToExpireCount.remove(sectionKey);
                  }
-@@ -1346,6 +_,7 @@
+@@ -1047,7 +_,7 @@
+             scheduledTasks.clear(); // clear for next loop iteration
+         }
+ 
+-        this.processTicketUpdates();
++        this.canvas$processTicketUpdates(false); // Canvas - chunk ticket wait fix
+     }
+ 
+     public NewChunkHolder getChunkHolder(final int chunkX, final int chunkZ) {
+@@ -1348,6 +_,7 @@
      // note: never call while inside the chunk system, this will absolutely break everything
      public void processUnloads() {
          TickThread.ensureTickThread("Cannot unload chunks off-main");
@@ -194,7 +203,7 @@
  
          if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
              throw new IllegalStateException("Cannot unload chunks recursively");
-@@ -1442,6 +_,7 @@
+@@ -1444,6 +_,7 @@
                          if (state == null) {
                              // can unload immediately
                              this.removeChunkHolder(chunkHolder);
@@ -202,7 +211,7 @@
                              continue;
                          }
                          stage2.add(state);
-@@ -1479,6 +_,7 @@
+@@ -1481,6 +_,7 @@
  
                          if (holder.unloadStage3()) {
                              this.removeChunkHolder(holder);
@@ -210,7 +219,7 @@
                          } else {
                              // add cooldown so the next unload check is not immediately next tick
                              this.addTicketAtLevel(UNLOAD_COOLDOWN, CoordinateUtils.getChunkKey(holder.chunkX, holder.chunkZ), MAX_TICKET_LEVEL, null, false);
-@@ -1497,6 +_,13 @@
+@@ -1499,6 +_,13 @@
                  break;
              }
          }
@@ -224,7 +233,29 @@
      }
  
      public enum TicketOperationType {
-@@ -1772,7 +_,7 @@
+@@ -1638,6 +_,12 @@
+     }
+ 
+     public boolean processTicketUpdates() {
++        // Canvas start - chunk ticket wait fix
++        return this.canvas$processTicketUpdates(true);
++    }
++
++    public boolean canvas$processTicketUpdates(final boolean waitForOthers) {
++        // Canvas end - chunk ticket wait fix
+         if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
+             throw new IllegalStateException("Cannot update ticket level while unloading chunks or updating entity manager");
+         }
+@@ -1657,7 +_,7 @@
+             try {
+                 ret |= this.ticketLevelPropagator.performUpdates(
+                     this.ticketLockArea, this.taskScheduler.schedulingLockArea,
+-                    scheduledTasks, changedFullStatus
++                    scheduledTasks, changedFullStatus, waitForOthers // Canvas - chunk ticket wait fix
+                 );
+             } finally {
+                 this.unblockTicketUpdates(Boolean.FALSE);
+@@ -1774,7 +_,7 @@
                  ticketSerialized.addProperty("type", ticket.getType().toString());
                  ticketSerialized.addProperty("level", Integer.valueOf(ticket.getTicketLevel()));
                  ticketSerialized.addProperty("identifier", Objects.toString(((ChunkSystemTicket<?>)(Object)ticket).moonrise$getIdentifier()));
