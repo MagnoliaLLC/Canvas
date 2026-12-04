@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
-@@ -67,57 +_,156 @@
+@@ -67,57 +_,288 @@
          final int spawnableChunkCount, final ServerLevel level, final NaturalSpawner.ChunkGetter chunkGetter, final LocalMobCapCalculator localMobCapCalculator
      ) {
          // Paper start - Optional per player mob spawns
@@ -42,6 +42,11 @@
  
 +        // Canvas start - optimize natural spawning
 +        final boolean perPlayerMobSpawning = worldData.world.paperConfig().entities.spawning.perPlayerMobSpawns;
++        // Canvas start - parallel mob count
++        if (canvas$countInSlices(entities, level, localMobCapCalculator, countMobs, perPlayerMobSpawning, limits, spawnPotential, mobCounts)) {
++            return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator, worldData, limits);
++        }
++        // Canvas end - parallel mob count
          for (Entity entity : entities) {
 +            MobCategory category = entity.getType().getCategory();
 +            // if we skip because we hit the limit, it won't change the outcome, since if it skips because
@@ -57,6 +62,33 @@
 -                        !(entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL ||
 -                            entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN)) {
 -                        continue;
+-                    }
+-                    // Paper end - Only count natural spawns
+-                    BlockPos pos = entity.blockPosition();
+-                    chunkGetter.query(ChunkPos.pack(pos), chunk -> {
+-                        MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
+-                        MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
+-                        if (mobSpawnCost != null) {
+-                            spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
+-                        }
+-
+-                        if (localMobCapCalculator != null && entity instanceof Mob) { // Paper - Optional per player mob spawns
+-                            localMobCapCalculator.addMob(chunk.getPos(), category);
+-                        }
+-
+-                        mobCounts.addTo(category, 1);
+-                        // Paper start - Optional per player mob spawns
+-                        if (countMobs) {
+-                            ((ServerLevel) chunk.getLevel()).getChunkSource().chunkMap.updatePlayerMobTypeMap(entity);
+-                        }
+-                        // Paper end - Optional per player mob spawns
+-                    });
+-                }
+-            }
+-        }
+-
+-        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator);
+-    }
 +                // Paper start - Only count natural spawns
 +                if (!entity.level().paperConfig().entities.spawning.countAllMobsForSpawning &&
 +                    !(entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL ||
@@ -86,33 +118,7 @@
 +                    MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
 +                    if (mobSpawnCost != null) {
 +                        spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
-                     }
--                    // Paper end - Only count natural spawns
--                    BlockPos pos = entity.blockPosition();
--                    chunkGetter.query(ChunkPos.pack(pos), chunk -> {
--                        MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
--                        MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
--                        if (mobSpawnCost != null) {
--                            spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
--                        }
--
--                        if (localMobCapCalculator != null && entity instanceof Mob) { // Paper - Optional per player mob spawns
--                            localMobCapCalculator.addMob(chunk.getPos(), category);
--                        }
--
--                        mobCounts.addTo(category, 1);
--                        // Paper start - Optional per player mob spawns
--                        if (countMobs) {
--                            ((ServerLevel) chunk.getLevel()).getChunkSource().chunkMap.updatePlayerMobTypeMap(entity);
--                        }
--                        // Paper end - Optional per player mob spawns
--                    });
--                }
--            }
--        }
--
--        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator);
--    }
++                    }
 +                }
 +
 +                // only runs if we are not doing per-player
@@ -132,6 +138,133 @@
 +
 +        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator, worldData, limits); // Canvas - optimize natural spawning
 +    }
++
++    // Canvas start - parallel mob count
++    private static final byte CANVAS$UNCOUNTED = -1;
++    private static final byte CANVAS$ON_REGION = -2;
++    private static final int CANVAS$GRAIN = 512;
++    private static final MobCategory[] CANVAS$CATEGORIES = MobCategory.values();
++    private static final ClassValue<Boolean> CANVAS$SERVER_ENTITY = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            for (Class<?> declaring = type; declaring != Object.class; declaring = declaring.getSuperclass()) {
++                final String name = declaring.getName();
++                if (!name.startsWith("net.minecraft.") && !name.startsWith("org.bukkit.craftbukkit.") && !name.startsWith("io.papermc.")
++                    && !name.startsWith("ca.spottedleaf.") && !name.startsWith("io.canvasmc.")) {
++                    return false;
++                }
++            }
++            return true;
++        }
++    };
++
++    private static boolean canvas$countInSlices(
++        final Iterable<Entity> entities, final ServerLevel level, final @Nullable LocalMobCapCalculator localMobCapCalculator, final boolean countMobs,
++        final boolean perPlayerMobSpawning, final int[] limits, final PotentialCalculator spawnPotential, final Object2IntOpenHashMap<MobCategory> mobCounts
++    ) {
++        if (!(entities instanceof ca.spottedleaf.moonrise.common.list.ReferenceList<Entity> list)) {
++            return false;
++        }
++
++        final Entity[] raw = java.util.Arrays.copyOf(list.getRawDataUnchecked(), list.size()); // a plugin override run by the merge may change the list
++        final int size = raw.length;
++        final byte[] verdicts = new byte[size];
++        final net.minecraft.server.level.ServerChunkCache chunkSource = level.getChunkSource();
++        final boolean countAllMobs = level.paperConfig().entities.spawning.countAllMobsForSpawning;
++        final boolean groupByChunk = countMobs && perPlayerMobSpawning;
++        final java.util.concurrent.ConcurrentLinkedQueue<it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]>> chunkCounts = new java.util.concurrent.ConcurrentLinkedQueue<>();
++        final boolean sliced = io.canvasmc.canvas.util.TickSlices.run(size, CANVAS$GRAIN, (from, to) -> {
++            final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> byChunk = groupByChunk ? new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>() : null;
++            for (int i = from; i < to; ++i) {
++                final Entity entity = raw[i];
++                if (!CANVAS$SERVER_ENTITY.get(entity.getClass()) || entity.level() != level) {
++                    verdicts[i] = CANVAS$ON_REGION;
++                    continue;
++                }
++                final MobCategory category = entity.getType().getCategory();
++                if (category == MobCategory.MISC || canvas$countedAt(entity, chunkSource, countAllMobs, false) == null) {
++                    verdicts[i] = CANVAS$UNCOUNTED;
++                    continue;
++                }
++                verdicts[i] = (byte) category.ordinal();
++                if (byChunk != null) {
++                    ++byChunk.computeIfAbsent(entity.chunkPosition().pack(), key -> new int[CANVAS$CATEGORIES.length])[category.ordinal()];
++                }
++            }
++            if (byChunk != null) {
++                chunkCounts.add(byChunk);
++            }
++        });
++        if (!sliced) {
++            return false;
++        }
++
++        // in entity order, as the limit check and the charge list depend on it
++        for (int i = 0; i < size; ++i) {
++            final byte verdict = verdicts[i];
++            if (verdict == CANVAS$UNCOUNTED) {
++                continue;
++            }
++            final Entity entity = raw[i];
++            final boolean onRegion = verdict == CANVAS$ON_REGION;
++            final MobCategory category = onRegion ? entity.getType().getCategory() : CANVAS$CATEGORIES[verdict];
++            if (category == MobCategory.MISC) continue;
++            final boolean shouldSkipBecauseOfLimit = limits[category.ordinal()] <= mobCounts.getInt(category);
++            if (!perPlayerMobSpawning && shouldSkipBecauseOfLimit) continue;
++            final BlockPos pos = onRegion ? canvas$countedAt(entity, chunkSource, countAllMobs, true) : entity.blockPosition();
++            if (pos == null) continue;
++            if ((!perPlayerMobSpawning || !shouldSkipBecauseOfLimit) && level.canvas$mayHaveSpawnCost(entity.getType())) {
++                MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
++                MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
++                if (mobSpawnCost != null) {
++                    spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
++                }
++            }
++            if (localMobCapCalculator != null && entity instanceof Mob) {
++                localMobCapCalculator.addMob(new ChunkPos(pos.getX() >> 4, pos.getZ() >> 4), category);
++            }
++            mobCounts.addTo(category, 1);
++            if (onRegion && countMobs) {
++                chunkSource.chunkMap.updatePlayerMobTypeMap(entity);
++            }
++        }
++
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = level.moonrise$getNearbyPlayers();
++        for (final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> byChunk : chunkCounts) {
++            for (final it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<int[]> entry : byChunk.long2ObjectEntrySet()) {
++                final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> inRange = nearbyPlayers.getPlayersByChunk(
++                    ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey()), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
++                );
++                if (inRange == null) {
++                    continue;
++                }
++                final int[] counts = entry.getValue();
++                final net.minecraft.server.level.ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
++                for (int i = 0, len = inRange.size(); i < len; i++) {
++                    final int[] playerCounts = backingSet[i].mobCounts;
++                    for (int category = 0; category < counts.length; ++category) {
++                        playerCounts[category] += counts[category];
++                    }
++                }
++            }
++        }
++        return true;
++    }
++
++    private static @Nullable BlockPos canvas$countedAt(
++        final Entity entity, final net.minecraft.server.level.ServerChunkCache chunkSource, final boolean countAllMobs, final boolean onRegion
++    ) {
++        if (entity instanceof Mob mob && (mob.isPersistenceRequired() || mob.requiresCustomPersistence())) {
++            return null;
++        }
++        if (!(onRegion ? entity.level().paperConfig().entities.spawning.countAllMobsForSpawning : countAllMobs)
++            && !(entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL || entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN)) {
++            return null;
++        }
++        final BlockPos pos = entity.blockPosition();
++        return chunkSource.moonrise$getFullChunkIfLoaded(pos.getX() >> 4, pos.getZ() >> 4) == null ? null : pos;
++    }
++    // Canvas end - parallel mob count
 +
 +    // Canvas start - optimize natural spawning
 +    public static java.util.function.Predicate<EntityType<?>> canvas$spawnCostTypes(
