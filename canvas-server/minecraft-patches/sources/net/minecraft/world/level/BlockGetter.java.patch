@@ -1,29 +1,16 @@
 --- a/net/minecraft/world/level/BlockGetter.java
 +++ b/net/minecraft/world/level/BlockGetter.java
-@@ -209,22 +_,46 @@
+@@ -209,22 +_,32 @@
      static boolean forEachBlockIntersectedBetween(final Vec3 from, final Vec3 to, final AABB aabbAtTarget, final BlockGetter.BlockStepVisitor visitor) {
          Vec3 travel = to.subtract(from);
          if (travel.lengthSqr() < Mth.square(1.0E-5F)) {
 -            for (BlockPos blockPos : BlockPos.betweenClosed(aabbAtTarget)) {
 -                if (!visitor.visit(blockPos, 0)) {
 -                    return false;
+-                }
 +            // Canvas start - optimize block iteration
-+            BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-+            int minX = Mth.floor(aabbAtTarget.minX);
-+            int minY = Mth.floor(aabbAtTarget.minY);
-+            int minZ = Mth.floor(aabbAtTarget.minZ);
-+            int maxX = Mth.floor(aabbAtTarget.maxX);
-+            int maxY = Mth.floor(aabbAtTarget.maxY);
-+            int maxZ = Mth.floor(aabbAtTarget.maxZ);
-+
-+            for (int z = minZ; z <= maxZ; z++) {
-+                for (int y = minY; y <= maxY; y++) {
-+                    for (int x = minX; x <= maxX; x++) {
-+                        if (!visitor.visit(cursor.set(x, y, z), 0)) {
-+                            return false;
-+                        }
-+                    }
-                 }
++            if (!canvas$forEachBlockIn(aabbAtTarget.minX, aabbAtTarget.minY, aabbAtTarget.minZ, aabbAtTarget.maxX, aabbAtTarget.maxY, aabbAtTarget.maxZ, new BlockPos.MutableBlockPos(), visitor)) {
++                return false;
              }
 +            // Canvas end - optimize block iteration
  
@@ -58,21 +45,51 @@
              }
  
              int iterations = addCollisionsAlongTravel(visitedBlocks, travel, aabbAtTarget, visitor);
-@@ -232,18 +_,13 @@
+@@ -232,18 +_,45 @@
                  return false;
              }
  
 -            for (BlockPos blockPos : BlockPos.betweenCornersInDirection(aabbAtTarget, travel)) {
 -                if (visitedBlocks.add(blockPos.asLong()) && !visitor.visit(blockPos, iterations + 1)) {
 -                    return false;
--                }
--            }
--
--            return true;
 +            return sameBlocks || visitBetweenCornersInDirection(targetMinX, targetMinY, targetMinZ, targetMaxX, targetMaxY, targetMaxZ, travel, visitedBlocks, visitor, iterations + 1);
 +            // Canvas end - optimize block iteration
++        }
++    }
++
++    // Canvas start - optimize block iteration
++    static boolean canvas$forEachBlockIn(
++        final double minX,
++        final double minY,
++        final double minZ,
++        final double maxX,
++        final double maxY,
++        final double maxZ,
++        final BlockPos.MutableBlockPos cursor,
++        final BlockGetter.BlockStepVisitor visitor
++    ) {
++        final int x0 = Mth.floor(minX);
++        final int y0 = Mth.floor(minY);
++        final int z0 = Mth.floor(minZ);
++        final int x1 = Mth.floor(maxX);
++        final int y1 = Mth.floor(maxY);
++        final int z1 = Mth.floor(maxZ);
++
++        for (int z = z0; z <= z1; z++) {
++            for (int y = y0; y <= y1; y++) {
++                for (int x = x0; x <= x1; x++) {
++                    if (!visitor.visit(cursor.set(x, y, z), 0)) {
++                        return false;
++                    }
+                 }
+             }
+-
+-            return true;
          }
++
++        return true;
      }
++    // Canvas end - optimize block iteration
  
      private static int addCollisionsAlongTravel(
 -        final LongSet visitedBlocks, final Vec3 deltaMove, final AABB aabbAtTarget, final BlockGetter.BlockStepVisitor visitor
