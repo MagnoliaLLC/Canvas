@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -89,12 +_,20 @@
+@@ -89,12 +_,21 @@
              return "<null>";
          }
      };
@@ -10,6 +10,7 @@
      private final ServerLevel level; // CraftBukkit - type
      private @Nullable Supplier<FullChunkStatus> fullStatus;
 +    public @Nullable FullChunkStatus canvas$fullStatus; // Canvas - optimize chunk status
++    public volatile boolean canvas$fullChunk; // Canvas - reduce chunk lookups
 +    // Canvas start - optimize random tick
 +    private final io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$randomTickSchedule = new io.canvasmc.canvas.world.chunk.RandomTickSchedule(this.sections.length);
 +    private final LevelChunkSection[] canvas$scheduledSections = this.sections.clone();
@@ -83,7 +84,7 @@
  
      public LevelChunk(final ServerLevel level, final ProtoChunk protoChunk, final LevelChunk.@Nullable PostLoadProcessor postLoad) {
          this(
-@@ -195,11 +_,9 @@
+@@ -193,11 +_,9 @@
              postLoad,
              protoChunk.getBlendingData()
          );
@@ -97,7 +98,7 @@
              this.setBlockEntity(blockEntity);
          }
  
-@@ -268,10 +_,28 @@
+@@ -266,10 +_,28 @@
  
      @Override
      public GameEventListenerRegistry getListenerRegistry(final int section) {
@@ -130,7 +131,7 @@
      }
  
      // Paper start - Perf: Reduce instructions and provide final method
-@@ -282,12 +_,18 @@
+@@ -280,12 +_,18 @@
  
      public BlockState getBlockStateFinal(final int x, final int y, final int z) {
          // Copied and modified from below
@@ -176,7 +177,7 @@
          boolean isEmpty = section.hasOnlyAir();
          if (wasEmpty != isEmpty) {
              this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, isEmpty);
-@@ -472,7 +_,7 @@
+@@ -458,7 +_,7 @@
          // CraftBukkit start
          BlockEntity blockEntity = this.level.getCurrentWorldData().capturedBlockEntities.get(pos); // Folia - region threading
          if (blockEntity == null) {
@@ -194,7 +195,7 @@
              return null;
          }
  
-@@ -553,7 +_,7 @@
+@@ -539,7 +_,7 @@
  
              blockEntity.setLevel(this.level);
              blockEntity.clearRemoved();
@@ -212,7 +213,7 @@
              // CraftBukkit start - SPIGOT-5561: Also remove from pending map
              if (!this.pendingBlockEntities.isEmpty()) {
                  this.pendingBlockEntities.remove(pos);
-@@ -612,7 +_,18 @@
+@@ -598,7 +_,18 @@
      }
  
      private void removeGameEventListenerRegistry(final int sectionY) {
@@ -232,7 +233,7 @@
      }
  
      private void removeBlockEntityTicker(final BlockPos pos) {
-@@ -756,18 +_,44 @@
+@@ -745,18 +_,44 @@
      }
  
      public Map<BlockPos, BlockEntity> getBlockEntities() {
@@ -404,7 +405,7 @@
                      try {
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
                          if (this.blockEntity.getType().isValid(blockState)) {
-@@ -1022,13 +_,19 @@
+@@ -1011,13 +_,19 @@
  
      public static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity {
          public TickingBlockEntity ticker;
@@ -424,7 +425,7 @@
          }
  
          // Folia start - region threading
-@@ -1045,12 +_,12 @@
+@@ -1034,12 +_,12 @@
  
          @Override
          public boolean isRemoved() {
