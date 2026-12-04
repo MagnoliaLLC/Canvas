@@ -1,6 +1,14 @@
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -979,7 +_,7 @@
+@@ -407,6 +_,7 @@
+     private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
+     private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
+     private final LongSet visitedBlocks = new LongOpenHashSet();
++    private @Nullable InsideBlockScan canvas$insideBlockScan; // Canvas - optimize checkInsideBlocks
+     protected final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
+     protected final InterpolationHandler interpolationHandler;
+     private CustomData customData = CustomData.EMPTY;
+@@ -981,7 +_,7 @@
          }
  
          // if (this instanceof ServerPlayer) this.handlePortal(); // CraftBukkit - Moved up to postTick // Folia - region threading - ONLY allow in postTick()
@@ -9,7 +17,7 @@
              this.spawnSprintParticle();
          }
  
-@@ -1006,7 +_,16 @@
+@@ -1008,7 +_,16 @@
  
          this.checkBelowWorld();
          if (!this.level().isClientSide()) {
@@ -26,27 +34,27 @@
          }
  
          this.firstTick = false;
-@@ -1374,8 +_,10 @@
-                     }
+@@ -1348,8 +_,10 @@
                  }
- 
-+                if (this.getDeltaMovement().x != 0.0 || this.getDeltaMovement().z != 0.0) { // Canvas - optimize entity movement
-                 float blockSpeedFactor = this.getBlockSpeedFactor();
-                 this.setDeltaMovement(this.getDeltaMovement().multiply(blockSpeedFactor, 1.0, blockSpeedFactor));
-+                } // Canvas - optimize entity movement
              }
+ 
++            if (this.getDeltaMovement().x != 0.0 || this.getDeltaMovement().z != 0.0) { // Canvas - optimize entity movement
+             float blockSpeedFactor = this.getBlockSpeedFactor();
+             this.setDeltaMovement(this.getDeltaMovement().multiply(blockSpeedFactor, 1.0, blockSpeedFactor));
++            } // Canvas - optimize entity movement
          }
      }
-@@ -1549,7 +_,7 @@
-             int previousRemainingFireTicks = this.getRemainingFireTicks();
-             this.checkInsideBlocks(movements, this.insideEffectCollector);
-             this.insideEffectCollector.applyAndClear(this);
+ 
+@@ -1532,7 +_,7 @@
+                 this.updateFallDistanceAndCheckFallDamage(y, this.onGround(), effectState, effectPos);
+             }
+ 
 -            if (this.isInRain()) {
 +            if (this.getRemainingFireTicks() > 0 && this.isInRain()) { // Canvas - optimize fire extinguishing
                  this.clearFire();
              }
  
-@@ -1646,13 +_,14 @@
+@@ -1632,13 +_,14 @@
      }
  
      protected BlockPos getOnPos(final float offset) {
@@ -63,7 +71,7 @@
              return (!(offset <= 0.5) || !belowState.is(BlockTags.FENCES))
                      && !belowState.is(BlockTags.WALLS)
                      && !(belowState.getBlock() instanceof FenceGateBlock)
-@@ -1912,8 +_,122 @@
+@@ -1898,8 +_,143 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -72,7 +80,7 @@
 +    private static final ClassValue<Boolean> OVERRIDES_ON_INSIDE_BLOCK = new ClassValue<>() {
 +        @Override
 +        protected Boolean computeValue(final Class<?> type) {
-+            return canvas$declares(type, "onInsideBlock", BlockState.class);
++            return canvas$declares(type, "onInsideBlock", BlockState.class, BooleanSupplier.class);
 +        }
 +    };
 +    private static final ClassValue<Boolean> OVERRIDES_MAKE_BOUNDING_BOX = new ClassValue<>() {
@@ -158,6 +166,27 @@
 +        }
 +        return true;
 +    }
++
++    private void canvas$boundingBox(final Vec3 position, final double[] bounds) {
++        if (OVERRIDES_MAKE_BOUNDING_BOX.get(this.getClass())) {
++            final AABB box = this.makeBoundingBox(position);
++            bounds[0] = box.minX;
++            bounds[1] = box.minY;
++            bounds[2] = box.minZ;
++            bounds[3] = box.maxX;
++            bounds[4] = box.maxY;
++            bounds[5] = box.maxZ;
++            return;
++        }
++        final float halfWidth = this.dimensions.width() / 2.0F;
++        final float height = this.dimensions.height();
++        bounds[0] = Math.min(position.x - halfWidth, position.x + halfWidth);
++        bounds[1] = Math.min(position.y, position.y + height);
++        bounds[2] = Math.min(position.z - halfWidth, position.z + halfWidth);
++        bounds[3] = Math.max(position.x - halfWidth, position.x + halfWidth);
++        bounds[4] = Math.max(position.y, position.y + height);
++        bounds[5] = Math.max(position.z - halfWidth, position.z + halfWidth);
++    }
 +    // Canvas end - optimize checkInsideBlocks
 +
 +    // Canvas start - optimize resting entities
@@ -186,60 +215,243 @@
              LongSet visitedBlocks = this.visitedBlocks;
  
              for (Entity.Movement movement : movements) {
-@@ -1954,6 +_,11 @@
-         boolean debugEntityBlockIntersections = this.level instanceof ServerLevel serverLevel
-             && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
-         AtomicInteger iterations = new AtomicInteger();
-+        // Canvas start - optimize checkInsideBlocks
-+        // use element array for lambdas
-+        final net.minecraft.world.level.chunk.ChunkAccess[] cachedChunk = new  net.minecraft.world.level.chunk.ChunkAccess[] { null };
-+        final long[] lastChunkPos = { Long.MIN_VALUE };
-+        // Canvas end - optimize checkInsideBlocks
-         BlockGetter.forEachBlockIntersectedBetween(
-             from,
-             to,
-@@ -1951,13 +_,25 @@
-                     return false;
-                 }
- 
+@@ -1935,80 +_,168 @@
+         final LongSet visitedBlocks,
+         final int maxMovementIterations
+     ) {
+-        AABB deflatedBoundingBoxAtTarget = this.makeBoundingBox(to).deflate(1.0E-5F);
+-        boolean movedFar = from.distanceToSqr(to) > Mth.square(0.9999900000002526);
+-        boolean debugEntityBlockIntersections = this.level instanceof ServerLevel serverLevel
+-            && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
+-        AtomicInteger iterations = new AtomicInteger();
+-        BlockGetter.forEachBlockIntersectedBetween(
+-            from,
+-            to,
+-            deflatedBoundingBoxAtTarget,
+-            (blockIntersection, iteration) -> {
+-                if (!this.isAlive()) {
+-                    return false;
+-                }
+-
+-                if (iteration >= maxMovementIterations) {
+-                    return false;
+-                }
+-
 -                // Folia start - region threading
 -                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(Entity.this.level, blockIntersection, 16)) {
 -                    return false;
 -                }
 -                // Folia end - region threading
-+                // Canvas start - optimize checkInsideBlocks
-+                // remove thread check here, as if the chunk is loaded, and we are NEXT TO IT, then it
-+                // should always be inside the current region
-                 iterations.set(iteration);
+-                iterations.set(iteration);
 -                BlockState state = this.level().getBlockState(blockIntersection);
-+                final int chunkX = blockIntersection.getX() >> 4;
-+                final int chunkZ = blockIntersection.getZ() >> 4;
-+                final long chunkLongPos = ((long) chunkZ << 32) | (chunkX & 0xFFFFFFFFL);
-+                if (lastChunkPos[0] != chunkLongPos) {
-+                    // update cache, this is a different chunk than previous
-+                    lastChunkPos[0] = chunkLongPos;
-+                    cachedChunk[0] = this.level.getChunkIfLoaded(chunkX, chunkZ);
+-                if (state.isAir()) {
+-                    if (debugEntityBlockIntersections) {
+-                        this.debugBlockIntersection((ServerLevel)this.level(), blockIntersection.immutable(), false, false);
++        // Canvas start - optimize checkInsideBlocks
++        InsideBlockScan scan = this.canvas$insideBlockScan;
++        if (scan == null) {
++            scan = this.canvas$insideBlockScan = new InsideBlockScan();
++        } else if (scan.running) {
++            // a block reached by the walk can start another walk of this entity
++            scan = new InsideBlockScan();
++        }
++
++        scan.running = true;
++        try {
++            return scan.walk(from, to, effectCollector, visitedBlocks, maxMovementIterations);
++        } finally {
++            scan.running = false;
++            scan.cachedChunk = null;
++        }
++    }
++
++    private final class InsideBlockScan implements BlockGetter.BlockStepVisitor {
++        private final double[] target = new double[6];
++        private final double[] start = new double[6];
++        private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
++        private boolean running;
++        private Vec3 from;
++        private Vec3 to;
++        private InsideBlockEffectApplier.StepBasedCollector effectCollector;
++        private LongSet visitedBlocks;
++        private int maxMovementIterations;
++        private boolean movedFar;
++        private boolean debugEntityBlockIntersections;
++        private int iterations;
++        private long lastChunkPos;
++        private net.minecraft.world.level.chunk.@Nullable ChunkAccess cachedChunk;
++
++        private int walk(
++            final Vec3 from,
++            final Vec3 to,
++            final InsideBlockEffectApplier.StepBasedCollector effectCollector,
++            final LongSet visitedBlocks,
++            final int maxMovementIterations
++        ) {
++            this.from = from;
++            this.to = to;
++            this.effectCollector = effectCollector;
++            this.visitedBlocks = visitedBlocks;
++            this.maxMovementIterations = maxMovementIterations;
++            final double[] target = this.target;
++            Entity.this.canvas$boundingBox(to, target);
++            for (int axis = 0; axis < 3; ++axis) {
++                final double min = target[axis] + (double)1.0E-5F;
++                final double max = target[axis + 3] - (double)1.0E-5F;
++                target[axis] = Math.min(min, max);
++                target[axis + 3] = Math.max(min, max);
++            }
++            final double distanceSqr = from.distanceToSqr(to);
++            this.movedFar = distanceSqr > Mth.square(0.9999900000002526);
++            this.debugEntityBlockIntersections = Entity.this.level instanceof ServerLevel serverLevel
++                && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
++            this.iterations = 0;
++            this.lastChunkPos = Long.MIN_VALUE;
++            if (distanceSqr < Mth.square(1.0E-5F)) {
++                BlockGetter.canvas$forEachBlockIn(target[0], target[1], target[2], target[3], target[4], target[5], this.cursor, this);
++            } else {
++                BlockGetter.forEachBlockIntersectedBetween(from, to, new AABB(target[0], target[1], target[2], target[3], target[4], target[5]), this);
++            }
++            return this.iterations + 1;
++        }
++
++        @Override
++        public boolean visit(final BlockPos blockIntersection, final int iteration) {
++            if (!Entity.this.isAlive()) {
++                return false;
++            }
++
++            if (iteration >= this.maxMovementIterations) {
++                return false;
++            }
++
++            // remove thread check here, as if the chunk is loaded, and we are NEXT TO IT, then it
++            // should always be inside the current region
++            this.iterations = iteration;
++            final int chunkX = blockIntersection.getX() >> 4;
++            final int chunkZ = blockIntersection.getZ() >> 4;
++            final long chunkLongPos = ((long) chunkZ << 32) | (chunkX & 0xFFFFFFFFL);
++            if (this.lastChunkPos != chunkLongPos) {
++                // update cache, this is a different chunk than previous
++                this.lastChunkPos = chunkLongPos;
++                this.cachedChunk = Entity.this.level.getChunkIfLoaded(chunkX, chunkZ);
++            }
++            net.minecraft.world.level.chunk.ChunkAccess chunk = this.cachedChunk;
++            if (chunk == null) {
++                // return as if it were air
++                return true;
++            }
++            BlockState state = chunk.getBlockState(blockIntersection);
++            if (state.isAir()) {
++                if (this.debugEntityBlockIntersections) {
++                    Entity.this.debugBlockIntersection((ServerLevel)Entity.this.level(), blockIntersection.immutable(), false, false);
 +                }
-+                net.minecraft.world.level.chunk.ChunkAccess chunk = cachedChunk[0];
-+                if (chunk == null) {
-+                    // return as if it were air
-+                    return true;
-+                }
-+                BlockState state = chunk.getBlockState(blockIntersection);
-+                // Canvas end - optimize checkInsideBlocks
-                 if (state.isAir()) {
-                     if (debugEntityBlockIntersections) {
-                         this.debugBlockIntersection((ServerLevel)this.level(), blockIntersection.immutable(), false, false);
-@@ -1969,7 +_,7 @@
-                     boolean insideBlock = intersectShape == Shapes.block()
-                         || this.collidedWithShapeMovingFrom(from, to, intersectShape.move(new Vec3(blockIntersection)).toAabbs());
-                     FluidState fluidState = state.getFluidState();
++
++                return true;
++            } else {
++                VoxelShape intersectShape = state.getEntityInsideCollisionShape(Entity.this.level(), blockIntersection, Entity.this);
++                boolean insideBlock = intersectShape == Shapes.block()
++                    || Entity.this.collidedWithShapeMovingFrom(this.from, this.to, intersectShape.move(new Vec3(blockIntersection)).toAabbs());
++                FluidState fluidState = state.getFluidState();
++                boolean insideFluid = (state.tagFlag & io.canvasmc.canvas.world.block.BlockTags.FLUID) != 0 && this.collidedWithFluid(fluidState, blockIntersection);
++                if ((insideBlock || insideFluid) && this.visitedBlocks.add(blockIntersection.asLong())) {
++                    if (insideBlock) {
++                        try {
++                            final double[] target = this.target;
++                            boolean isPrecise = this.movedFar || target[0] < blockIntersection.getX() + 1 && target[3] > blockIntersection.getX()
++                                && target[1] < blockIntersection.getY() + 1 && target[4] > blockIntersection.getY()
++                                && target[2] < blockIntersection.getZ() + 1 && target[5] > blockIntersection.getZ();
++                            this.effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
++                            state.entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector, isPrecise);
++                            final Vec3 from = this.from;
++                            final Vec3 to = this.to;
++                            BooleanSupplier centerPassedThroughBlock = () -> intersectShape.clip(from, to, blockIntersection) != null;
++                            Entity.this.onInsideBlock(state, centerPassedThroughBlock);
++                        } catch (Throwable t) {
++                            CrashReport report = CrashReport.forThrowable(t, "Colliding entity with block");
++                            CrashReportCategory category = report.addCategory("Block being collided with");
++                            CrashReportUtil.populateBlockDetails(category, Entity.this.level(), blockIntersection, state);
++                            CrashReportCategory entityCategory = report.addCategory("Entity being checked for collision");
++                            Entity.this.fillCrashReportCategory(entityCategory);
++                            throw new ReportedException(report);
++                        }
++                    }
++
++                    if (insideFluid) {
++                        this.effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
++                        Entity.this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
++                        fluidState.entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector);
++                    }
++
++                    if (this.debugEntityBlockIntersections) {
++                        Entity.this.debugBlockIntersection((ServerLevel)Entity.this.level(), blockIntersection.immutable(), insideBlock, insideFluid);
+                     }
+ 
+                     return true;
+                 } else {
+-                    VoxelShape intersectShape = state.getEntityInsideCollisionShape(this.level(), blockIntersection, this);
+-                    boolean insideBlock = intersectShape == Shapes.block()
+-                        || this.collidedWithShapeMovingFrom(from, to, intersectShape.move(new Vec3(blockIntersection)).toAabbs());
+-                    FluidState fluidState = state.getFluidState();
 -                    boolean insideFluid = this.collidedWithFluid(fluidState, blockIntersection, from, to);
-+                    boolean insideFluid = (state.tagFlag & io.canvasmc.canvas.world.block.BlockTags.FLUID) != 0 && this.collidedWithFluid(fluidState, blockIntersection, from, to); // Canvas - optimize checkInsideBlocks
-                     if ((insideBlock || insideFluid) && visitedBlocks.add(blockIntersection.asLong())) {
-                         if (insideBlock) {
-                             try {
-@@ -2022,6 +_,7 @@
+-                    if ((insideBlock || insideFluid) && visitedBlocks.add(blockIntersection.asLong())) {
+-                        if (insideBlock) {
+-                            try {
+-                                boolean isPrecise = movedFar || deflatedBoundingBoxAtTarget.intersects(blockIntersection);
+-                                effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
+-                                state.entityInside(this.level(), blockIntersection, this, effectCollector, isPrecise);
+-                                BooleanSupplier centerPassedThroughBlock = () -> intersectShape.clip(from, to, blockIntersection) != null;
+-                                this.onInsideBlock(state, centerPassedThroughBlock);
+-                            } catch (Throwable t) {
+-                                CrashReport report = CrashReport.forThrowable(t, "Colliding entity with block");
+-                                CrashReportCategory category = report.addCategory("Block being collided with");
+-                                CrashReportUtil.populateBlockDetails(category, this.level(), blockIntersection, state);
+-                                CrashReportCategory entityCategory = report.addCategory("Entity being checked for collision");
+-                                this.fillCrashReportCategory(entityCategory);
+-                                throw new ReportedException(report);
+-                            }
+-                        }
+-
+-                        if (insideFluid) {
+-                            effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
+-                            this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
+-                            fluidState.entityInside(this.level(), blockIntersection, this, effectCollector);
+-                        }
+-
+-                        if (debugEntityBlockIntersections) {
+-                            this.debugBlockIntersection((ServerLevel)this.level(), blockIntersection.immutable(), insideBlock, insideFluid);
+-                        }
+-
+-                        return true;
+-                    } else {
+-                        return true;
+-                    }
++                    return true;
+                 }
+             }
+-        );
+-        return iterations.get() + 1;
++        }
++
++        private boolean collidedWithFluid(final FluidState fluidState, final BlockPos pos) {
++            if (fluidState.isEmpty()) {
++                return false;
++            }
++
++            final double[] start = this.start;
++            Entity.this.canvas$boundingBox(this.from, start);
++            final float maxY = pos.getY() + fluidState.getHeight(Entity.this.level(), pos); // summed in float, as Fluid#getAABB does
++            return AABB.canvas$collidedAlongVector(
++                start[0], start[1], start[2], start[3], start[4], start[5], this.to.x - this.from.x, this.to.y - this.from.y, this.to.z - this.from.z,
++                pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, maxY, pos.getZ() + 1.0
++            );
++        }
+     }
++    // Canvas end - optimize checkInsideBlocks
+ 
+     private void debugBlockIntersection(final ServerLevel level, final BlockPos pos, final boolean insideBlock, final boolean insideFluid) {
+         DebugEntityBlockIntersection type;
+@@ -2024,6 +_,7 @@
      }
  
      public boolean collidedWithFluid(final FluidState fluidState, final BlockPos blockPos, final Vec3 from, final Vec3 to) {
@@ -247,8 +459,7 @@
          AABB fluidAABB = fluidState.getAABB(this.level(), blockPos);
          return fluidAABB != null && this.collidedWithShapeMovingFrom(from, to, List.of(fluidAABB));
      }
-@@ -2313,7 +_,12 @@
-         }
+@@ -2316,6 +_,11 @@
      }
  
      protected boolean updateFluidInteraction() {
@@ -260,7 +471,7 @@
          boolean inAnyFluid = this.fluidInteraction.update(this, !this.isPushedByFluid());
          if (!this.firstTick) {
              this.fluidInteraction.forEnteredFluids(this::onEnterFluid);
-@@ -2351,6 +_,7 @@
+@@ -2353,6 +_,7 @@
          BlockPos checkPos = fluidPos != null ? fluidPos : this.blockPosition;
          float yt = Mth.floor(checkPos.getY()) + this.level.getFluidState(checkPos).getHeight(this.level, checkPos);
  
@@ -268,7 +479,7 @@
          for (int i = 0; i < 1.0F + width * 20.0F; i++) {
              double xo = (this.random.nextDouble() * 2.0 - 1.0) * width;
              double zo = (this.random.nextDouble() * 2.0 - 1.0) * width;
-@@ -2363,6 +_,7 @@
+@@ -2365,6 +_,7 @@
              double zo = (this.random.nextDouble() * 2.0 - 1.0) * width;
              this.level().addParticle(ParticleTypes.SPLASH, this.getX() + xo, yt, this.getZ() + zo, movement.x, movement.y, movement.z);
          }
@@ -276,7 +487,7 @@
  
          this.gameEvent(GameEvent.SPLASH);
      }
-@@ -2535,8 +_,8 @@
+@@ -2537,8 +_,8 @@
      }
  
      public void push(final Entity entity) {
@@ -286,7 +497,7 @@
                  if (this.level.paperConfig().collisions.onlyPlayersCollide && !(entity instanceof ServerPlayer || this instanceof ServerPlayer)) return; // Paper - Collision option for requiring a player participant
                  // Paper start - Add EntityCollideWithEntity Event
                  if (io.papermc.paper.event.entity.EntityCollideWithEntityEvent.getHandlerList().getRegisteredListeners().length != 0 &&
-@@ -2553,16 +_,26 @@
+@@ -2562,16 +_,26 @@
                      xa *= 0.05F;
                      za *= 0.05F;
                      if (!this.isVehicle() && this.isPushable()) {
@@ -315,7 +526,7 @@
  
      public void push(final Vec3 impulse) {
          if (impulse.isFinite()) {
-@@ -3611,6 +_,7 @@
+@@ -3622,6 +_,7 @@
  
              this.passengers = ImmutableList.copyOf(newPassengers);
          }
@@ -323,7 +534,7 @@
      }
  
      // Paper start - Force entity dismount during teleportation
-@@ -3815,8 +_,7 @@
+@@ -3826,8 +_,7 @@
      }
  
      public boolean isOnFire() {
@@ -333,7 +544,7 @@
      }
  
      public boolean isPassenger() {
-@@ -3986,6 +_,16 @@
+@@ -3997,6 +_,16 @@
              newAmount = event.getAmount();
          }
  
@@ -350,7 +561,7 @@
          this.entityData.set(DATA_AIR_SUPPLY_ID, newAmount);
          // Paper end - EntityAirChangeEvent
      }
-@@ -4073,6 +_,7 @@
+@@ -4091,6 +_,7 @@
      }
  
      protected static void sendBubbleColumnParticles(final Level level, final BlockPos pos) {
@@ -358,7 +569,7 @@
          if (level instanceof ServerLevel serverLevel) {
              RandomSource random = level.getRandom();
  
-@@ -4360,6 +_,7 @@
+@@ -4374,6 +_,7 @@
                  }
  
                  curr.root.passengers = ImmutableList.copyOf(newPassengers);
@@ -366,7 +577,7 @@
              }
          }
  
-@@ -5861,6 +_,15 @@
+@@ -5879,6 +_,15 @@
          return true;
      }
  
@@ -382,7 +593,7 @@
      public void fixPassengerDesync() {
          if (this.isPassenger() || !this.isVehicle()) {
              return;
-@@ -6164,6 +_,7 @@
+@@ -6189,6 +_,7 @@
  
      public void placePortalTicket(final BlockPos ticketPosition) {
          if (this.level() instanceof ServerLevel serverLevel) {
@@ -390,3 +601,23 @@
              serverLevel.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(ticketPosition), 3);
          }
      }
+@@ -7345,6 +_,19 @@
+ 
+         return box;
+     }
++
++    // Canvas start - optimize fluid trackers
++    private static final ClassValue<Boolean> OVERRIDES_FLUID_INTERACTION_BOX = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            return canvas$declares(type, "getFluidInteractionBox");
++        }
++    };
++
++    public final boolean canvas$hasPlainFluidInteractionBox() {
++        return this.getVehicle() == null && !OVERRIDES_FLUID_INTERACTION_BOX.get(this.getClass());
++    }
++    // Canvas end - optimize fluid trackers
+ 
+     public void setInvulnerableTime(final int invulnerableTime) {
+         this.invulnerableTime = invulnerableTime;
