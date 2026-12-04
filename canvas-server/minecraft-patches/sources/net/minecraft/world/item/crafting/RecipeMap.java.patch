@@ -1,0 +1,36 @@
+--- a/net/minecraft/world/item/crafting/RecipeMap.java
++++ b/net/minecraft/world/item/crafting/RecipeMap.java
+@@ -44,6 +_,33 @@
+     }
+     // Canvas end - region threading
+ 
++    // Canvas start - optimize recipe lookup
++    private volatile java.util.List<RecipeHolder<CraftingRecipe>> @Nullable [] canvas$craftingByCount;
++
++    public java.util.List<RecipeHolder<CraftingRecipe>> canvas$craftingFor(final int ingredientCount) {
++        java.util.List<RecipeHolder<CraftingRecipe>>[] byCount = this.canvas$craftingByCount;
++        if (byCount == null) {
++            byCount = new java.util.List[10];
++            for (int count = 1; count < byCount.length; count++) {
++                byCount[count] = new java.util.ArrayList<>();
++            }
++            for (final RecipeHolder<CraftingRecipe> holder : this.byType(RecipeType.CRAFTING)) {
++                final CraftingRecipe recipe = holder.value();
++                // subclasses may override matches, so only these exact classes refuse other ingredient counts
++                final int fixed = recipe.getClass() == ShapedRecipe.class ? ((ShapedRecipe) recipe).pattern.ingredientCount
++                    : recipe.getClass() == ShapelessRecipe.class ? ((ShapelessRecipe) recipe).ingredients.size() : -1;
++                for (int count = 1; count < byCount.length; count++) {
++                    if (fixed < 0 || fixed == count) {
++                        byCount[count].add(holder);
++                    }
++                }
++            }
++            this.canvas$craftingByCount = byCount;
++        }
++        return byCount[ingredientCount];
++    }
++    // Canvas end - optimize recipe lookup
++
+     public void addRecipe(RecipeHolder<?> holder) {
+         holder = holder.asRuntimeAddedRecipe(); // Mark recipes holder as added during runtime
+         Collection<RecipeHolder<?>> recipes = this.byType.get(holder.value().getType());
