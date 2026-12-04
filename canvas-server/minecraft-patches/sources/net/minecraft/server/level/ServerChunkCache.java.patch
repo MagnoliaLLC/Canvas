@@ -83,6 +83,36 @@
  
              if (ret != null) {
                  return ret;
+@@ -447,13 +_,19 @@
+     }
+ 
+     public boolean pollTask() {
+-        return this.mainThreadProcessor.pollTask();
++        return this.mainThreadProcessor.canvas$pollTask(false); // Canvas - chunk ticket wait fix
+     }
+ 
+     public boolean runDistanceManagerUpdates() {
+         return ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.processTicketUpdates(); // Paper - rewrite chunk system
+     }
+ 
++    // Canvas start - chunk ticket wait fix
++    private boolean canvas$runDistanceManagerUpdates(final boolean waitForOthers) {
++        return ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.canvas$processTicketUpdates(waitForOthers);
++    }
++    // Canvas end - chunk ticket wait fix
++
+     public boolean isPositionTicking(final long chunkKey) {
+         // Paper start - rewrite chunk system
+         final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder newChunkHolder = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolder(chunkKey);
+@@ -495,7 +_,7 @@
+             this.ticketStorage.purgeStaleTickets(this.chunkMap);
+         }
+ 
+-        this.runDistanceManagerUpdates();
++        this.canvas$runDistanceManagerUpdates(false); // Canvas - chunk ticket wait fix
+         if (tickChunks) {
+             ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getPlayerChunkLoader().tick(); // Paper - rewrite chunk system
+             this.tickChunks();
 @@ -512,6 +_,7 @@
                  this.tickChunks(null);
              }
@@ -225,3 +255,23 @@
          @Override
          protected void doRunTask(final Runnable task) {
              throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading
+@@ -877,12 +_,18 @@
+ 
+         @Override
+         protected boolean pollTask() {
++            // Canvas start - chunk ticket wait fix
++            return this.canvas$pollTask(true);
++        }
++
++        private boolean canvas$pollTask(final boolean waitForOthers) {
++            // Canvas end - chunk ticket wait fix
+             // Folia start - region threading
+             if (ServerChunkCache.this.level != io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData().world) {
+                 throw new IllegalStateException("Polling tasks from non-owned region");
+             }
+             // Folia end - region threading
+-            if (ServerChunkCache.this.runDistanceManagerUpdates()) {
++            if (ServerChunkCache.this.canvas$runDistanceManagerUpdates(waitForOthers)) { // Canvas - chunk ticket wait fix
+                 return true;
+             }
+ 

@@ -186,6 +186,15 @@
                  if (chunkToExpireCount.isEmpty()) {
                      this.sectionToChunkToExpireCount.remove(sectionKey);
                  }
+@@ -1045,7 +_,7 @@
+             scheduledTasks.clear(); // clear for next loop iteration
+         }
+ 
+-        this.processTicketUpdates();
++        this.canvas$processTicketUpdates(false); // Canvas - chunk ticket wait fix
+     }
+ 
+     public NewChunkHolder getChunkHolder(final int chunkX, final int chunkZ) {
 @@ -1346,6 +_,7 @@
      // note: never call while inside the chunk system, this will absolutely break everything
      public void processUnloads() {
@@ -224,6 +233,28 @@
      }
  
      public enum TicketOperationType {
+@@ -1636,6 +_,12 @@
+     }
+ 
+     public boolean processTicketUpdates() {
++        // Canvas start - chunk ticket wait fix
++        return this.canvas$processTicketUpdates(true);
++    }
++
++    public boolean canvas$processTicketUpdates(final boolean waitForOthers) {
++        // Canvas end - chunk ticket wait fix
+         if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
+             throw new IllegalStateException("Cannot update ticket level while unloading chunks or updating entity manager");
+         }
+@@ -1655,7 +_,7 @@
+             try {
+                 ret |= this.ticketLevelPropagator.performUpdates(
+                     this.ticketLockArea, this.taskScheduler.schedulingLockArea,
+-                    scheduledTasks, changedFullStatus
++                    scheduledTasks, changedFullStatus, waitForOthers // Canvas - chunk ticket wait fix
+                 );
+             } finally {
+                 this.unblockTicketUpdates(Boolean.FALSE);
 @@ -1772,7 +_,7 @@
                  ticketSerialized.addProperty("type", ticket.getType().toString());
                  ticketSerialized.addProperty("level", Integer.valueOf(ticket.getTicketLevel()));
