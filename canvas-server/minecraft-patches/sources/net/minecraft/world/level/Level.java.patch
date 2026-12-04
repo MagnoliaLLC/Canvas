@@ -98,12 +98,22 @@
                                      selectedDistance = distance;
                                      continue;
                                  }
-@@ -734,7 +_,7 @@
+@@ -734,7 +_,17 @@
              }
          }
  
 -        return java.util.Optional.ofNullable(selected);
-+        return found ? java.util.Optional.of(new BlockPos(selectedX, selectedY, selectedZ)) : java.util.Optional.empty(); // Canvas - optimize supporting block search
++        // Canvas start - optimize supporting block search
++        if (!found) {
++            return java.util.Optional.empty();
++        }
++        final java.util.Optional<BlockPos> current = entity.mainSupportingBlockPos;
++        final BlockPos currentPos = current.orElse(null);
++        if (currentPos != null && currentPos.getX() == selectedX && currentPos.getY() == selectedY && currentPos.getZ() == selectedZ) {
++            return current;
++        }
++        return java.util.Optional.of(new BlockPos(selectedX, selectedY, selectedZ));
++        // Canvas end - optimize supporting block search
      }
      // Paper end - optimise collisions
      // Paper start - getblock optimisations - cache world height/sections
@@ -120,7 +130,7 @@
          final ChunkAccess chunk = this.getChunk(x >> 2, z >> 2, ChunkStatus.BIOMES, false);
  
          return chunk != null ? chunk.getNoiseBiome(x, y, z) : this.getUncachedNoiseBiome(x, y, z);
-@@ -1198,7 +_,7 @@
+@@ -1201,7 +_,7 @@
                  oldState.updateIndirectNeighbourShapes(this, pos, neighbourUpdateFlags, updateLimit - 1); // Don't call an event for the old block to limit event spam
                  boolean cancelledUpdates = false; // Paper - Fix block place logic
                  if (((ServerLevel)this).getCurrentWorldData().hasPhysicsEvent) { // Paper - BlockPhysicsEvent // Folia - region threading
@@ -129,7 +139,7 @@
                      cancelledUpdates = !event.callEvent(); // Paper - Fix block place logic
                  }
                  // CraftBukkit end
-@@ -1600,26 +_,36 @@
+@@ -1606,26 +_,36 @@
          // Paper - Fix MC-117075 use removeAll - remove iterator in favour of indexed for loop, ensuring compile error if something uses iter incorrectly
          boolean tickBlockEntities = regionizedWorldData.regionData.tickHandle.getTickManager().doesRunGameElements(); // Canvas - region threading
  
