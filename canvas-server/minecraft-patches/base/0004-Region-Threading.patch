@@ -8718,7 +8718,7 @@ index 0000000000000000000000000000000000000000..9b0ce6d268218f92b77f610047e9afb5
 +}
 diff --git a/io/papermc/paper/threadedregions/RegionizedWorldData.java b/io/papermc/paper/threadedregions/RegionizedWorldData.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..f8b2bac6c6f39aaec4bcf7f8ea8c6c3b56c44f80
+index 0000000000000000000000000000000000000000..23767afdedc9b6cb2d16096925d19f3b51619711
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
 @@ -0,0 +1,965 @@
