@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/material/FlowingFluid.java
 +++ b/net/minecraft/world/level/material/FlowingFluid.java
-@@ -337,30 +_,122 @@
+@@ -337,30 +_,142 @@
          final LevelReader level, final BlockPos pos, final int pass, final Direction from, final BlockState state, final FlowingFluid.SpreadContext context
      ) {
          int lowest = 1000;
@@ -23,8 +23,9 @@
 -                        }
 -                    }
 +        // Leaf start - optimize fluid spread
-+        it.unimi.dsi.fastutil.longs.LongSet visited = ((ServerLevel) level).getCurrentWorldData().getCanvasWorldData().slopeDistanceCacheVisited;
-+        SlopeDistanceNodeDeque queue = ((ServerLevel) level).getCurrentWorldData().getCanvasWorldData().slopeDistanceCacheQueue;
++        final io.canvasmc.canvas.threadedregions.CanvasRegionizedWorldData canvasWorldData = ((ServerLevel) level).getCurrentWorldData().getCanvasWorldData(); // Canvas - region threading
++        it.unimi.dsi.fastutil.longs.LongSet visited = canvasWorldData.slopeDistanceCacheVisited; // Canvas - region threading
++        SlopeDistanceNodeDeque queue = canvasWorldData.slopeDistanceCacheQueue; // Canvas - region threading
 +        visited.clear();
 +        queue.clear();
 +        final BlockPos.MutableBlockPos testPos = new BlockPos.MutableBlockPos();
@@ -179,7 +180,7 @@
              && canPassThroughWall(direction, level, sourcePos, sourceState, testPos, testState);
      }
  
-@@ -420,55 +_,91 @@
+@@ -416,55 +_,91 @@
          return count;
      }
  
@@ -205,7 +206,7 @@
 +                continue;
 +            }
 +            final FluidState newFluid = this.getNewLiquid(level, testPos, testState);
-+            if (!canHoldSpecificFluid(level, testPos, testState, newFluid.getType())) {
++            if (!canHoldSpecificFluid(level, testPos, testState, newFluid)) {
 +                continue;
 +            }
 +            if (testPositions == null) {
@@ -217,7 +218,7 @@
 +            testStates[i] = testState;
 +            newFluids[i] = newFluid;
 +            passable |= 1 << i;
-+            if (testFluidState.canBeReplacedWith(level, testPos, newFluid.getType(), direction)) {
++            if (testFluidState.canBeReplacedWith(level, testPos, newFluid, direction)) {
 +                fillable |= 1 << i;
 +            }
 +        }
@@ -227,7 +228,7 @@
 +
 +        final FlowingFluid.SpreadContext context = new FlowingFluid.SpreadContext(level, pos);
          int lowest = 1000;
--        Map<Direction, FluidState> result = Maps.newEnumMap(Direction.class);
+-        Map<Direction, FluidState> result = new EnumMap<>(Direction.class);
 -        FlowingFluid.SpreadContext context = null;
 -
 -        for (Direction direction : Direction.Plane.HORIZONTAL) {
@@ -237,7 +238,7 @@
 -            FluidState testFluidState = testState.getFluidState();
 -            if (this.canMaybePassThrough(level, pos, state, direction, testPos, testState, testFluidState)) {
 -                FluidState newFluid = this.getNewLiquid(level, testPos, testState);
--                if (canHoldSpecificFluid(level, testPos, testState, newFluid.getType())) {
+-                if (canHoldSpecificFluid(level, testPos, testState, newFluid)) {
 -                    if (context == null) {
 -                        context = new FlowingFluid.SpreadContext(level, pos);
 -                    }
@@ -254,7 +255,7 @@
 -                    }
 -
 -                    if (distance <= lowest) {
--                        if (testFluidState.canBeReplacedWith(level, testPos, newFluid.getType(), direction)) {
+-                        if (testFluidState.canBeReplacedWith(level, testPos, newFluid, direction)) {
 -                            result.put(direction, newFluid);
 -                        }
 -
@@ -278,7 +279,7 @@
 +            }
 +        }
 +
-+        final Map<Direction, FluidState> result = Maps.newEnumMap(Direction.class);
++        final Map<Direction, FluidState> result = new EnumMap<>(Direction.class);
 +        final int unfillable = passable & ~fillable;
 +        for (int i = 0; i < HORIZONTAL_DIRECTIONS.length && lowest > 0; ++i) {
 +            if ((unfillable & 1 << i) != 0 && this.canvas$holeDistance(level, testPositions[i], HORIZONTAL_DIRECTIONS[i], testStates[i], context) < lowest) {
@@ -309,7 +310,7 @@
      }
  
      public static boolean canHoldSpecificFluid(final BlockGetter level, final BlockPos pos, final BlockState state, final FluidState newFluid) {
-@@ -599,12 +_,18 @@
+@@ -597,12 +_,18 @@
          }
  
          public boolean isHole(final BlockPos pos) {

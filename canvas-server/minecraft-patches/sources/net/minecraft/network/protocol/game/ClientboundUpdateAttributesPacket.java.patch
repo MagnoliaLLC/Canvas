@@ -1,12 +1,12 @@
 --- a/net/minecraft/network/protocol/game/ClientboundUpdateAttributesPacket.java
 +++ b/net/minecraft/network/protocol/game/ClientboundUpdateAttributesPacket.java
-@@ -31,6 +_,20 @@
+@@ -30,7 +_,20 @@
+         this.entityId = entityId;
          this.attributes = new ArrayList<>();
  
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - combat configs
          for (AttributeInstance value : values) {
 +            // Canvas start - combat configs
-+            final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData =
-+                io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
 +            if (value.getAttribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED) &&
 +                regionizedWorldData.world.canvasConfig().combat.restoreOldAttackDelayMechanics
 +            ) {
