@@ -28142,7 +28142,7 @@ index f1c57bc4310784999784d77678ea88912d6e41db..88b1130f5fdd78c53978e497922b3d69
                  && position.closerThan(input.position(), radius)
                  && (
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc3197ce05a6 100644
+index f4d8b5287fb34d8ef37a233f58647ab979f69269..202153fae4200523f8f2801ffed11b04b85541e0 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
 @@ -172,7 +172,7 @@ public abstract class Entity
@@ -28538,7 +28538,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
          // Paper end - Forward CraftEntity in teleport command
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
-@@ -4158,198 +4302,1855 @@ public abstract class Entity
+@@ -4158,198 +4302,1856 @@ public abstract class Entity
          this.portalProcess = oldEntity.portalProcess;
      }
  
@@ -28980,6 +28980,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
 +                        for (final EntityTreeNode node : fullTree) {
 +                            // a teleport set off by placing it would leave the placing half done
 +                            node.root.canvas$placing = true;
++                            node.root.resetStoredPositions(); // Canvas - region threading
 +                            node.root.placeSingleSync(originWorld, destination, node, teleportFlags, respawning); // Canvas - region threading
 +                        }
 +
@@ -30549,7 +30550,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
          this.clearMovementThisTick();
      }
  
-@@ -4370,6 +6171,12 @@ public abstract class Entity
+@@ -4370,6 +6172,12 @@ public abstract class Entity
          }
      }
  
@@ -30562,7 +30563,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
      protected void removeAfterChangingDimensions() {
          this.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION, null); // CraftBukkit - add Bukkit remove cause
          if (this instanceof Leashable leashable && leashable.isLeashed()) { // Paper - only call if it is leashed
-@@ -4714,6 +6521,12 @@ public abstract class Entity
+@@ -4714,6 +6522,12 @@ public abstract class Entity
      }
  
      public void startSeenByPlayer(final ServerPlayer player) {
@@ -30575,7 +30576,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
      }
  
      public void stopSeenByPlayer(final ServerPlayer player) {
-@@ -4723,6 +6536,12 @@ public abstract class Entity
+@@ -4723,6 +6537,12 @@ public abstract class Entity
              new io.papermc.paper.event.player.PlayerUntrackEntityEvent(player.getBukkitEntity(), this.getBukkitEntity()).callEvent();
          }
          // Paper end - entity tracking events
@@ -30588,7 +30589,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
      }
  
      public float rotate(final Rotation rotation) {
-@@ -5130,7 +6949,10 @@ public abstract class Entity
+@@ -5130,7 +6950,10 @@ public abstract class Entity
              return;
          }
          // Paper end - Block invalid positions and bounding box
@@ -30600,7 +30601,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
              this.position = new Vec3(x, y, z);
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
-@@ -5161,7 +6983,7 @@ public abstract class Entity
+@@ -5161,7 +6984,7 @@ public abstract class Entity
          }
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
@@ -30609,7 +30610,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
              this.setBoundingBox(this.makeBoundingBox());
          }
          // Paper end - Block invalid positions and bounding box
-@@ -5236,6 +7058,7 @@ public abstract class Entity
+@@ -5236,6 +7059,7 @@ public abstract class Entity
              Util.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
          } else {
              this.yRot = yRot;
@@ -30617,7 +30618,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
          }
      }
  
-@@ -5248,6 +7071,7 @@ public abstract class Entity
+@@ -5248,6 +7072,7 @@ public abstract class Entity
              Util.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
          } else {
              this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
@@ -30625,7 +30626,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
          }
      }
  
-@@ -5280,6 +7104,12 @@ public abstract class Entity
+@@ -5280,6 +7105,12 @@ public abstract class Entity
          return this.removalReason != null;
      }
  
@@ -30638,7 +30639,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
      public Entity.@Nullable RemovalReason getRemovalReason() {
          return this.removalReason;
      }
-@@ -5294,6 +7124,7 @@ public abstract class Entity
+@@ -5294,6 +7125,7 @@ public abstract class Entity
          // Paper end - rewrite chunk system
          org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
          final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
@@ -30646,7 +30647,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
          if (this.removalReason == null) {
              this.removalReason = reason;
              this.removeEventCause = cause; // Paper
-@@ -5322,6 +7153,10 @@ public abstract class Entity
+@@ -5322,6 +7154,10 @@ public abstract class Entity
          // Paper end
      }
  
@@ -30657,7 +30658,7 @@ index f4d8b5287fb34d8ef37a233f58647ab979f69269..5b2f173021674c30a3e4edd2b3b0dc31
      // Paper start - Folia schedulers
      /**
       * Invoked only when the entity is truly removed from the server, never to be added to any world.
-@@ -5333,7 +7168,7 @@ public abstract class Entity
+@@ -5333,7 +7169,7 @@ public abstract class Entity
      // Paper end - Folia schedulers
      // Paper start - optimise Folia entity scheduler
      public final void registerScheduler() {
