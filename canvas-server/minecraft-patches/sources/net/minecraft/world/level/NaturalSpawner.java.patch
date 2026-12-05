@@ -7,7 +7,7 @@
 -        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false);
 -    }
 -
-+        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false, io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData()); // Canvas - optimize natural spawning
++        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false, level.getCurrentWorldData()); // Canvas - optimize natural spawning // Canvas - region threading
 +    }
 +
 +    // Canvas start - optimize natural spawning
@@ -35,7 +35,8 @@
 +        final boolean countMobs, final io.papermc.paper.threadedregions.RegionizedWorldData worldData // Canvas - optimize natural spawning
      ) {
          // Paper end - Optional per player mob spawns
-         Iterable<Entity> entities = level.getCurrentWorldData().getLoadedEntities(); // Canvas - region threading
+-        Iterable<Entity> entities = level.getCurrentWorldData().getLoadedEntities(); // Canvas - region threading
++        Iterable<Entity> entities = worldData.getLoadedEntities(); // Canvas - region threading
          PotentialCalculator spawnPotential = new PotentialCalculator();
 +        int[] limits = calculateLimits(worldData, spawnableChunkCount); // Canvas - optimize natural spawning
          Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
@@ -329,7 +330,7 @@
  
      public static List<MobCategory> getFilteredSpawningCategories(
          final NaturalSpawner.SpawnState state, final boolean spawnFriendlies, final boolean spawnEnemies, final boolean spawnPersistent, final ServerLevel level // CraftBukkit - add level/spawnFriendlies
-@@ -151,6 +_,11 @@
+@@ -152,6 +_,11 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
@@ -341,7 +342,7 @@
          for (MobCategory mobCategory : spawningCategories) {
              // Paper start - Optional per player mob spawns
              final boolean canSpawn;
-@@ -165,12 +_,17 @@
+@@ -166,12 +_,17 @@
  
                  // Apply per-player limit
                  int minDiff = Integer.MAX_VALUE;
@@ -362,7 +363,7 @@
                      }
                  }
  
-@@ -180,7 +_,7 @@
+@@ -181,7 +_,7 @@
                  canSpawn = state.canSpawnForCategoryLocal(mobCategory, chunk.getPos());
              }
              if (canSpawn) {
@@ -371,7 +372,7 @@
                      maxSpawns, level.paperConfig().entities.spawning.perPlayerMobSpawns ? level.getChunkSource().chunkMap::updatePlayerMobTypeMap : null);
                  // Paper end - Optional per player mob spawns
              }
-@@ -197,31 +_,34 @@
+@@ -198,31 +_,34 @@
      }
      // Paper end - Add mobcaps commands
  
@@ -423,7 +424,7 @@
  
      @VisibleForDebug
      public static void spawnCategoryForPosition(final MobCategory mobCategory, final ServerLevel level, final BlockPos start) {
-@@ -237,12 +_,27 @@
+@@ -238,12 +_,27 @@
          final NaturalSpawner.AfterSpawnCallback spawnCallback
      ) {
          // Paper start - Optional per player mob spawns
@@ -454,7 +455,7 @@
          final BlockPos start,
          final NaturalSpawner.SpawnPredicate extraTest,
          final NaturalSpawner.AfterSpawnCallback spawnCallback,
-@@ -250,47 +_,64 @@
+@@ -251,47 +_,64 @@
          final @Nullable Consumer<Entity> trackEntity
      ) {
          // Paper end - Optional per player mob spawns
@@ -533,7 +534,7 @@
                              // Paper start - per player mob count backoff
                              if (doSpawning == PreSpawnStatus.ABORT || doSpawning == PreSpawnStatus.CANCELLED) {
                                  level.getChunkSource().chunkMap.updateFailurePlayerMobTypeMap(pos.getX() >> 4, pos.getZ() >> 4, mobCategory);
-@@ -307,7 +_,7 @@
+@@ -308,7 +_,7 @@
                                      return;
                                  }
  
@@ -542,7 +543,7 @@
                                  if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
                                      groupData = mob.finalizeSpawn(
                                          level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.NATURAL, groupData
-@@ -342,6 +_,33 @@
+@@ -343,6 +_,33 @@
          }
      }
  
@@ -576,7 +577,7 @@
      private static boolean isRightDistanceToPlayerAndSpawnPoint(
          final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr
      ) {
-@@ -374,6 +_,8 @@
+@@ -375,6 +_,8 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
@@ -585,7 +586,7 @@
          final double nearestPlayerDistanceSqr
      ) {
          // Paper start - PreCreatureSpawnEvent
-@@ -392,9 +_,9 @@
+@@ -393,9 +_,9 @@
          // Paper end - PreCreatureSpawnEvent
              && (type.canSpawnFarFromPlayer() || !(nearestPlayerDistanceSqr > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance()))
              && type.canSummon()
@@ -597,7 +598,7 @@
              && level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
          return success ? PreSpawnStatus.SUCCESS : PreSpawnStatus.FAIL; // Paper - PreCreatureSpawnEvent
      }
-@@ -424,42 +_,42 @@
+@@ -425,42 +_,42 @@
      }
  
      private static Optional<MobSpawnSettings.SpawnerData> getRandomSpawnMobAt(
@@ -650,7 +651,7 @@
              Structure fortress = structureManager.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.FORTRESS);
              return fortress != null && structureManager.getStructureAt(pos, fortress).isValid();
          } else {
-@@ -610,18 +_,22 @@
+@@ -611,18 +_,22 @@
          private @Nullable BlockPos lastCheckedPos;
          private @Nullable EntityType<?> lastCheckedType;
          private double lastCharge;

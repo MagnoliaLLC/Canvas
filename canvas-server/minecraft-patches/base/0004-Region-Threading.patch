@@ -234,7 +234,7 @@ index 99b5026d8dfa9668caf15e9ae27619d9d433b441..6ab2199b7826f5bb070f7a7959622b99
      }
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/server/ServerEntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/server/ServerEntityLookup.java
-index 706f529a7d1064aad128b1ee8c82f6319daa8d01..848e251d80708863dd35f812dfacaa7225cf8cff 100644
+index 706f529a7d1064aad128b1ee8c82f6319daa8d01..8df467da5db0433c0738692391a12d3c56bcd009 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/server/ServerEntityLookup.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/server/ServerEntityLookup.java
 @@ -24,7 +24,7 @@ public final class ServerEntityLookup extends EntityLookup {
@@ -259,21 +259,25 @@ index 706f529a7d1064aad128b1ee8c82f6319daa8d01..848e251d80708863dd35f812dfacaa72
          }
          PlatformHooks.get().entityMove(
              entity,
-@@ -86,11 +88,12 @@ public final class ServerEntityLookup extends EntityLookup {
+@@ -86,11 +88,15 @@ public final class ServerEntityLookup extends EntityLookup {
  
      @Override
      protected void addEntityCallback(final Entity entity) {
-+        this.world.getCurrentWorldData().addEntity(entity); // Folia - region threading
++        // Folia & Canvas start - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.world.getCurrentWorldData();
++        worldData.addEntity(entity);
          if (entity instanceof ServerPlayer player) {
-             ((ChunkSystemServerLevel)this.serverWorld).moonrise$getNearbyPlayers().addPlayer(player);
+-            ((ChunkSystemServerLevel)this.serverWorld).moonrise$getNearbyPlayers().addPlayer(player);
++            worldData.getNearbyPlayers().addPlayer(player);
          }
++        // Folia & Canvas end - region threading
          if (entity instanceof ThrownEnderpearl enderpearl) {
 -            this.addEnderPearl(CoordinateUtils.getChunkKey(enderpearl.chunkPosition()));
 +            this.addEnderPearl(CoordinateUtils.getChunkKey(enderpearl.chunkPosition()), enderpearl.getId()); // Folia - region threading
          }
          entity.registerScheduler(); // Paper - optimise Folia entity scheduler
      }
-@@ -101,8 +104,9 @@ public final class ServerEntityLookup extends EntityLookup {
+@@ -101,8 +107,9 @@ public final class ServerEntityLookup extends EntityLookup {
              ((ChunkSystemServerLevel)this.serverWorld).moonrise$getNearbyPlayers().removePlayer(player);
          }
          if (entity instanceof ThrownEnderpearl enderpearl) {
@@ -284,7 +288,7 @@ index 706f529a7d1064aad128b1ee8c82f6319daa8d01..848e251d80708863dd35f812dfacaa72
      }
  
      @Override
-@@ -130,30 +134,22 @@ public final class ServerEntityLookup extends EntityLookup {
+@@ -130,30 +137,22 @@ public final class ServerEntityLookup extends EntityLookup {
          return PlatformHooks.get().screenEntity(this.serverWorld, entity, fromDisk, event);
      }
  
@@ -6101,7 +6105,7 @@ index 0000000000000000000000000000000000000000..6ea76e570d09b1f22044b95a8685056a
 +    }
 +}
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 829f7685904fd741e00403647ae76d32275c34a3..984bebad25a734aec1808659fe69d9e23e58a86c 100644
+index 829f7685904fd741e00403647ae76d32275c34a3..f2090110e95170cc04e63b63c77a9d71ecf77a7e 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
 @@ -55,33 +55,34 @@ public final class ActivationRange {
@@ -6174,7 +6178,7 @@ index 829f7685904fd741e00403647ae76d32275c34a3..984bebad25a734aec1808659fe69d9e2
  
 -        for (final Player player : world.players()) {
 -            player.activatedTick = MinecraftServer.currentTick;
-+        for (final Player player : world.getLocalPlayers()) { // Folia - region threading
++        for (final Player player : worldData.getLocalPlayers()) { // Folia & Canvas - region threading
 +            player.activatedTick = currentTick; // Folia & Canvas - region threading
              if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
                  continue;
@@ -15039,7 +15043,7 @@ index 144c18c08bf8f03d907b97f968aa171a9fbf997f..be9fdca704391f8d77b87b4d75e67bb6
          }
      }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d746eefd2 100644
+index 261078d40c2769b5fba7df620334de7fad6949e9..a3e6bb79505e48a86a724d2012122bb77e8bc928 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -217,7 +217,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
@@ -15556,7 +15560,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
              playerSaveInterval = this.autosavePeriod;
          }
 -        final boolean fullSave = this.autosavePeriod > 0 && this.tickCount % this.autosavePeriod == 0;
-+        final boolean fullSave = this.autosavePeriod > 0 && io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() % this.autosavePeriod == 0; // Folia - region threading
++        final boolean fullSave = this.autosavePeriod > 0 && region.getCurrentTick() % this.autosavePeriod == 0; // Folia & Canvas - region threading
          try {
              this.isSaving = true;
 -            if (playerSaveInterval > 0) {
@@ -15586,7 +15590,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
 -        long remaining = this.nextTickTimeNanos - endTime;
 -        new com.destroystokyo.paper.event.server.ServerTickEndEvent(this.tickCount, ((double)(endTime - this.currentTickStart) / 1000000D), remaining).callEvent();
 +        long remaining = scheduledEnd - endTime; // Folia - region threading
-+        new com.destroystokyo.paper.event.server.ServerTickEndEvent((int)io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick(), ((double)(endTime - startTime) / 1000000D), remaining).callEvent(); // Folia - region threading
++        new com.destroystokyo.paper.event.server.ServerTickEndEvent((int)region.getCurrentTick(), ((double)(endTime - startTime) / 1000000D), remaining).callEvent(); // Folia & Canvas - region threading
          // Paper end - Server Tick Events
 -        this.server.spark.tickEnd(((double)(endTime - this.currentTickStart) / 1000000D)); // Paper - spark
 -        long tickTime = Util.getNanos() - nano;
@@ -15806,24 +15810,25 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
              player.connection.resumeFlushing();
          }
  
-@@ -1791,15 +1905,20 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1791,15 +1905,21 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public void forceGameTimeSynchronization() {
 -        // Paper start - per-world time
 -        for (ServerLevel level : this.getAllLevels()) {
 -            this.playerList.broadcastAll(new ClientboundSetTimePacket(level.getGameTime(), Map.of()), level.dimension());
-+        // Folia start - region threading
++        // Folia & Canvas start - region threading
 +        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
 +        final ClientboundSetTimePacket timePacket = new ClientboundSetTimePacket(worldData.world.getGameTime(), Map.of());
 +
++        final long currentTick = worldData.regionData.getCurrentTick();
 +        for (final ServerPlayer player : worldData.getLocalPlayers()) {
-+            if ((io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() + player.getId()) % 20 == 0) {
++            if ((currentTick + player.getId()) % 20 == 0) {
 +                player.connection.send(timePacket);
 +            }
          }
 -        // Paper end - per-world time
-+        // Folia end - region threading
++        // Folia & Canvas end - region threading
      }
  
      public void addTickable(final Runnable tickable) {
@@ -15832,7 +15837,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
      }
  
      protected void setId(final String serverId) {
-@@ -2076,11 +2195,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2076,11 +2196,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          int count = 0;
  
          for (ServerPlayer player : this.getPlayerList().getPlayers()) {
@@ -15848,7 +15853,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
              count++;
              // Paper end - Expand PlayerGameModeChangeEvent
          }
-@@ -2105,7 +2226,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2105,7 +2227,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public int getTickCount() {
@@ -15857,7 +15862,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
      }
  
      public boolean isUnderSpawnProtection(final ServerLevel level, final BlockPos pos, final Player player) {
-@@ -2141,6 +2262,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2141,6 +2263,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public void invalidateStatus() {
@@ -15873,7 +15878,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
          this.lastServerStatus = 0L;
      }
  
-@@ -2155,6 +2285,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2155,6 +2286,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      @Override
      public void executeIfPossible(final Runnable command) {
@@ -15881,7 +15886,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
          if (this.isStopped()) {
              throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
          }
-@@ -2478,6 +2609,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2478,6 +2610,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      // Paper start - per-level WeatherData
      public void setWeatherParameters(final ServerLevel level, final int clearTime, final int rainTime, final boolean raining, final boolean thundering) {
@@ -15889,7 +15894,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
          WeatherData weatherData = level.getWeatherData();
          // Paper end - per-level WeatherData
          weatherData.setClearWeatherTime(clearTime);
-@@ -2517,7 +2649,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2517,7 +2650,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public long getAverageTickTimeNanos() {
@@ -15903,7 +15908,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
      }
  
      public long[] getTickTimesNanos() {
-@@ -2926,7 +3063,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2926,7 +3064,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public ServerDebugSubscribers debugSubscribers() {
@@ -15921,7 +15926,7 @@ index 261078d40c2769b5fba7df620334de7fad6949e9..786813df932c25e640d4fc251db8979d
      }
  
      public enum MultiplayerScope {
-@@ -3037,24 +3183,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -3037,24 +3184,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      // Paper start - API to check if the server is sleeping
      public boolean isTickPaused() {
@@ -34395,7 +34400,7 @@ index ad225fe3eccf6d649566c47f8d6fd162fe92d6f5..25117aed2207f71ad1cb7fa87f5774a8
      default boolean hasChunksAt(final int x0, final int z0, final int x1, final int z1) {
          int chunkX0 = SectionPos.blockToSectionCoord(x0);
 diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
-index 9908d7a3994bad31d2cb140dbcd28478f393099e..548e7fba2e98a6c802d2368d3c7e423d2ebc348e 100644
+index 9908d7a3994bad31d2cb140dbcd28478f393099e..2fc3467ba7ba3038fd17071a5ae5aa716de3080e 100644
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
 @@ -78,7 +78,7 @@ public final class NaturalSpawner {
@@ -34407,12 +34412,20 @@ index 9908d7a3994bad31d2cb140dbcd28478f393099e..548e7fba2e98a6c802d2368d3c7e423d
          PotentialCalculator spawnPotential = new PotentialCalculator();
          Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
  
-@@ -131,7 +131,7 @@ public final class NaturalSpawner {
+@@ -124,6 +124,7 @@ public final class NaturalSpawner {
+     ) {
+         net.minecraft.world.level.storage.LevelData worlddata = level.getLevelData(); // CraftBukkit - Other mob type spawn tick rate
+         List<MobCategory> spawningCategories = new ArrayList<>(SPAWNING_CATEGORIES.length);
++        final long redstoneGameTime = level.getRedstoneGameTime(); // Folia & Canvas - region threading
+ 
+         for (MobCategory mobCategory : SPAWNING_CATEGORIES) {
+             // CraftBukkit start - Use per-world spawn limits
+@@ -131,7 +132,7 @@ public final class NaturalSpawner {
              int limit = mobCategory.getMaxInstancesPerChunk();
              org.bukkit.entity.SpawnCategory spawnCategory = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
              if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(spawnCategory)) {
 -                spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && worlddata.getGameTime() % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0;
-+                spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && level.getRedstoneGameTime() % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0; // Folia - region threading
++                spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && redstoneGameTime % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0; // Folia & Canvas - region threading
                  limit = level.getWorld().getSpawnLimit(spawnCategory);
              }
  

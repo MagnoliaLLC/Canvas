@@ -11,7 +11,7 @@
  
 @@ -149,6 +_,7 @@
  
-         for (final Player player : world.getLocalPlayers()) { // Folia - region threading
+         for (final Player player : worldData.getLocalPlayers()) { // Folia & Canvas - region threading
              player.activatedTick = currentTick; // Folia & Canvas - region threading
 +            if ((player.getId() + currentTick) % CHECK_INTERVAL != 0) continue; // Canvas - stagger activation checks
              if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {

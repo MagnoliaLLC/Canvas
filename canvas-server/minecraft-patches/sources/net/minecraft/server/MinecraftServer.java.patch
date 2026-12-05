@@ -56,7 +56,7 @@
  
          // this.updateEffectiveRespawnData(); // Canvas - region threading - moved to global region tick - we don't need every damn region calling this...
  
-@@ -1980,7 +_,7 @@
+@@ -1981,7 +_,7 @@
      }
  
      public String getServerModName() {
@@ -65,7 +65,7 @@
      }
  
      public ServerClockManager clockManager() {
-@@ -2302,6 +_,13 @@
+@@ -2303,6 +_,13 @@
          return 256;
      }
  
