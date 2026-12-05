@@ -569,7 +569,7 @@
              }
          }
  
-@@ -5861,6 +_,15 @@
+@@ -5862,6 +_,15 @@
          return true;
      }
  
@@ -585,7 +585,7 @@
      public void fixPassengerDesync() {
          if (this.isPassenger() || !this.isVehicle()) {
              return;
-@@ -6164,6 +_,7 @@
+@@ -6165,6 +_,7 @@
  
      public void placePortalTicket(final BlockPos ticketPosition) {
          if (this.level() instanceof ServerLevel serverLevel) {
@@ -593,7 +593,7 @@
              serverLevel.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(ticketPosition), 3);
          }
      }
-@@ -7308,6 +_,19 @@
+@@ -7309,6 +_,19 @@
  
          return box;
      }
