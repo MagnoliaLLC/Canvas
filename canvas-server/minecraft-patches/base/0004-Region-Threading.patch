@@ -28122,7 +28122,7 @@ index f1c57bc4310784999784d77678ea88912d6e41db..88b1130f5fdd78c53978e497922b3d69
                  && position.closerThan(input.position(), radius)
                  && (
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec1308f1aec63 100644
+index 5f494954c9b413d433097611a7bb42db22f27408..3cfd32d4ec6e52fc097d84135d89b9a5e8cad4db 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
 @@ -172,7 +172,7 @@ public abstract class Entity
@@ -28516,7 +28516,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          // Paper end - Forward CraftEntity in teleport command
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
-@@ -4169,198 +4313,1858 @@ public abstract class Entity
+@@ -4169,199 +4313,1860 @@ public abstract class Entity
          this.portalProcess = oldEntity.portalProcess;
      }
  
@@ -28839,6 +28839,11 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 -                    ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(this), Set.of(), this.onGround),
 -                    playerx -> !passengers.contains(playerx)
 -                );
+-        // Paper start - Sync entity tracker on teleport
+-        } else {
+-            final net.minecraft.server.level.ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)this).moonrise$getTrackedEntity();
+-            if (tracker != null) {
+-                tracker.serverEntity.onTeleport();
 +            vehicle.passengers = ImmutableList.of();
 +
 +            final EntityTreeNode[] treePassengers = new EntityTreeNode[passengers.size()];
@@ -28849,7 +28854,8 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +
 +                passenger.vehicle = null;
 +                queue.addLast(treePassengers[i] = new EntityTreeNode(curr, passenger));
-+            }
+             }
+-        // Paper end - Sync entity tracker on teleport
          }
 +
 +        return root;
@@ -28888,12 +28894,6 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 -    public void teleportSetPosition(final PositionMoveRotation currentValues, final PositionMoveRotation destination, final Set<Relative> relatives) {
 -        PositionMoveRotation absoluteDestination = PositionMoveRotation.calculateAbsolute(currentValues, destination, relatives);
 -        this.setPosRaw(absoluteDestination.position().x, absoluteDestination.position().y, absoluteDestination.position().z);
--        this.setYRot(absoluteDestination.yRot());
--        this.setYHeadRot(absoluteDestination.yRot());
--        this.setXRot(absoluteDestination.xRot());
--        this.reapplyPosition();
--        this.setOldPosAndRot();
--        this.setDeltaMovement(absoluteDestination.deltaMovement());
 +    protected void placeSingleSync(
 +        final ServerLevel originWorld,
 +        final ServerLevel destination,
@@ -28958,6 +28958,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +                        for (final EntityTreeNode node : fullTree) {
 +                            // a teleport set off by placing it would leave the placing half done
 +                            node.root.canvas$placing = true;
++                            node.root.resetStoredPositions(); // Canvas - region threading
 +                            node.root.placeSingleSync(originWorld, destination, node, teleportFlags, respawning); // Canvas - region threading
 +                        }
 +
@@ -30511,6 +30512,13 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +                    ClientboundTeleportEntityPacket.teleport(this.getId(), PositionMoveRotation.of(this), Set.of(), this.onGround),
 +                    playerx -> !passengers.contains(playerx)
 +                );
++        // Paper start - Sync entity tracker on teleport
++        } else {
++            final net.minecraft.server.level.ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)this).moonrise$getTrackedEntity();
++            if (tracker != null) {
++                tracker.serverEntity.onTeleport();
++            }
++        // Paper end - Sync entity tracker on teleport
 +        }
 +    }
 +
@@ -30521,16 +30529,10 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
 +    public void teleportSetPosition(final PositionMoveRotation currentValues, final PositionMoveRotation destination, final Set<Relative> relatives) {
 +        PositionMoveRotation absoluteDestination = PositionMoveRotation.calculateAbsolute(currentValues, destination, relatives);
 +        this.setPosRaw(absoluteDestination.position().x, absoluteDestination.position().y, absoluteDestination.position().z);
-+        this.setYRot(absoluteDestination.yRot());
-+        this.setYHeadRot(absoluteDestination.yRot());
-+        this.setXRot(absoluteDestination.xRot());
-+        this.reapplyPosition();
-+        this.setOldPosAndRot();
-+        this.setDeltaMovement(absoluteDestination.deltaMovement());
-         this.clearMovementThisTick();
-     }
- 
-@@ -4370,6 +6174,12 @@ public abstract class Entity
+         this.setYRot(absoluteDestination.yRot());
+         this.setYHeadRot(absoluteDestination.yRot());
+         this.setXRot(absoluteDestination.xRot());
+@@ -4388,6 +6193,12 @@ public abstract class Entity
          }
      }
  
@@ -30543,7 +30545,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      protected void removeAfterChangingDimensions() {
          this.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION, null); // CraftBukkit - add Bukkit remove cause
          if (this instanceof Leashable leashable && leashable.isLeashed()) { // Paper - only call if it is leashed
-@@ -4736,6 +6546,12 @@ public abstract class Entity
+@@ -4736,6 +6547,12 @@ public abstract class Entity
      }
  
      public void startSeenByPlayer(final ServerPlayer player) {
@@ -30556,7 +30558,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      }
  
      public void stopSeenByPlayer(final ServerPlayer player) {
-@@ -4745,6 +6561,12 @@ public abstract class Entity
+@@ -4745,6 +6562,12 @@ public abstract class Entity
              new io.papermc.paper.event.player.PlayerUntrackEntityEvent(player.getBukkitEntity(), this.getBukkitEntity()).callEvent();
          }
          // Paper end - entity tracking events
@@ -30569,7 +30571,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      }
  
      public float rotate(final Rotation rotation) {
-@@ -5169,7 +6991,10 @@ public abstract class Entity
+@@ -5169,7 +6992,10 @@ public abstract class Entity
              return;
          }
          // Paper end - Block invalid positions and bounding box
@@ -30581,7 +30583,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
              this.position = new Vec3(x, y, z);
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
-@@ -5200,7 +7025,7 @@ public abstract class Entity
+@@ -5200,7 +7026,7 @@ public abstract class Entity
          }
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
@@ -30590,7 +30592,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
              this.setBoundingBox(this.makeBoundingBox());
          }
          // Paper end - Block invalid positions and bounding box
-@@ -5275,6 +7100,7 @@ public abstract class Entity
+@@ -5275,6 +7101,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
          } else {
              this.yRot = yRot;
@@ -30598,7 +30600,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          }
      }
  
-@@ -5287,6 +7113,7 @@ public abstract class Entity
+@@ -5287,6 +7114,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
          } else {
              this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
@@ -30606,7 +30608,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          }
      }
  
-@@ -5319,6 +7146,12 @@ public abstract class Entity
+@@ -5319,6 +7147,12 @@ public abstract class Entity
          return this.removalReason != null;
      }
  
@@ -30619,7 +30621,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      public Entity.@Nullable RemovalReason getRemovalReason() {
          return this.removalReason;
      }
-@@ -5333,6 +7166,7 @@ public abstract class Entity
+@@ -5333,6 +7167,7 @@ public abstract class Entity
          // Paper end - rewrite chunk system
          org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
          final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
@@ -30627,7 +30629,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
          if (this.removalReason == null) {
              this.removalReason = reason;
              this.removeEventCause = cause; // Paper
-@@ -5361,6 +7195,10 @@ public abstract class Entity
+@@ -5361,6 +7196,10 @@ public abstract class Entity
          // Paper end
      }
  
@@ -30638,7 +30640,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..21cc60a438578a3e574172a92ceec130
      // Paper start - Folia schedulers
      /**
       * Invoked only when the entity is truly removed from the server, never to be added to any world.
-@@ -5372,7 +7210,7 @@ public abstract class Entity
+@@ -5372,7 +7211,7 @@ public abstract class Entity
      // Paper end - Folia schedulers
      // Paper start - optimise Folia entity scheduler
      public final void registerScheduler() {
