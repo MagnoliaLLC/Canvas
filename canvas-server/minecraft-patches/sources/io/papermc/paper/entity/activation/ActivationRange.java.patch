@@ -1,6 +1,6 @@
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
-@@ -43,6 +_,8 @@
+@@ -42,6 +_,8 @@
  
  public final class ActivationRange {
  
@@ -9,15 +9,15 @@
      private ActivationRange() {
      }
  
-@@ -149,6 +_,7 @@
+@@ -148,6 +_,7 @@
  
-         for (final Player player : world.getLocalPlayers()) { // Folia - region threading
+         for (final Player player : worldData.getLocalPlayers()) { // Folia & Canvas - region threading
              player.activatedTick = currentTick; // Folia & Canvas - region threading
 +            if ((player.getId() + currentTick) % CHECK_INTERVAL != 0) continue; // Canvas - stagger activation checks
-             if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+             if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
                  continue;
              }
-@@ -190,15 +_,19 @@
+@@ -189,15 +_,19 @@
       * @param entity
       */
      private static void activateEntity(final Entity entity, final AABB[] bbByType, final long currentTick) { // Folia & Canvas - region threading

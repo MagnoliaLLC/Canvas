@@ -7,7 +7,7 @@
 -        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false);
 -    }
 -
-+        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false, io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData()); // Canvas - optimize natural spawning
++        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false, level.getCurrentWorldData()); // Canvas - optimize natural spawning // Canvas - region threading
 +    }
 +
 +    // Canvas start - optimize natural spawning
@@ -35,7 +35,8 @@
 +        final boolean countMobs, final io.papermc.paper.threadedregions.RegionizedWorldData worldData // Canvas - optimize natural spawning
      ) {
          // Paper end - Optional per player mob spawns
-         Iterable<Entity> entities = level.getCurrentWorldData().getLoadedEntities(); // Canvas - region threading
+-        Iterable<Entity> entities = level.getCurrentWorldData().getLoadedEntities(); // Canvas - region threading
++        Iterable<Entity> entities = worldData.getLoadedEntities(); // Canvas - region threading
          PotentialCalculator spawnPotential = new PotentialCalculator();
 +        int[] limits = calculateLimits(worldData, spawnableChunkCount); // Canvas - optimize natural spawning
          Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
@@ -329,7 +330,7 @@
  
      public static List<MobCategory> getFilteredSpawningCategories(
          final NaturalSpawner.SpawnState state, final boolean spawnFriendlies, final boolean spawnEnemies, final boolean spawnPersistent, final ServerLevel level // CraftBukkit - add level/spawnFriendlies
-@@ -151,6 +_,11 @@
+@@ -152,6 +_,11 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
@@ -576,7 +577,7 @@
      private static boolean isRightDistanceToPlayerAndSpawnPoint(
          final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr
      ) {
-@@ -374,6 +_,8 @@
+@@ -375,6 +_,8 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
