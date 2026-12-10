@@ -14580,7 +14580,7 @@ index cd7cf1af6be62c6f15bd404722b0ea9b3b203f5d..eacdde4869faabb5fe5423f8dc83b8e1
          }
      }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 4d0292691e6d2a65e928c9a9e914ef7964d3e1e4..ad97d3104636558cc94506e97bb16c13884c4e71 100644
+index 8ba0c27ba9dfd515025f2d431ee6117291fdbd41..b4eb83083a90dafba9a4ca98d0e666e178eb5104 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -219,7 +219,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
@@ -15422,7 +15422,7 @@ index 4d0292691e6d2a65e928c9a9e914ef7964d3e1e4..ad97d3104636558cc94506e97bb16c13
          if (this.isStopped()) {
              throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
          }
-@@ -2494,6 +2625,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2489,6 +2620,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      // Paper start - per-level WeatherData
      public void setWeatherParameters(final ServerLevel level, final int clearTime, final int rainTime, final boolean raining, final boolean thundering) {
@@ -15430,7 +15430,7 @@ index 4d0292691e6d2a65e928c9a9e914ef7964d3e1e4..ad97d3104636558cc94506e97bb16c13
          WeatherData weatherData = level.getWeatherData();
          // Paper end - per-level WeatherData
          weatherData.setClearWeatherTime(clearTime);
-@@ -2533,7 +2665,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2528,7 +2660,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public long getAverageTickTimeNanos() {
@@ -15444,7 +15444,7 @@ index 4d0292691e6d2a65e928c9a9e914ef7964d3e1e4..ad97d3104636558cc94506e97bb16c13
      }
  
      public long[] getTickTimesNanos() {
-@@ -2947,7 +3084,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2942,7 +3079,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public ServerDebugSubscribers debugSubscribers() {
@@ -15462,7 +15462,7 @@ index 4d0292691e6d2a65e928c9a9e914ef7964d3e1e4..ad97d3104636558cc94506e97bb16c13
      }
  
      public enum MultiplayerScope {
-@@ -3058,24 +3204,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -3053,24 +3199,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      // Paper start - API to check if the server is sleeping
      public boolean isTickPaused() {
@@ -23668,7 +23668,7 @@ index af3375fd80e2308cead9dbe4dde2960457c90d78..da07d01e944abee3b3ebd082e6eb5831
      // Paper end - lag compensation
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 1a10c512497c22381386d422b3172c18bee74bf1..2f9bc92466307148c46171ff6e4efe37f86c8357 100644
+index c1ee81c72dd7c98836a66cc4de7f823f5a725d6f..fcba2144d366fab2a42d498b622d7ccaa45b4bb1 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -214,7 +214,7 @@ import org.slf4j.Logger;
@@ -25080,7 +25080,7 @@ index 4334279a9323c544b245eddca4e50507d937a212..49fc9d3e0168b483dcd45ba921ce8b1c
              }
              // Spigot end
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 3b8618b2b5de3ec4a1544d6962afd5ec3cbbd85d..4ad87c4a1ec95e9dd7e3117d137533e0b8bd4453 100644
+index 52f976d3c89de8bbdb423d1c2e215049938561c2..e63f35b7851cea5742ea858d6268b44d3499e175 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -307,10 +307,14 @@ public class ServerGamePacketListenerImpl
@@ -25969,7 +25969,7 @@ index e47df01ef5e148a2047463acd760c1d001c7109c..14120914c37fbddbd64c5afca6a5aecf
              parsedDate = defaultValue;
          }
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index e7d40c42105a3b7df742be95336e866a5dd5842d..c10005a705a7bacd9cda8246db39d7e90c19c8f1 100644
+index 94f728657713e183919146a2356b1232c5c287ad..40a552b7e6d4b68e0c9d5e30a3dcb0f7811d7321 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -113,10 +113,10 @@ public abstract class PlayerList {
@@ -26413,10 +26413,11 @@ index e7d40c42105a3b7df742be95336e866a5dd5842d..c10005a705a7bacd9cda8246db39d7e9
              final net.minecraft.world.scores.Scoreboard scoreboard = this.getServer().getLevel(Level.OVERWORLD).getScoreboard();
              final PlayerTeam team = scoreboard.getPlayersTeam(this.collideRuleTeamName);
              if (team != null) scoreboard.removePlayerTeam(team);
-@@ -1283,8 +1409,17 @@ public abstract class PlayerList {
+@@ -1283,9 +1409,18 @@ public abstract class PlayerList {
          //     playerAdvancements.reload(this.server.getAdvancements());
          // }
          for (ServerPlayer player : this.players) {
+-            player.getAdvancements().save(); // Paper - save before reloading, so progress gained since the last save is not lost
 -            player.getAdvancements().reload(this.server.getAdvancements());
 -            player.getAdvancements().flushDirty(player, false); // CraftBukkit - trigger immediate flush of advancements
 +            // Canvas start - region threading
@@ -26426,6 +26427,7 @@ index e7d40c42105a3b7df742be95336e866a5dd5842d..c10005a705a7bacd9cda8246db39d7e9
 +            // outside the region in context
 +
 +            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer entityPlayer) -> {
++                entityPlayer.getAdvancements().save(); // Paper - save before reloading, so progress gained since the last save is not lost
 +                entityPlayer.getAdvancements().reload(this.server.getAdvancements());
 +                entityPlayer.getAdvancements().flushDirty(entityPlayer, false); // CraftBukkit - trigger immediate flush of advancements
 +            });
@@ -26433,7 +26435,7 @@ index e7d40c42105a3b7df742be95336e866a5dd5842d..c10005a705a7bacd9cda8246db39d7e9
          }
          // CraftBukkit end
  
-@@ -1305,8 +1440,17 @@ public abstract class PlayerList {
+@@ -1306,8 +1441,17 @@ public abstract class PlayerList {
          );
  
          for (ServerPlayer player : this.players) {
@@ -32068,10 +32070,10 @@ index 445c5cafad71028171c1f261939661775dd7f2bd..bc4625f2815824e19425798343565e15
      // Paper end
  
 diff --git a/net/minecraft/world/inventory/AbstractContainerMenu.java b/net/minecraft/world/inventory/AbstractContainerMenu.java
-index 2393c85475c82b18bf8a5a03bb79a1f45046bc9c..93805a1e6e849de8fe6ba5efed8adef55478d547 100644
+index 29170f3fcb0cf02059729fa2738e82bbb45dbdd8..323e028bb1a8804a4bdb27ff9d45aa68154e30fe 100644
 --- a/net/minecraft/world/inventory/AbstractContainerMenu.java
 +++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
-@@ -725,7 +725,7 @@ public abstract class AbstractContainerMenu {
+@@ -726,7 +726,7 @@ public abstract class AbstractContainerMenu {
  
      private static void dropOrPlaceInInventory(final Player player, final ItemStack carried) {
          if (player instanceof ServerPlayer serverPlayer) {
@@ -32942,7 +32944,7 @@ index 3afb7b25bf0fe2a12925a284bf37ed1c03884349..2dddcc5bdca7e92c19362c34bea41467
              }
  
 diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
-index 61bb7a34df0c2b182c2cf518dd6f1b671e6e280a..ff9a27f3ad64aa59240fd9e0fbe69fe037ff7d62 100644
+index 8cadf8bace2e8e1e9f1941b133b8b7e2d921e78a..3e08db7e4b480dddf5148d4104e3475de599956b 100644
 --- a/net/minecraft/world/level/ServerExplosion.java
 +++ b/net/minecraft/world/level/ServerExplosion.java
 @@ -733,11 +733,12 @@ public class ServerExplosion implements Explosion {
