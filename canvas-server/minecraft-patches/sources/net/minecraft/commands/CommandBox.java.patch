@@ -1,0 +1,20 @@
+--- a/net/minecraft/commands/CommandBox.java
++++ b/net/minecraft/commands/CommandBox.java
+@@ -81,6 +_,17 @@
+         } else if (original instanceof final io.papermc.paper.command.brigadier.BukkitPermissionPredicate<?> bukkit) {
+             return bukkit.cast();
+         // Paper end - support bukkit permission check
++        // Canvas start - fix restricted api
++        } else if (original instanceof final SuggestionBox.RestrictedMarker marker) {
++            record RestrictedRequirement<S extends PermissionSetSupplier>(Predicate<io.papermc.paper.command.brigadier.CommandSourceStack> predicate, @Override boolean restricted) implements LegacyCommandSourceStackBasedRequirement<S>, SuggestionBox.RestrictedMarker {
++                @Override
++                public boolean test(final S context) {
++                    return this.predicate.test(context.legacyCommandSourceStack());
++                }
++            }
++
++            return new RestrictedRequirement<>((java.util.function.Predicate) original, marker.restricted());
++        // Canvas end - fix restricted api
+         // Paper start - brigadier API - convert non-tightened suggestion providers using legacy command source stack
+         } else if (true) {
+             // We will *assume* that any other permission requirement  is an API provider using command source stack.
