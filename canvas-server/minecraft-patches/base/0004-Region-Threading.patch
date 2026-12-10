@@ -33647,10 +33647,10 @@ index 12ef24f55214c36eac6a2ea3eee89d5a55305640..ac24f47f8093a3da66ca18607b83c9a1
  
                  @Override
 diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
-index c25e68000fe65842bc7d837cb0aa13f70faaef7b..b0d15c23fb16db92746ee91a1059e674fb146c42 100644
+index c25e68000fe65842bc7d837cb0aa13f70faaef7b..9fe31c751a1f1e51055d7b42e62d7e4eb8ba021c 100644
 --- a/net/minecraft/world/item/ItemStack.java
 +++ b/net/minecraft/world/item/ItemStack.java
-@@ -384,11 +384,12 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+@@ -384,12 +384,16 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
              DataComponentPatch previousPatch = this.components.asPatch();
              int previousCount = this.getCount();
              ServerLevel level = (ServerLevel) context.getLevel();
@@ -33663,9 +33663,13 @@ index c25e68000fe65842bc7d837cb0aa13f70faaef7b..b0d15c23fb16db92746ee91a1059e674
 +                worldData.captureBlockStates = true; // Folia - region threading
 +                worldData.captureTreeGeneration = isBonemeal; // Folia - region threading
              }
++            final List<net.minecraft.world.entity.item.ItemEntity> previousCapturedDrops = worldData.captureDrops; // Canvas - Don't leak drops of reverted block changes
++            final List<net.minecraft.world.entity.item.ItemEntity> capturedDrops = new java.util.ArrayList<>(); // Canvas - Don't leak drops of reverted block changes
++            worldData.captureDrops = capturedDrops; // Canvas - Don't leak drops of reverted block changes
  
              List<org.bukkit.craftbukkit.block.CraftBlockState> capturedBlockStates;
-@@ -398,17 +399,17 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+             List<net.minecraft.world.level.block.entity.BlockEntity> capturedBlockEntities;
+@@ -398,17 +402,18 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
              try {
                  result = usedItem.useOn(context);
              } finally {
@@ -33673,6 +33677,7 @@ index c25e68000fe65842bc7d837cb0aa13f70faaef7b..b0d15c23fb16db92746ee91a1059e674
 -                level.captureTreeGeneration = false;
 +                worldData.captureBlockStates = false; // Folia - region threading
 +                worldData.captureTreeGeneration = false; // Folia - region threading
++                worldData.captureDrops = previousCapturedDrops; // Canvas - Don't leak drops of reverted block changes
  
 -                capturedBlockStates = new java.util.ArrayList<>(level.capturedBlockStates.values());
 -                level.capturedBlockStates.clear();
@@ -33691,6 +33696,30 @@ index c25e68000fe65842bc7d837cb0aa13f70faaef7b..b0d15c23fb16db92746ee91a1059e674
              }
  
              DataComponentPatch newPatch = this.components.asPatch();
+@@ -439,6 +444,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+                         snapshot.place(snapshot.getFlags());
+                         level.checkCapturedTreeStateForObserverNotify(pos, snapshot); // Paper - notify observers even if grow failed
+                     }
++                    capturedDrops.forEach(level::addFreshEntity); // Canvas - Don't leak drops of reverted block changes
+                     player.awardStat(Stats.ITEM_USED.get(usedItem)); // SPIGOT-7236 - award stat
+                 }
+                 return result;
+@@ -471,6 +477,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+                     for (net.minecraft.world.level.block.entity.BlockEntity blockEntity : capturedBlockEntities) {
+                         level.setBlockEntity(blockEntity);
+                     }
++                    capturedDrops.forEach(level::addFreshEntity); // Canvas - Don't leak drops of reverted block changes
+ 
+                     for (org.bukkit.craftbukkit.block.CraftBlockState snapshot : capturedBlockStates) {
+                         net.minecraft.world.level.block.state.BlockState oldBlock = snapshot.getHandle();
+@@ -516,6 +523,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+                 return result;
+                 // CraftBukkit end
+             } else {
++                capturedDrops.forEach(level::addFreshEntity); // Canvas - Don't leak drops of reverted block changes
+                 return result;
+             }
+         }
 diff --git a/net/minecraft/world/item/MapItem.java b/net/minecraft/world/item/MapItem.java
 index cf7d139ae13c23deab32fd365b0df6c206f939dc..4df191cc5fdceb3a5842d1b107847e15f1458df8 100644
 --- a/net/minecraft/world/item/MapItem.java

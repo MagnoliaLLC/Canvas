@@ -19,7 +19,7 @@ index 259b301b2c8b64cb7974a235afb260e0e991af54..118b95ac6356a8d2f1ac60191c4a3079
  
          for (int iDir = 0; iDir < Directions.ALL.length; iDir++) {
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 483bc552418faf566532a89d31392484ed0cd53a..1df3cffa354a9b252505c95406564783686a37c7 100644
+index 9d68cca269a482f9bda31e77d955af12fdea1ffe..a9dec26d33dd6046be1cc6da3db1f18ebdf1590e 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
 @@ -165,8 +165,17 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
