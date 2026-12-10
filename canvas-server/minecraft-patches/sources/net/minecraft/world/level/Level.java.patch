@@ -148,6 +148,17 @@
                      cancelledUpdates = !event.callEvent(); // Paper - Fix block place logic
                  }
                  // CraftBukkit end
+@@ -1249,7 +_,9 @@
+                 Block.dropResources(blockState, this, pos, blockEntity, source);
+             } else {
+                 Block.dropResources(blockState, this, pos, blockEntity, breaker, ItemStack.EMPTY, false); // Paper - Properly handle xp dropping
+-                blockState.getBlock().popExperience((ServerLevel) this, pos, xp, breaker); // Paper - Properly handle xp dropping; custom amount
++                if (!this.getCurrentWorldData().captureBlockStates) { // Canvas - Don't leak drops of reverted block changes
++                    blockState.getBlock().popExperience((ServerLevel) this, pos, xp, breaker); // Paper - Properly handle xp dropping; custom amount
++                } // Canvas - Don't leak drops of reverted block changes
+             }
+             // Paper end - Add BlockBreakBlockEvent
+         }
 @@ -1609,26 +_,36 @@
          // Paper - Fix MC-117075 use removeAll - remove iterator in favour of indexed for loop, ensuring compile error if something uses iter incorrectly
          boolean tickBlockEntities = regionizedWorldData.regionData.tickHandle.getTickManager().doesRunGameElements(); // Canvas - region threading
