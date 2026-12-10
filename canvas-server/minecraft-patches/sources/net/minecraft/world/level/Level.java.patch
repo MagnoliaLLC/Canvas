@@ -130,6 +130,15 @@
          final ChunkAccess chunk = this.getChunk(x >> 4, z >> 4, ChunkStatus.BIOMES, false);
  
          return chunk != null ? chunk.getBiome(x, y, z) : this.getUncachedBiome(x, y, z);
+@@ -1091,7 +_,7 @@
+         if (worldData.captureBlockStates) { // Folia - region threading
+             final CraftBlockState snapshot;
+             if (!worldData.capturedBlockStates.containsKey(pos)) { // Folia - region threading
+-                snapshot = (CraftBlockState) org.bukkit.craftbukkit.block.CraftBlock.at(this, pos).getState(); // Paper - use CB getState to get a suitable snapshot
++                snapshot = (CraftBlockState) org.bukkit.craftbukkit.block.CraftBlock.at(this, pos).getState(true); // Paper - use CB getState to get a suitable snapshot // Canvas - don't use snapshots for acquiring blockstate - captures need one
+                 worldData.capturedBlockStates.put(pos.immutable(), snapshot); // Folia - region threading
+                 captured = true;
+             } else {
 @@ -1183,7 +_,7 @@
                  oldState.updateIndirectNeighbourShapes(this, pos, neighbourUpdateFlags, updateLimit - 1); // Don't call an event for the old block to limit event spam
                  boolean cancelledUpdates = false; // Paper - Fix block place logic
