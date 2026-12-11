@@ -298,7 +298,7 @@
              csvOutput.writeRow(blockPos.getX(), blockPos.getY(), blockPos.getZ(), ticker.getType());
          }
      }
-@@ -3126,6 +_,7 @@
+@@ -3134,6 +_,7 @@
  
      public boolean canSpreadFireAround(final BlockPos pos) {
          int spreadRadius = this.getGameRules().get(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER);
@@ -306,7 +306,7 @@
          return spreadRadius == -1 || this.chunkSource.chunkMap.anyPlayerCloseEnoughTo(pos, spreadRadius);
      }
  
-@@ -3379,7 +_,7 @@
+@@ -3387,7 +_,7 @@
              regionizedWorldData.debugSynchronizers.dropEntity(entity); // Canvas - region threading
              // CraftBukkit start
              entity.valid = false;
