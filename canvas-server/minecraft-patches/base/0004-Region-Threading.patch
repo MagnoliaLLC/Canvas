@@ -794,7 +794,7 @@ index 4b9b5b4cb02f28978a907cc8dc5ea612e7f077bf..20bc3d9ff6477ecbac9b7bf3e976b89f
              }
          }
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
-index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..95b8111b0e1a627e3ff58c5007574fe4560c48d4 100644
+index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..7fb594fb62beaa294c90023e05936530a0df43b8 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
 @@ -114,7 +114,7 @@ public final class ChunkTaskScheduler {
@@ -835,7 +835,31 @@ index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..95b8111b0e1a627e3ff58c5007574fe4
      }
  
      public void raisePriority(final int x, final int z, final Priority priority) {
-@@ -548,9 +541,20 @@ public final class ChunkTaskScheduler {
+@@ -464,7 +457,7 @@ public final class ChunkTaskScheduler {
+                     onComplete.accept(null);
+                 }
+             } else {
+-                if (chunk.getPersistedStatus().isOrAfter(toStatus)) {
++                if (isGeneratedTo(chunk.getPersistedStatus(), chunk.getRetroGen(), toStatus)) { // Canvas - fix retrogen chunk loads
+                     this.scheduleChunkLoad(chunkX, chunkZ, toStatus, addTicket, priority, onComplete);
+                 } else {
+                     if (onComplete != null) {
+@@ -475,6 +468,14 @@ public final class ChunkTaskScheduler {
+         });
+     }
+ 
++    // Canvas start - fix retrogen chunk loads
++    // retrogen lowers the persisted status of a generated chunk and keeps its old status as the target
++    public static boolean isGeneratedTo(final ChunkStatus persistedStatus, final net.minecraft.world.level.levelgen.RetroGen retroGen, final ChunkStatus toStatus) {
++        return persistedStatus.isOrAfter(toStatus) || (retroGen != null && (retroGen.targetStatus().isOrAfter(toStatus)
++            || (retroGen.hasBelowZeroRetroGen() && retroGen.targetStatus().isOrAfter(ChunkStatus.SPAWN))));
++    }
++    // Canvas end - fix retrogen chunk loads
++
+     // only appropriate to use with syncLoadNonFull
+     public boolean beginChunkLoadForNonFullSync(final int chunkX, final int chunkZ, final ChunkStatus toStatus,
+                                                 final Priority priority) {
+@@ -548,9 +549,20 @@ public final class ChunkTaskScheduler {
  
          // we could do a simple spinwait here, since we do not need to process tasks while performing this load
          // but we process tasks only because it's a better use of the time spent
@@ -859,7 +883,7 @@ index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..95b8111b0e1a627e3ff58c5007574fe4
  
          loaded = ((ChunkSystemServerLevel)this.world).moonrise$getSpecificChunkIfLoaded(chunkX, chunkZ, status);
  
-@@ -826,7 +830,7 @@ public final class ChunkTaskScheduler {
+@@ -826,7 +838,7 @@ public final class ChunkTaskScheduler {
       */
      @Deprecated
      public PrioritisedExecutor.PrioritisedTask scheduleChunkTask(final Runnable run, final Priority priority) {
@@ -868,7 +892,7 @@ index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..95b8111b0e1a627e3ff58c5007574fe4
      }
  
      public PrioritisedExecutor.PrioritisedTask createChunkTask(final int chunkX, final int chunkZ, final Runnable run) {
-@@ -835,7 +839,7 @@ public final class ChunkTaskScheduler {
+@@ -835,7 +847,7 @@ public final class ChunkTaskScheduler {
  
      public PrioritisedExecutor.PrioritisedTask createChunkTask(final int chunkX, final int chunkZ, final Runnable run,
                                                                 final Priority priority) {
@@ -877,7 +901,7 @@ index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..95b8111b0e1a627e3ff58c5007574fe4
      }
  
      public PrioritisedExecutor.PrioritisedTask scheduleChunkTask(final int chunkX, final int chunkZ, final Runnable run) {
-@@ -844,8 +848,26 @@ public final class ChunkTaskScheduler {
+@@ -844,8 +856,26 @@ public final class ChunkTaskScheduler {
  
      public PrioritisedExecutor.PrioritisedTask scheduleChunkTask(final int chunkX, final int chunkZ, final Runnable run,
                                                                   final Priority priority) {
