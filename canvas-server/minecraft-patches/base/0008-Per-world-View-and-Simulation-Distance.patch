@@ -310,7 +310,7 @@ index 0000000000000000000000000000000000000000..262d77e67b3240e0d1ccc083639232da
 +    }
 +}
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index a8e0aebf37a4579b69193e818016a35975da65a6..45ae972de8bccdfd8964ad3333a040f651198a4c 100644
+index 9ce139a7349d9b59708d1a24ae6cb1cdd3b44e02..dd59edd2b82709b29ff6884d6d6ce3817fdc6413 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -647,8 +647,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -325,7 +325,7 @@ index a8e0aebf37a4579b69193e818016a35975da65a6..45ae972de8bccdfd8964ad3333a040f6
              null // Paper - rewrite chunk system
              , savedDataStorage // Paper - initialize SavedDataStorage earlier
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 8d8128e7026ba62370b659ebf68e1dec6e881187..9c2460ad8c2d42548377ad00af746c2d02f32bf8 100644
+index 0da3bb5c4014e95588fab5eaa5d013639f5fdf6b..3b1322c4fe1639bc8bddaa8345523d627d4cbac7 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -1350,7 +1350,7 @@ public abstract class PlayerList {
