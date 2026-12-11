@@ -9,7 +9,7 @@
          }
          return size;
      }
-@@ -1649,7 +_,7 @@
+@@ -1670,7 +_,7 @@
          double z = loc.getZ();
  
          ClientboundSoundPacket packet = new ClientboundSoundPacket(Holder.direct(SoundEvent.createVariableRangeEvent(Identifier.parse(sound))), SoundSource.valueOf(category.name()), x, y, z, volume, pitch, seed);
@@ -18,7 +18,7 @@
      }
  
      @Override
-@@ -1718,7 +_,7 @@
+@@ -1739,7 +_,7 @@
      }
  
      private java.util.function.BiConsumer<net.minecraft.network.protocol.Packet<?>, Float> playSound0(final double x, final double y, final double z) {
