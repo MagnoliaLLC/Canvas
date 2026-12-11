@@ -218,7 +218,7 @@
              if (player.level() == this && player.getId() != id) {
                  double xd = blockPos.getX() - player.getX();
                  double yd = blockPos.getY() - player.getY();
-@@ -2943,6 +_,7 @@
+@@ -2949,6 +_,7 @@
  
          if (false) { TickingBlockEntity ticker = null; // Folia - region threading
              BlockPos blockPos = ticker.getPos();
@@ -226,7 +226,7 @@
              csvOutput.writeRow(blockPos.getX(), blockPos.getY(), blockPos.getZ(), ticker.getType());
          }
      }
-@@ -3126,6 +_,7 @@
+@@ -3132,6 +_,7 @@
  
      public boolean canSpreadFireAround(final BlockPos pos) {
          int spreadRadius = this.getGameRules().get(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER);
@@ -234,7 +234,7 @@
          return spreadRadius == -1 || this.chunkSource.chunkMap.anyPlayerCloseEnoughTo(pos, spreadRadius);
      }
  
-@@ -3379,7 +_,7 @@
+@@ -3385,7 +_,7 @@
              regionizedWorldData.debugSynchronizers.dropEntity(entity); // Canvas - region threading
              // CraftBukkit start
              entity.valid = false;
