@@ -1009,7 +1009,7 @@ index d0defbde7d16f358368c59466d926f65cd1f2d1f..b8791b923676c1d1ed8f69e4a74f9c83
              for (Entity passenger : entity.getPassengers()) {
                  this.tickPassenger(entity, passenger, isActive); // Paper - EAR 2
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index a99f6b233232d3b7cb336a550868b8a6e68f8fad..c1ee81c72dd7c98836a66cc4de7f823f5a725d6f 100644
+index cb248366b02792e1a71b022ea72242162f48cced..281bfff1788cb1f6e0954f52ef23ef4cdc5b2728 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -113,8 +113,6 @@ import net.minecraft.util.ProblemReporter;
@@ -1021,7 +1021,7 @@ index a99f6b233232d3b7cb336a550868b8a6e68f8fad..c1ee81c72dd7c98836a66cc4de7f823f
  import net.minecraft.world.Container;
  import net.minecraft.world.Difficulty;
  import net.minecraft.world.InteractionHand;
-@@ -1641,19 +1639,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1642,19 +1640,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.portalProcess = null; // SPIGOT-7785: there is no need to carry this over as it contains the old world/location and we might run into trouble if there is a portal in the same spot in both worlds
          oldLevel.removePlayerImmediately(this, Entity.RemovalReason.CHANGED_DIMENSION);
          this.unsetRemoved();

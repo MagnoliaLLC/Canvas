@@ -797,10 +797,10 @@ index 9ac126b51a739782c76b77676c2a64f417bf1860..e30d9c6b2ee5cfba9fc2cb32651d5bc5
 +    // Folia & Canvas end - threaded regions
  }
 diff --git a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-index 2bbf17f0bb5d2dfc3fe524c0d477b44e8753ebb2..bc7bccdaf3b0d6e1faa7da8bc467b536b5fbf7fa 100644
+index 2ddeb206e29f029f011349c42dfd25a7791c2eb6..e5d3c2b92f399513a5f2ff9d2622166763172950 100644
 --- a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-@@ -1133,6 +1133,7 @@ public class WorldConfiguration extends ConfigurationPart {
+@@ -1136,6 +1136,7 @@ public class WorldConfiguration extends ConfigurationPart {
  
          @PostProcess
          private void postProcess() {
@@ -5386,7 +5386,7 @@ index 01271bd7484f75664ac14bc10ad7abc78fa88b8c..9a86743b5fd79365a261e8da8f13694f
      static {
          instance = new CraftItemFactory();
 diff --git a/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java b/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java
-index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b52627ad1e 100644
+index 44b4b12ad94b916ebe64c74214103575bcb75df5..040d2cbb6e9a732fecebddd91d431b213fead0e8 100644
 --- a/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java
 +++ b/src/main/java/org/bukkit/craftbukkit/map/CraftMapView.java
 @@ -38,22 +38,29 @@ public final class CraftMapView implements MapView {
@@ -5466,7 +5466,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
      }
  
      private void markDirty() {
-@@ -106,11 +124,14 @@ public final class CraftMapView implements MapView {
+@@ -116,11 +134,14 @@ public final class CraftMapView implements MapView {
  
      @Override
      public List<MapRenderer> getRenderers() {
@@ -5481,7 +5481,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          if (!this.renderers.contains(renderer)) {
              this.renderers.add(renderer);
              this.canvases.put(renderer, new WeakHashMap<>());
-@@ -120,10 +141,12 @@ public final class CraftMapView implements MapView {
+@@ -130,10 +151,12 @@ public final class CraftMapView implements MapView {
                  FeatureHooks.markMapUsed(this.worldMap);
              }
          }
@@ -5494,7 +5494,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          if (this.renderers.contains(renderer)) {
              this.renderers.remove(renderer);
              for (Map.Entry<CraftPlayer, CraftMapCanvas> entry : this.canvases.get(renderer).entrySet()) {
-@@ -142,6 +165,7 @@ public final class CraftMapView implements MapView {
+@@ -152,6 +175,7 @@ public final class CraftMapView implements MapView {
          } else {
              return false;
          }
@@ -5502,7 +5502,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
      }
  
      private boolean isContextual() {
-@@ -152,6 +176,7 @@ public final class CraftMapView implements MapView {
+@@ -162,6 +186,7 @@ public final class CraftMapView implements MapView {
      }
  
      public RenderData render(CraftPlayer player) {
@@ -5510,7 +5510,7 @@ index 29806ecda157ac695c0fb9b3081d4b5e6de40e5a..95ad79aadf965320d9d99b25f7baf4b5
          boolean context = this.isContextual();
          RenderData render = this.renderCache.get(context ? player : null);
  
-@@ -194,38 +219,51 @@ public final class CraftMapView implements MapView {
+@@ -204,38 +229,51 @@ public final class CraftMapView implements MapView {
          }
  
          return render;
