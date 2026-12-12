@@ -22432,7 +22432,7 @@ index cc6f4e2845ef1e95c765d65f17c8aa1b06652927..7316c756f1c228eef710219a659c7968
                  foundPlayers.add(player);
              }
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index af3375fd80e2308cead9dbe4dde2960457c90d78..da07d01e944abee3b3ebd082e6eb5831f2feaf49 100644
+index 081fc05b140aba9a306a0d6f6e5dd5c539ec587f..a8e0aebf37a4579b69193e818016a35975da65a6 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -191,11 +191,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -34254,7 +34254,7 @@ index bbcb91436256b73e13a7af9787e1d844e01a6cda..63659958e48cab43d9c69de89175b41d
          if (entity.progressO >= 1.0F) {
              if (level.isClientSide() && entity.deathTicks < 5) {
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index 3aa41f1c54094e4c7a4f6e47c834ad94288a9207..2cb6e386419ae8d6b504e94755990a0e4901d90c 100644
+index 6f6e734f85459915f970652e56e6f2cf98a06904..9e4dd239adfc8c8e1e966dba7fefd5f2fbbc64d9 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
 @@ -161,7 +161,7 @@ public abstract class BlockBehaviour implements FeatureElement {

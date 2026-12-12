@@ -772,10 +772,10 @@ index 43a790a85b8cae07fdb4491ac909f59b5ead6197..ef749d34b5d9bb2db1ddfe08f403de17
      }
  
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-index 9ac126b51a739782c76b77676c2a64f417bf1860..e30d9c6b2ee5cfba9fc2cb32651d5bc570babaf5 100644
+index c997a5c6c6a4c7e4025ca034b50c9cf06183b0de..bb0206a64866e131868b91e03c0bdb7983ce7bff 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-@@ -789,4 +789,20 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -838,4 +838,20 @@ public class GlobalConfiguration extends ConfigurationPart {
              });
          }
      }
@@ -789,25 +789,31 @@ index 9ac126b51a739782c76b77676c2a64f417bf1860..e30d9c6b2ee5cfba9fc2cb32651d5bc5
 +        public io.canvasmc.canvas.threadedregions.SchedulerRegistry.RegistryEntries
 +            scheduler = io.canvasmc.canvas.threadedregions.SchedulerRegistry.DEFAULT_SCHEDULER;
 +
-+        @PostProcess
-+        public void postProcess() {
++        @SideEffect
++        private void apply() {
 +            io.papermc.paper.threadedregions.TickRegions.init(this);
 +        }
 +    }
 +    // Folia & Canvas end - threaded regions
  }
 diff --git a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-index 2ddeb206e29f029f011349c42dfd25a7791c2eb6..e5d3c2b92f399513a5f2ff9d2622166763172950 100644
+index 7ccd99800c2655f0c235c663e0938524fde9c0d6..7edc3adf8c52522f4eb4282929674c090a47719a 100644
 --- a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-@@ -1136,6 +1136,7 @@ public class WorldConfiguration extends ConfigurationPart {
+@@ -1183,6 +1183,13 @@ public class WorldConfiguration extends ConfigurationPart {
+         @Comment("Sets whether the server will flush chunks to disk when they are saved. This may have a performance impact.")
+         public boolean flushRegionsOnSave = false;
  
-         @PostProcess
-         private void postProcess() {
-+            this.preventMovingIntoUnloadedChunks = true; // Folia - region threading - force prevent moving into unloaded chunks
++        // Folia start - region threading - force prevent moving into unloaded chunks
++        @PostLoad
++        private void postLoad() {
++            this.preventMovingIntoUnloadedChunks = true;
++        }
++        // Folia end - region threading - force prevent moving into unloaded chunks
++
+         @SideEffect
+         private void apply() {
              FeatureHooks.setPlayerChunkUnloadDelay(this.delayChunkUnloadsBy.ticks());
-         }
-     }
 diff --git a/src/main/java/io/papermc/paper/console/BrigadierCommandCompleter.java b/src/main/java/io/papermc/paper/console/BrigadierCommandCompleter.java
 index 7b93a182276b709eec13c3e6efcf7b553eee4d26..e435aa275b63dd8d6b696108b7b60cb09b427f6b 100644
 --- a/src/main/java/io/papermc/paper/console/BrigadierCommandCompleter.java
