@@ -522,15 +522,17 @@ index 4be1a5041f14024376f8b1914cee2c8b329655cc..4c5ff3f64cfc7b0231c439ff6b877603
              this.flushDelayedTicketOps();
 diff --git a/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java b/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa054b162d2
+index 0000000000000000000000000000000000000000..ccbfe9f0ddcbcde750cc72e4610ac3e8e3b07f42
 --- /dev/null
 +++ b/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,278 @@
 +package io.canvasmc.canvas.extendedview;
 +
 +import ca.spottedleaf.concurrentutil.util.Priority;
 +import ca.spottedleaf.moonrise.common.util.CoordinateUtils;
 +import ca.spottedleaf.moonrise.patches.chunk_system.io.MoonriseRegionFileIO;
++import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler;
++import ca.spottedleaf.moonrise.patches.starlight.util.SaveUtil;
 +import com.mojang.logging.LogUtils;
 +import io.canvasmc.canvas.GlobalConfiguration;
 +import io.canvasmc.canvas.util.Util;
@@ -538,6 +540,7 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +import java.util.concurrent.Executor;
 +import java.util.concurrent.Executors;
 +import net.minecraft.SharedConstants;
++import net.minecraft.core.QuartPos;
 +import net.minecraft.nbt.CompoundTag;
 +import net.minecraft.nbt.NbtUtils;
 +import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
@@ -545,6 +548,9 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 +import net.minecraft.server.level.ServerLevel;
 +import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.biome.BiomeManager;
++import net.minecraft.world.level.biome.CachedChunkBiomeResolver;
++import net.minecraft.world.level.biome.NoiseBiomeChunk;
 +import net.minecraft.world.level.chunk.ChunkAccess;
 +import net.minecraft.world.level.chunk.LevelChunk;
 +import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -552,6 +558,7 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +import net.minecraft.world.level.chunk.UpgradeData;
 +import net.minecraft.world.level.chunk.status.ChunkStatus;
 +import net.minecraft.world.level.chunk.storage.SerializableChunkData;
++import net.minecraft.world.level.levelgen.RetroGen;
 +import net.minecraft.world.ticks.LevelChunkTicks;
 +import org.jspecify.annotations.Nullable;
 +import org.slf4j.Logger;
@@ -639,11 +646,11 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +                //noinspection ConstantValue - the data is nullable, stfu IntelliJ
 +                if (
 +                    data != null &&
-+                    data.chunkStatus().isOrAfter(ChunkStatus.FULL) &&
++                    isGenerated(data) &&
 +                    data.chunkPos().equals(new ChunkPos(chunkX, chunkZ))
 +                ) {
 +                    // without stored light the client lights the whole chunk as open sky
-+                    if (!data.lightCorrect()) {
++                    if (!data.lightCorrect() && !hasStoredLight(upgraded)) {
 +                        this.relight(chunkX, chunkZ, data, future);
 +                        return;
 +                    }
@@ -658,6 +665,18 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +        } catch (final Throwable thrown) {
 +            this.failBuild(chunkX, chunkZ, thrown, future);
 +        }
++    }
++
++    // retrogen that leaves the light alone only redoes the biomes, the blocks are final
++    private static boolean isGenerated(final SerializableChunkData data) {
++        final RetroGen retroGen = data.retroGen();
++        return ChunkTaskScheduler.isGeneratedTo(data.chunkStatus(), retroGen, ChunkStatus.FULL)
++            && (retroGen == null || retroGen.keepsLight());
++    }
++
++    private static boolean hasStoredLight(final CompoundTag tag) {
++        return tag.get(SerializableChunkData.IS_LIGHT_ON_TAG) != null
++            && tag.getIntOr(SaveUtil.STARLIGHT_VERSION_TAG, -1) == SaveUtil.STARLIGHT_LIGHT_VERSION;
 +    }
 +
 +    private void relight(
@@ -723,6 +742,8 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +    ) {
 +        final int sectionCount = this.world.getSectionsCount();
 +        final int minSectionY = this.world.getMinSectionY();
++        @Nullable
++        final NoiseBiomeChunk noiseBiomes = data.chunkStatus().isOrAfter(ChunkStatus.BIOMES) ? null : data.noiseBiomeChunk();
 +
 +        @Nullable
 +        final LevelChunkSection[] sections = new LevelChunkSection[sectionCount];
@@ -739,7 +760,8 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +        for (int index = 0; index < sectionCount; ++index) {
 +            // this makes "sections" nonnull - required
 +            if (sections[index] == null) {
-+                sections[index] = this.airSection;
++                // upscaled biomes are written into the section, so it can't be the shared one
++                sections[index] = noiseBiomes == null ? this.airSection : this.airSection.copy();
 +            }
 +        }
 +
@@ -757,19 +779,37 @@ index 0000000000000000000000000000000000000000..8ba024aac6325c6cb20abf81cb55afa0
 +            new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, sections, null, null
 +        );
 +
++        if (noiseBiomes != null) {
++            this.upscaleBiomes(chunk, noiseBiomes);
++        }
++
 +        // construct and return the finished packet
 +        //noinspection DataFlowIssue - chunkPacketInfo can be null, Paper didnt add that annotation
 +        final ClientboundLevelChunkPacketData chunkData = new ClientboundLevelChunkPacketData(chunk, null);
 +
 +        return new Result.Success(new ClientboundLevelChunkWithLightPacket(chunkX, chunkZ, chunkData, lightData));
 +    }
++
++    private void upscaleBiomes(final LevelChunk chunk, final NoiseBiomeChunk noiseBiomes) {
++        final int minQuartX = QuartPos.fromSection(chunk.getPos().x());
++        final int minQuartZ = QuartPos.fromSection(chunk.getPos().z());
++
++        // like the biomes step, but with no neighbors we clamp to our own edge
++        chunk.fillBiomes(new CachedChunkBiomeResolver(
++            chunk,
++            (quartX, quartY, quartZ) -> noiseBiomes.getNoiseBiome(
++                Math.clamp(quartX, minQuartX, minQuartX + 3), quartY, Math.clamp(quartZ, minQuartZ, minQuartZ + 3)
++            ),
++            BiomeManager.obfuscateSeed(this.world.getChunkSource().randomState().seed())
++        ));
++    }
 +}
 diff --git a/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java b/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..e406f1605de41a940b7786c65abc942f0a1878f2
+index 0000000000000000000000000000000000000000..7edfda584639da8440977dfa259a521813bb4324
 --- /dev/null
 +++ b/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java
-@@ -0,0 +1,404 @@
+@@ -0,0 +1,402 @@
 +package io.canvasmc.canvas.extendedview;
 +
 +import ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk;
@@ -1080,11 +1120,9 @@ index 0000000000000000000000000000000000000000..e406f1605de41a940b7786c65abc942f
 +
 +        final SerializableChunkData.@Nullable SectionData[] byY = new SerializableChunkData.SectionData[sectionCount];
 +
-+        if (data.lightCorrect()) {
-+            for (final SerializableChunkData.SectionData section : data.sectionData()) {
-+                final int idx = section.y() - minLightSection;
-+                if (idx >= 0 && idx < sectionCount) byY[idx] = section;
-+            }
++        for (final SerializableChunkData.SectionData section : data.sectionData()) {
++            final int idx = section.y() - minLightSection;
++            if (idx >= 0 && idx < sectionCount) byY[idx] = section;
 +        }
 +
 +        return createLightData(
