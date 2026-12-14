@@ -34,7 +34,7 @@
                              return;
                          }
                      }
-@@ -866,6 +_,94 @@
+@@ -866,6 +_,140 @@
              }
          }
      }
@@ -126,6 +126,52 @@
 +        }
 +    }
 +    // Canvas end - optimize item merging
++
++    // Canvas start - optimize pushing
++    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
++                                              final int maxCramming, final int maxCollisions) {
++        final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
++        final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
++        final int maxChunkX = (Mth.floor(box.maxX) + 2) >> 4;
++        final int maxChunkZ = (Mth.floor(box.maxZ) + 2) >> 4;
++
++        final int minRegionX = minChunkX >> REGION_SHIFT;
++        final int minRegionZ = minChunkZ >> REGION_SHIFT;
++        final int maxRegionX = maxChunkX >> REGION_SHIFT;
++        final int maxRegionZ = maxChunkZ >> REGION_SHIFT;
++
++        for (int currRegionZ = minRegionZ; currRegionZ <= maxRegionZ; ++currRegionZ) {
++            final int minZ = currRegionZ == minRegionZ ? minChunkZ & REGION_MASK : 0;
++            final int maxZ = currRegionZ == maxRegionZ ? maxChunkZ & REGION_MASK : REGION_MASK;
++
++            for (int currRegionX = minRegionX; currRegionX <= maxRegionX; ++currRegionX) {
++                final ChunkSlicesRegion region = this.getRegion(currRegionX, currRegionZ);
++
++                if (region == null) {
++                    continue;
++                }
++
++                final int minX = currRegionX == minRegionX ? minChunkX & REGION_MASK : 0;
++                final int maxX = currRegionX == maxRegionX ? maxChunkX & REGION_MASK : REGION_MASK;
++
++                for (int currZ = minZ; currZ <= maxZ; ++currZ) {
++                    for (int currX = minX; currX <= maxX; ++currX) {
++                        final ChunkEntitySlices chunk = region.get(currX | (currZ << REGION_SHIFT));
++                        if (chunk == null || !chunk.status.isOrAfter(FullChunkStatus.FULL)) {
++                            continue;
++                        }
++
++                        if (chunk.canvas$getPushableEntities(except, box, into, predicate, maxCramming, maxCollisions)) {
++                            return true;
++                        }
++                    }
++                }
++            }
++        }
++
++        return false;
++    }
++    // Canvas end - optimize pushing
  
      public void entitySectionLoad(final int chunkX, final int chunkZ, final ChunkEntitySlices slices) {
          this.checkThread(chunkX, chunkZ, "Cannot load in entity section off-main");

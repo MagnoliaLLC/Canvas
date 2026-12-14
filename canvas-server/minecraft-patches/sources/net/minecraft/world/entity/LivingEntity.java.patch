@@ -373,7 +373,7 @@
 +        // Canvas start - only players push config
 +        List<? extends Entity> pushableEntities = collisionMode.onlyPlayersPushable() ?
 +            this.level().canvas$getIntersectingPlayers(this, this.getBoundingBox(), EntitySelector.pushableBy(this))
-+            : this.level().getPushableEntities(this, this.getBoundingBox());
++            : this.level().canvas$getPushableEntities(this, this.getBoundingBox(), maxCramming, this.level().paperConfig().collisions.maxEntityCollisions); // Canvas - optimize pushing
 +        // Canvas end - only players push config
          if (!pushableEntities.isEmpty()) {
              if (this.level() instanceof ServerLevel serverLevel) {

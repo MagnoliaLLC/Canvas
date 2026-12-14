@@ -16,7 +16,7 @@
      private final EntityList entities = new EntityList();
  
      public FullChunkStatus status;
-@@ -376,27 +_,50 @@
+@@ -376,27 +_,57 @@
          return ret;
      }
  
@@ -81,10 +81,17 @@
 +        this.canvas$byClass(classIndex, clazz).canvas$getMergeCandidates(item, box, into, predicate);
 +    }
 +    // Canvas end - optimize item merging
++
++    // Canvas start - optimize pushing
++    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
++                                              final int maxCramming, final int maxCollisions) {
++        return this.allEntities.canvas$getPushableEntities(except, box, into, predicate, maxCramming, maxCollisions);
++    }
++    // Canvas end - optimize pushing
  
      private static final class BasicEntityList<E extends Entity> {
  
-@@ -516,6 +_,68 @@
+@@ -516,6 +_,127 @@
                  this.entitiesBySection[sectionIndex] = null;
              }
          }
@@ -150,6 +157,65 @@
 +            }
 +        }
 +        // Canvas end - optimize item merging
++
++        // Canvas start - optimize pushing
++        public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
++                                                  final int maxCramming, final int maxCollisions) {
++            if (this.count == 0) {
++                return false;
++            }
++
++            // entities an earlier chunk added count toward cramming too
++            int nonPassengers = 0;
++            for (int i = 0, len = into.size(); i < len; ++i) {
++                if (!into.get(i).isPassenger()) {
++                    ++nonPassengers;
++                }
++            }
++
++            final int minSection = this.slices.minSection;
++            final int maxSection = this.slices.maxSection;
++
++            final int min = Math.clamp(Mth.floor(box.minY - 4.0) >> 4, minSection, maxSection);
++            final int max = Math.clamp(Mth.floor(box.maxY + 0.0) >> 4, minSection, maxSection);
++
++            final BasicEntityList<Entity>[] entitiesBySection = this.entitiesBySection;
++
++            for (int section = min; section <= max; ++section) {
++                final BasicEntityList<Entity> list = entitiesBySection[section - minSection];
++
++                if (list == null) {
++                    continue;
++                }
++
++                final Entity[] storage = list.storage;
++
++                for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
++                    final Entity entity = storage[i];
++
++                    if (entity == null || entity == except || !entity.getBoundingBox().intersects(box)) {
++                        continue;
++                    }
++
++                    if (predicate != null && !predicate.test(entity)) {
++                        continue;
++                    }
++
++                    into.add(entity);
++                    if (!entity.isPassenger()) {
++                        ++nonPassengers;
++                    }
++
++                    // pushing reads no further once it has every entity it pushes and enough to cram
++                    if (into.size() >= maxCollisions && nonPassengers >= maxCramming) {
++                        return true;
++                    }
++                }
++            }
++
++            return false;
++        }
++        // Canvas end - optimize pushing
  
          public void getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
              if (this.count == 0) {
