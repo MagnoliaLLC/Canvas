@@ -13617,7 +13617,7 @@ index 4885d55afc6775386fd496a75bf2f4e02dcf0559..499675916953ed3900711aa1721582ba
          if (!this.haveTestsStarted()) {
              this.startTests(level);
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..e36873d7c1d3e4675bd658a8c7df21906b4cdc85 100644
+index 4e79dcc1d105b63b2c01b44ffea2981176644c9a..bde370ee15c1df3f056a191d9f3513ac04e01e6e 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -65,7 +65,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {

@@ -5,7 +5,7 @@ Subject: [PATCH] Batch Connection Packet Writes
 
 
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..78e8780d364b05b64e45cedb02ff8ea3f1a90809 100644
+index bde370ee15c1df3f056a191d9f3513ac04e01e6e..4907ef2bbb1f2d1b4cffd2bfef814fbad7cfea43 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -482,6 +482,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
