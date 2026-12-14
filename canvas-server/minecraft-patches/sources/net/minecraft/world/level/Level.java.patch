@@ -215,10 +215,26 @@
          regionizedWorldData.setTickingBlockEntities(false); // Folia - region threading
      }
  
-@@ -2059,6 +_,35 @@
+@@ -2059,6 +_,51 @@
      public List<Entity> getPushableEntities(final Entity pusher, final AABB boundingBox) {
          return this.getEntities(pusher, boundingBox, EntitySelector.pushableBy(pusher));
      }
++
++    // Canvas start - optimize pushing
++    public List<Entity> canvas$getPushableEntities(final Entity pusher, final AABB boundingBox, final int maxCramming, final int maxCollisions) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread((ServerLevel)this, boundingBox, "Cannot getEntities asynchronously");
++        final Predicate<Entity> predicate = EntitySelector.pushableBy(pusher);
++        final List<Entity> ret = new java.util.ArrayList<>();
++
++        // dragon parts come after every entity, past where a stopped walk ends
++        if (!((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this).moonrise$getEntityLookup().canvas$getPushableEntities(pusher, boundingBox, ret, predicate, maxCramming, maxCollisions)) {
++            ca.spottedleaf.moonrise.common.PlatformHooks.get().addToGetEntities((Level)(Object)this, pusher, boundingBox, predicate, ret);
++        }
++
++        return ret;
++    }
++    // Canvas end - optimize pushing
++
 +    // Canvas start - only players push config
 +
 +    public it.unimi.dsi.fastutil.objects.ObjectArrayList<net.minecraft.server.level.ServerPlayer> canvas$getIntersectingPlayers(Entity calling, AABB boundingBox, Predicate<Entity> predicate) {
