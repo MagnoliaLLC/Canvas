@@ -522,10 +522,10 @@ index 4be1a5041f14024376f8b1914cee2c8b329655cc..4c5ff3f64cfc7b0231c439ff6b877603
              this.flushDelayedTicketOps();
 diff --git a/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java b/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..ccbfe9f0ddcbcde750cc72e4610ac3e8e3b07f42
+index 0000000000000000000000000000000000000000..f03d0d686e61a308cb45be8c702c0a6961dc77f4
 --- /dev/null
 +++ b/io/canvasmc/canvas/extendedview/ExtendedViewDistance.java
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,279 @@
 +package io.canvasmc.canvas.extendedview;
 +
 +import ca.spottedleaf.concurrentutil.util.Priority;
@@ -640,7 +640,8 @@ index 0000000000000000000000000000000000000000..ccbfe9f0ddcbcde750cc72e4610ac3e8
 +                final SerializableChunkData data = SerializableChunkData.parse(
 +                    this.world,
 +                    this.world.palettedContainerFactory(),
-+                    upgraded
++                    upgraded,
++                    true
 +                );
 +
 +                //noinspection ConstantValue - the data is nullable, stfu IntelliJ
@@ -806,10 +807,10 @@ index 0000000000000000000000000000000000000000..ccbfe9f0ddcbcde750cc72e4610ac3e8
 +}
 diff --git a/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java b/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..7edfda584639da8440977dfa259a521813bb4324
+index 0000000000000000000000000000000000000000..734df54beab66a42fe32469186b443d84afaddf2
 --- /dev/null
 +++ b/io/canvasmc/canvas/extendedview/PacketConstructorUtils.java
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,539 @@
 +package io.canvasmc.canvas.extendedview;
 +
 +import ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk;
@@ -821,12 +822,14 @@ index 0000000000000000000000000000000000000000..7edfda584639da8440977dfa259a5218
 +import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 +import net.minecraft.server.level.ServerLevel;
 +import net.minecraft.tags.BlockTags;
++import net.minecraft.util.BitStorage;
 +import net.minecraft.world.level.block.Blocks;
 +import net.minecraft.world.level.block.state.BlockState;
 +import net.minecraft.world.level.chunk.ChunkAccess;
 +import net.minecraft.world.level.chunk.DataLayer;
 +import net.minecraft.world.level.chunk.GlobalPalette;
 +import net.minecraft.world.level.chunk.LevelChunkSection;
++import net.minecraft.world.level.chunk.MissingPaletteEntryException;
 +import net.minecraft.world.level.chunk.Palette;
 +import net.minecraft.world.level.chunk.PalettedContainer;
 +import net.minecraft.world.level.chunk.storage.SerializableChunkData;
@@ -838,6 +841,7 @@ index 0000000000000000000000000000000000000000..7edfda584639da8440977dfa259a5218
 +    public static final int MASK_SIZE = 4096; // 16^3
 +    private static final int MASK_LONGS = MASK_SIZE >>> 6;
 +    private static final int INNER_ROW = 0x7FFE; // x 1 to 14
++    private static final int MAX_WORD_PASSES = 32;
 +    // one per builder thread, unpacking overwrites all of it
 +    private static final ThreadLocal<int[][]> ID_SCRATCH = new ThreadLocal<>();
 +
@@ -948,7 +952,7 @@ index 0000000000000000000000000000000000000000..7edfda584639da8440977dfa259a5218
 +            }
 +
 +            if (recount) {
-+                section.recalcBlockCounts();
++                countBlocks(section);
 +            } else if (emptied != 0) {
 +                section.canvas$emptiedPlainBlocks(emptied);
 +            }
@@ -1062,6 +1066,140 @@ index 0000000000000000000000000000000000000000..7edfda584639da8440977dfa259a5218
 +            || state.isRandomlyTicking()
 +            || !state.getFluidState().isEmpty()
 +            || ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.isSpecialCollidingBlock(state);
++    }
++
++    // recalcBlockCounts, but only the two counts the chunk packet writes
++    public static void countBlocks(final LevelChunkSection section) {
++        if (!section.maybeHas((final BlockState state) -> !state.isAir())) {
++            section.canvas$setPacketCounts(0, 0);
++            return;
++        }
++
++        final PalettedContainer.Data<BlockState> data = section.getStates().data;
++        final Palette<BlockState> palette = data.palette();
++        final BitStorage storage = data.storage();
++        final int size = storage.getSize();
++        final int paletteSize = palette.getSize();
++
++        if (paletteSize == 1) {
++            section.canvas$setPacketCounts(size, palette.valueFor(0).getFluidState().isEmpty() ? 0 : size);
++            return;
++        }
++
++        if (palette instanceof GlobalPalette<BlockState>) {
++            int nonEmpty = 0;
++            int fluid = 0;
++            for (int pos = 0; pos < size; ++pos) {
++                final BlockState state = palette.valueFor(storage.get(pos));
++                if (!state.isAir()) {
++                    ++nonEmpty;
++                    if (!state.getFluidState().isEmpty()) {
++                        ++fluid;
++                    }
++                }
++            }
++
++            section.canvas$setPacketCounts(nonEmpty, fluid);
++            return;
++        }
++
++        final PackedWords words = new PackedWords(storage);
++        // a corrupt id throws, as recalcBlockCounts would
++        if (paletteSize < (1 << storage.getBits())) {
++            final int missing = words.firstAtLeast(paletteSize);
++            if (missing >= 0) {
++                throw new MissingPaletteEntryException(missing);
++            }
++        }
++
++        int nonEmpty = size;
++        int fluid = 0;
++        int passes = 0;
++        for (int id = 0; id < paletteSize; ++id) {
++            final BlockState state = palette.valueFor(id);
++            final boolean air = state.isAir();
++            if (!air && state.getFluidState().isEmpty()) {
++                continue;
++            }
++
++            if (++passes > MAX_WORD_PASSES) {
++                // one full count is cheaper than this many passes
++                section.recalcBlockCounts();
++                return;
++            }
++
++            if (air) {
++                nonEmpty -= words.count(id);
++            } else {
++                fluid += words.count(id);
++            }
++        }
++
++        section.canvas$setPacketCounts(nonEmpty, fluid);
++    }
++
++    private static final class PackedWords {
++        private final long[] raw;
++        private final int bits;
++        private final long ones;
++        private final long low;
++        private final long high;
++        private final long lastHigh;
++
++        private PackedWords(final BitStorage storage) {
++            this.raw = storage.getRaw();
++            this.bits = storage.getBits();
++            final int valuesPerLong = 64 / this.bits;
++            long ones = 0L;
++            for (int i = 0; i < valuesPerLong; ++i) {
++                ones |= 1L << (i * this.bits);
++            }
++            this.ones = ones;
++            this.high = ones << (this.bits - 1);
++            this.low = this.high - ones;
++            // the last word may hold fewer values than fit
++            final int lastValues = storage.getSize() - (this.raw.length - 1) * valuesPerLong;
++            this.lastHigh = lastValues == valuesPerLong ? this.high : this.high & ((1L << (lastValues * this.bits)) - 1L);
++        }
++
++        private int count(final int id) {
++            final long target = this.ones * id;
++            final int last = this.raw.length - 1;
++            int count = Long.bitCount(this.zeroLanes(this.raw[last] ^ target) & this.lastHigh);
++            for (int i = 0; i < last; ++i) {
++                count += Long.bitCount(this.zeroLanes(this.raw[i] ^ target));
++            }
++
++            return count;
++        }
++
++        private int firstAtLeast(final int bound) {
++            final long add = this.ones * ((1 << this.bits) - bound);
++            final int last = this.raw.length - 1;
++            for (int i = 0; i < last; ++i) {
++                final long carry = this.carryLanes(this.raw[i], add);
++                if (carry != 0L) {
++                    return this.laneAt(this.raw[i], carry);
++                }
++            }
++
++            final long carry = this.carryLanes(this.raw[last], add) & this.lastHigh;
++            return carry == 0L ? -1 : this.laneAt(this.raw[last], carry);
++        }
++
++        // high bits of the lanes that are zero, no lane carries into the next
++        private long zeroLanes(final long value) {
++            return ~(((value & this.low) + this.low) | value) & this.high;
++        }
++
++        // high bits of the lanes at or above bound, the ones adding 2^bits - bound carries out of
++        private long carryLanes(final long value, final long add) {
++            return ((value & add) | ((value ^ add) & ((value & this.low) + (add & this.low)))) & this.high;
++        }
++
++        private int laneAt(final long value, final long lanes) {
++            return (int)(value >>> (Long.numberOfTrailingZeros(lanes) - (this.bits - 1))) & ((1 << this.bits) - 1);
++        }
 +    }
 +
 +    private static @Nullable BlockState oreReplacement(final BlockState state) {
@@ -1631,10 +1769,10 @@ index 950cf78e4d7c87f288cb3469abb7c0505c222ebf..6ace1cc80f0d1c5d73113a14485e9095
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index 608b8659e18e6facec56275c661035bbe02199d8..b7110743b4e134b36c9baf2481052c8ad26f8c18 100644
+index 608b8659e18e6facec56275c661035bbe02199d8..65994f7e44e06e36025a3698f77070c2d0160189 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -45,6 +45,11 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -45,6 +45,16 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
          }
      }
      // Canvas end - optimize random tick
@@ -1642,7 +1780,61 @@ index 608b8659e18e6facec56275c661035bbe02199d8..b7110743b4e134b36c9baf2481052c8a
 +    public final void canvas$emptiedPlainBlocks(final int count) {
 +        this.nonEmptyBlockCount -= (short)count;
 +    }
++
++    public final void canvas$setPacketCounts(final int nonEmptyBlockCount, final int fluidCount) {
++        this.nonEmptyBlockCount = (short)nonEmptyBlockCount;
++        this.fluidCount = (short)fluidCount;
++    }
 +    // Canvas end - extended view distance
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
+@@ -67,8 +77,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+     }
+ 
+     public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write
++        // Canvas start - extended view distance
++        this(states, biomes, false);
++    }
++
++    public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes, final boolean packetOnly) {
++        // Canvas end - extended view distance
+         this.states = states;
+         this.biomes = biomes;
++        // Canvas start - extended view distance
++        if (packetOnly) {
++            io.canvasmc.canvas.extendedview.PacketConstructorUtils.countBlocks(this);
++            return;
++        }
++        // Canvas end - extended view distance
+         this.recalcBlockCounts();
+     }
+ 
+diff --git a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
+index 406951489739dc3ec728f92621d52ab8dd200e4f..feb7c16c5750a288489b82699f29d1ca5108ca08 100644
+--- a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
++++ b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
+@@ -229,6 +229,14 @@ public record SerializableChunkData(
+     public static SerializableChunkData parse(
+         final LevelHeightAccessor levelHeight, final PalettedContainerFactory containerFactory, final CompoundTag chunkData
+     ) {
++        // Canvas start - extended view distance
++        return parse(levelHeight, containerFactory, chunkData, false);
++    }
++
++    public static SerializableChunkData parse(
++        final LevelHeightAccessor levelHeight, final PalettedContainerFactory containerFactory, final CompoundTag chunkData, final boolean packetOnly
++    ) {
++        // Canvas end - extended view distance
+         net.minecraft.server.level.ServerLevel serverLevel = (net.minecraft.server.level.ServerLevel) levelHeight; // Paper - Anti-Xray This is is seemingly only called from ChunkMap, where, we have a server level. We'll fight this later if needed.
+         if (chunkData.getString("status").isEmpty()) {
+             return null;
+@@ -323,7 +331,7 @@ public record SerializableChunkData(
+                                 .getOrThrow(SerializableChunkData.ChunkReadException::new)
+                         )
+                         .ifPresent(noiseBiomes -> noiseBiomeChunkBuilder.addSection(y, (PalettedContainerRO<Holder<Biome>>)noiseBiomes));
+-                    section = new LevelChunkSection(blocks, biomes);
++                    section = new LevelChunkSection(blocks, biomes, packetOnly); // Canvas - extended view distance
+                 } else {
+                     section = null;
+                 }
