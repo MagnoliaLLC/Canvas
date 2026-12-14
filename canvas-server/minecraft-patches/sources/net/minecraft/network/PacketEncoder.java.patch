@@ -1,0 +1,17 @@
+--- a/net/minecraft/network/PacketEncoder.java
++++ b/net/minecraft/network/PacketEncoder.java
+@@ -56,6 +_,14 @@
+         }
+     }
+ 
++    // Canvas start - optimize packet framing
++    @Override
++    protected ByteBuf allocateBuffer(final ChannelHandlerContext ctx, final Packet<T> packet, final boolean preferDirect) throws Exception {
++        // leave room for the length, so the prepender need not copy the packet
++        return super.allocateBuffer(ctx, packet, preferDirect).setIndex(Varint21LengthFieldPrepender.MAX_VARINT21_BYTES, Varint21LengthFieldPrepender.MAX_VARINT21_BYTES);
++    }
++    // Canvas end - optimize packet framing
++
+     // Paper start
+     // packet size is encoded into 3-byte varint
+     private static final int MAX_FINAL_PACKET_SIZE = (1 << 21) - 1;
