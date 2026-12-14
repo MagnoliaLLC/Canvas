@@ -1,0 +1,15 @@
+--- a/net/minecraft/network/CompressionEncoder.java
++++ b/net/minecraft/network/CompressionEncoder.java
+@@ -88,10 +_,10 @@
+             // - Uncompressed
+             //    This is fairly obvious - we will then have one more than the uncompressed size.
+             final int initialBufferSize = msg.readableBytes() + 1;
+-            return com.velocitypowered.natives.util.MoreByteBufUtils.preferredBuffer(ctx.alloc(), this.compressor, initialBufferSize);
++            return com.velocitypowered.natives.util.MoreByteBufUtils.preferredBuffer(ctx.alloc(), this.compressor, initialBufferSize + Varint21LengthFieldPrepender.MAX_VARINT21_BYTES).setIndex(Varint21LengthFieldPrepender.MAX_VARINT21_BYTES, Varint21LengthFieldPrepender.MAX_VARINT21_BYTES); // Canvas - optimize packet framing
+         }
+ 
+-        return super.allocateBuffer(ctx, msg, preferDirect);
++        return super.allocateBuffer(ctx, msg, preferDirect).setIndex(Varint21LengthFieldPrepender.MAX_VARINT21_BYTES, Varint21LengthFieldPrepender.MAX_VARINT21_BYTES); // Canvas - optimize packet framing
+     }
+ 
+     @Override
