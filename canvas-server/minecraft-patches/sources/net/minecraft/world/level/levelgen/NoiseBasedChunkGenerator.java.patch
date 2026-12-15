@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
++++ b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
+@@ -246,7 +_,7 @@
+         // Paper end - Bukkit chunk generator callbacks
+         NoiseSettings noiseSettings = this.settings.value().noiseSettings().clampToHeightAccessor(chunk.getHeightAccessorForGeneration());
+         // Paper start - Bukkit chunk generator callbacks
+-        if (customGenerator != null && (noiseSettings.height() <= 0 || SharedConstants.debugVoidTerrain(chunk.getPos()))) {
++        if (customGenerator != null && (noiseSettings.height() <= 0 || SharedConstants.debugVoidTerrain(chunk.getPos()) || !customGenerator.shouldGenerateNoise(chunk))) { // Canvas - honor shouldGenerateNoise
+             return CompletableFuture.supplyAsync(() -> {
+                 customGenerator.fillFromNoise(chunk);
+                 customGenerator.buildSurface(chunk);
