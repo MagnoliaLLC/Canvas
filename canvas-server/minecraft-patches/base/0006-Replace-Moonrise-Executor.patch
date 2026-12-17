@@ -28,10 +28,10 @@ index e95f6aa3cb197e1de0d1f82b59cf5741e91cb91e..2938677a395227e5404a1781f93e8fb2
              private volatile boolean halt;
 diff --git a/io/canvasmc/canvas/world/chunk_system/BalancedChunkSystem.java b/io/canvasmc/canvas/world/chunk_system/BalancedChunkSystem.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..231488d36e6fc04702efd8a8223de5093a9097af
+index 0000000000000000000000000000000000000000..de5ab54c207ffccbf57f9e863a55b4057d13c8cc
 --- /dev/null
 +++ b/io/canvasmc/canvas/world/chunk_system/BalancedChunkSystem.java
-@@ -0,0 +1,563 @@
+@@ -0,0 +1,569 @@
 +package io.canvasmc.canvas.world.chunk_system;
 +
 +import ca.spottedleaf.concurrentutil.executor.PrioritisedExecutor;
@@ -42,7 +42,6 @@ index 0000000000000000000000000000000000000000..231488d36e6fc04702efd8a8223de509
 +import ca.spottedleaf.concurrentutil.util.LazyRunnable;
 +import ca.spottedleaf.concurrentutil.util.Priority;
 +import java.time.Duration;
-+import java.util.Arrays;
 +import java.util.concurrent.ThreadFactory;
 +import java.util.concurrent.TimeUnit;
 +import java.util.concurrent.atomic.AtomicLong;
@@ -85,16 +84,23 @@ index 0000000000000000000000000000000000000000..231488d36e6fc04702efd8a8223de509
 +        }
 +    }
 +
-+    public Thread[] getAliveThreads() {
-+        final WorkerThread[] threads = this.aliveThreads.getArray();
++    private static Thread[] getThreads(final COWArrayList<WorkerThread> workers) {
++        final WorkerThread[] array = workers.getArray();
++        final Thread[] ret = new Thread[array.length];
 +
-+        return Arrays.copyOf(threads, threads.length, Thread[].class);
++        for (int i = 0; i < array.length; ++i) {
++            ret[i] = array[i].thread;
++        }
++
++        return ret;
++    }
++
++    public Thread[] getAliveThreads() {
++        return getThreads(this.aliveThreads);
 +    }
 +
 +    public Thread[] getCoreThreads() {
-+        final WorkerThread[] threads = this.threads.getArray();
-+
-+        return Arrays.copyOf(threads, threads.length, Thread[].class);
++        return getThreads(this.threads);
 +    }
 +
 +    /**
