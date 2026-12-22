@@ -1,6 +1,6 @@
 --- a/io/papermc/paper/threadedregions/TickRegionScheduler.java
 +++ b/io/papermc/paper/threadedregions/TickRegionScheduler.java
-@@ -199,6 +_,12 @@
+@@ -198,6 +_,12 @@
          else {
              LOGGER.error("Global region failed to {}:", failureTo, thrown);
          }
@@ -13,7 +13,7 @@
  
          // now we can generate the crash report and halt the server
          reportAndHaltServer(thrown, "Region Failure", (report) -> {
-@@ -212,6 +_,7 @@
+@@ -211,6 +_,7 @@
              regionSpecificInfo.setDetail("Id", handle.id);
              regionSpecificInfo.setDetail("Is Non-Schedulable", handle.isMarkedAsNonSchedulable());
              regionSpecificInfo.setDetail("Has Intermediate Tasks", handle.hasTasks());
@@ -21,16 +21,17 @@
  
              if (handle instanceof TickRegions.ConcreteRegionTickHandle concrete && concrete.region != null) {
                  regionSpecificInfo.setDetail("Region", concrete.region.region.toString());
-@@ -270,6 +_,8 @@
+@@ -260,6 +_,9 @@
              throw new IllegalStateException("Trying to double unset ticking region!");
          }
          tickThreadRunner.currentTickingRegion = region;
 +        tickThreadRunner.canvas$lastChunkSource = null; // Canvas - reduce chunk lookups
 +        tickThreadRunner.canvas$lastChunk = null; // Canvas - reduce chunk lookups
++        tickThreadRunner.canvas$forgetOwnedSections(); // Canvas - optimize thread check
          if (region != null) {
              tickThreadRunner.currentTickingWorldRegionizedData = region.regioniser.world.worldRegionData.get();
          } else {
-@@ -384,6 +_,11 @@
+@@ -374,6 +_,40 @@
          public ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> currentTickingRegion;
          public RegionizedWorldData currentTickingWorldRegionizedData;
          public SchedulableTick currentTickingTask;
@@ -39,6 +40,35 @@
 +        public net.minecraft.server.level.ServerChunkCache canvas$lastChunkSource; // Canvas - reduce chunk lookups
 +        public long canvas$lastChunkPos; // Canvas - reduce chunk lookups
 +        public net.minecraft.world.level.chunk.LevelChunk canvas$lastChunk; // Canvas - reduce chunk lookups
++        // Canvas start - optimize thread check
++        private static final long NO_SECTION = Long.MAX_VALUE;
++
++        // the sections the ticking region was found to own, which it cannot lose before its tick ends
++        private final long[] canvas$ownedSections = new long[8 * 8];
++
++        private void canvas$forgetOwnedSections() {
++            java.util.Arrays.fill(this.canvas$ownedSections, NO_SECTION);
++        }
++
++        public boolean canvas$ownsSection(final ThreadedRegionizer<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> regioniser,
++                                          final int sectionX, final int sectionZ) {
++            final ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> region = this.currentTickingRegion;
++            if (region.regioniser != regioniser) {
++                return false;
++            }
++
++            final long sectionKey = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(sectionX, sectionZ);
++            final int index = (sectionX & 7) | ((sectionZ & 7) << 3);
++            if (this.canvas$ownedSections[index] == sectionKey) {
++                return true;
++            }
++            if (regioniser.getRegionAtUnsynchronised(sectionX << regioniser.sectionChunkShift, sectionZ << regioniser.sectionChunkShift) != region) {
++                return false;
++            }
++            this.canvas$ownedSections[index] = sectionKey;
++            return true;
++        }
++        // Canvas end - optimize thread check
  
          public TickThreadRunner(final ThreadGroup group, final Runnable run, final String name) {
              super(group, run, name);

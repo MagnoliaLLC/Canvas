@@ -1065,7 +1065,7 @@ index 32d2a05a5926d73960f45b5a8270a180adff37a8..129b0180c14bd48984ebf5182239ccb4
          this.tickConnections();
  
 diff --git a/io/papermc/paper/threadedregions/TickRegionScheduler.java b/io/papermc/paper/threadedregions/TickRegionScheduler.java
-index c3fd9244f57d776ad1d2212296f7915a3775813d..2b1321f9baa405ffc0ce2e629d0bc0f40ad0d36c 100644
+index 09e165a66a7d4d9e7fe9e48251019c4364323235..25d00136a894eadf88a2bca1a2fdf09a39f33cba 100644
 --- a/io/papermc/paper/threadedregions/TickRegionScheduler.java
 +++ b/io/papermc/paper/threadedregions/TickRegionScheduler.java
 @@ -457,6 +457,23 @@ public final class TickRegionScheduler {
