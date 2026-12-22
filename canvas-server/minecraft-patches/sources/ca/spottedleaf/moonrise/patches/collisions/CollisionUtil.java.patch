@@ -1,6 +1,6 @@
 --- a/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
 +++ b/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
-@@ -393,6 +_,12 @@
+@@ -393,6 +_,23 @@
      }
  
      public static boolean voxelShapeIntersectNoEmpty(final VoxelShape voxel, final AABB aabb) {
@@ -10,9 +10,35 @@
 +    // Canvas start - optimize supporting block search
 +    public static boolean voxelShapeIntersectNoEmpty(final VoxelShape voxel, final double minX, final double minY, final double minZ,
 +                                                     final double maxX, final double maxY, final double maxZ) {
++        // Canvas start - optimize collisions
++        return voxelShapeIntersectNoEmpty(voxel, 0.0, 0.0, 0.0, minX, minY, minZ, maxX, maxY, maxZ);
++    }
++
++    /**
++     * Answers as {@code voxel.move(dx, dy, dz)} would, without making the moved shape
++     */
++    public static boolean voxelShapeIntersectNoEmpty(final VoxelShape voxel, final double dx, final double dy, final double dz,
++                                                     final double minX, final double minY, final double minZ,
++                                                     final double maxX, final double maxY, final double maxZ) {
++        // Canvas end - optimize collisions
          if (voxel.isEmpty()) {
              return false;
          }
+@@ -400,9 +_,11 @@
+         // note: this function assumes that for any i in coords that coord[i + 1] - coord[i] > COLLISION_EPSILON is true
+ 
+         // offsets that should be applied to coords
+-        final double off_x = ((CollisionVoxelShape)voxel).moonrise$offsetX();
+-        final double off_y = ((CollisionVoxelShape)voxel).moonrise$offsetY();
+-        final double off_z = ((CollisionVoxelShape)voxel).moonrise$offsetZ();
++        // Canvas start - optimize collisions
++        final double off_x = ((CollisionVoxelShape)voxel).moonrise$offsetX() + dx;
++        final double off_y = ((CollisionVoxelShape)voxel).moonrise$offsetY() + dy;
++        final double off_z = ((CollisionVoxelShape)voxel).moonrise$offsetZ() + dz;
++        // Canvas end - optimize collisions
+ 
+         final double[] coords_x = ((CollisionVoxelShape)voxel).moonrise$rootCoordinatesX();
+         final double[] coords_y = ((CollisionVoxelShape)voxel).moonrise$rootCoordinatesY();
 @@ -427,7 +_,7 @@
  
          final int floor_min_x = Math.max(
@@ -100,3 +126,31 @@
  
                                  if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape()) {
                                      continue;
+@@ -2071,12 +_,14 @@
+                                         continue;
+                                     }
+ 
+-                                    // TODO perform intersection check using moved aabb instead of moved blockCollision so we can avoid the call?
+-                                    final VoxelShape blockCollisionOffset = blockCollision.move((double)blockX, (double)blockY, (double)blockZ);
+-
+-                                    if (!voxelShapeIntersectNoEmpty(blockCollisionOffset, aabb)) {
++                                    // Canvas start - optimize collisions
++                                    if (!voxelShapeIntersectNoEmpty(
++                                        blockCollision, (double)blockX, (double)blockY, (double)blockZ,
++                                        aabb.minX, aabb.minY, aabb.minZ, aabb.maxX, aabb.maxY, aabb.maxZ
++                                    )) {
+                                         continue;
+                                     }
++                                    // Canvas end - optimize collisions
+ 
+                                     if (predicate != null) {
+                                         if (!predicate.test(blockData, mutablePos)) {
+@@ -2088,7 +_,7 @@
+                                         return true;
+                                     } else {
+                                         ret = true;
+-                                        intoVoxel.add(blockCollisionOffset);
++                                        intoVoxel.add(blockCollision.move((double)blockX, (double)blockY, (double)blockZ)); // Canvas - optimize collisions
+                                         continue;
+                                     }
+                                 }
