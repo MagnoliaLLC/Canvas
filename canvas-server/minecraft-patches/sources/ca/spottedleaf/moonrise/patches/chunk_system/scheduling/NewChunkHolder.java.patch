@@ -11,7 +11,7 @@
 +        // Canvas start - optimize chunk status
 +        final net.minecraft.world.level.chunk.LevelChunk fullChunk = this.canvas$fullChunk;
 +        if (fullChunk != null) {
-+            fullChunk.canvas$fullStatus = to;
++            fullChunk.canvas$setFullStatus(to);
 +        }
 +        // Canvas end - optimize chunk status
      }

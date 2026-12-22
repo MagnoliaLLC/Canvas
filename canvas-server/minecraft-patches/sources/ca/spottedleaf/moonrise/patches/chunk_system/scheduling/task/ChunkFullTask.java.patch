@@ -6,7 +6,7 @@
              chunk.setFullStatus(chunkHolder::getChunkStatus);
 +            // Canvas start - optimize chunk status
 +            chunkHolder.canvas$fullChunk = chunk;
-+            chunk.canvas$fullStatus = chunkHolder.getChunkStatus();
++            chunk.canvas$setFullStatus(chunkHolder.getChunkStatus());
 +            // Canvas end - optimize chunk status
              try {
                  platformHooks.setCurrentlyLoading(this.chunkHolder.vanillaChunkHolder, chunk);

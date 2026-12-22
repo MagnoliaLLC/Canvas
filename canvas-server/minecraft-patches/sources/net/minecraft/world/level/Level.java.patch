@@ -18,7 +18,7 @@
  
          ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this).moonrise$getEntityLookup().getHardCollidingEntities(entity, box, ret, predicate);
  
-@@ -601,8 +_,13 @@
+@@ -606,8 +_,13 @@
          final int maxBlockZ = Mth.floor(aabb.maxZ + ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON) + 1;
  
          final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
@@ -34,7 +34,7 @@
          double selectedDistance = Double.MAX_VALUE;
          final Vec3 entityPos = entity.position();
  
-@@ -676,7 +_,7 @@
+@@ -681,7 +_,7 @@
                                  }
  
                                  final double distance = mutablePos.distToCenterSqr(entityPos);
@@ -43,7 +43,7 @@
                                      continue;
                                  }
  
-@@ -690,6 +_,7 @@
+@@ -695,6 +_,7 @@
  
                                  if (edgeCount == 0 || ((edgeCount != 1 || blockData.hasLargeCollisionShape()) && (edgeCount != 2 || blockData.getBlock() == Blocks.MOVING_PISTON))) {
                                      if (blockCollision == null) {
@@ -51,7 +51,7 @@
                                          blockCollision = blockData.getCollisionShape((Level)(Object)this, mutablePos, collisionShape);
  
                                          if (blockCollision.isEmpty()) {
-@@ -698,24 +_,41 @@
+@@ -703,24 +_,41 @@
                                      }
  
                                      // avoid VoxelShape#move by shifting the entity collision shape instead
@@ -98,7 +98,7 @@
                                      selectedDistance = distance;
                                      continue;
                                  }
-@@ -726,7 +_,17 @@
+@@ -731,7 +_,17 @@
              }
          }
  
@@ -117,7 +117,7 @@
      }
      // Paper end - optimise collisions
      // Paper start - getblock optimisations - cache world height/sections
-@@ -808,6 +_,12 @@
+@@ -813,6 +_,12 @@
       */
      @Override
      public Holder<Biome> getBiome(final int x, final int y, final int z) {
@@ -130,7 +130,7 @@
          final ChunkAccess chunk = this.getChunk(x >> 4, z >> 4, ChunkStatus.BIOMES, false);
  
          return chunk != null ? chunk.getBiome(x, y, z) : this.getUncachedBiome(x, y, z);
-@@ -1091,7 +_,7 @@
+@@ -1096,7 +_,7 @@
          if (worldData.captureBlockStates) { // Folia - region threading
              final CraftBlockState snapshot;
              if (!worldData.capturedBlockStates.containsKey(pos)) { // Folia - region threading
@@ -139,7 +139,7 @@
                  worldData.capturedBlockStates.put(pos.immutable(), snapshot); // Folia - region threading
                  captured = true;
              } else {
-@@ -1183,7 +_,7 @@
+@@ -1188,7 +_,7 @@
                  oldState.updateIndirectNeighbourShapes(this, pos, neighbourUpdateFlags, updateLimit - 1); // Don't call an event for the old block to limit event spam
                  boolean cancelledUpdates = false; // Paper - Fix block place logic
                  if (((ServerLevel)this).getCurrentWorldData().hasPhysicsEvent) { // Paper - BlockPhysicsEvent // Folia - region threading
@@ -148,7 +148,7 @@
                      cancelledUpdates = !event.callEvent(); // Paper - Fix block place logic
                  }
                  // CraftBukkit end
-@@ -1249,7 +_,9 @@
+@@ -1254,7 +_,9 @@
                  Block.dropResources(blockState, this, pos, blockEntity, source);
              } else {
                  Block.dropResources(blockState, this, pos, blockEntity, breaker, ItemStack.EMPTY, false); // Paper - Properly handle xp dropping
@@ -159,7 +159,14 @@
              }
              // Paper end - Add BlockBreakBlockEvent
          }
-@@ -1609,29 +_,36 @@
+@@ -1608,35 +_,32 @@
+         final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.getCurrentWorldData();
+         regionizedWorldData.setTickingBlockEntities(true);
+         regionizedWorldData.pushPendingTickingBlockEntities();
+-        List<TickingBlockEntity> blockEntityTickers = regionizedWorldData.getBlockEntityTickers();
++        final io.canvasmc.canvas.world.block.BlockEntityTickers blockEntityTickers = regionizedWorldData.getBlockEntityTickers(); // Canvas - optimize BE iteration
+         // Folia end - region threading
+ 
          // Paper - Fix MC-117075 use removeAll - remove iterator in favour of indexed for loop, ensuring compile error if something uses iter incorrectly
          boolean tickBlockEntities = regionizedWorldData.regionData.tickHandle.getTickManager().doesRunGameElements(); // Canvas - region threading
  
@@ -171,19 +178,17 @@
 -        // Paper end - Fix MC-117075 use removeAll
 +        // Canvas start - optimize BE iteration
 +        int tickedEntities = 0;
-+        int size = blockEntityTickers.size();
-+        int writeIdx = 0;
-+
-+        for (int readIdx = 0; readIdx < size; readIdx++) {
-+            TickingBlockEntity ticker = blockEntityTickers.get(readIdx);
++        for (int i = blockEntityTickers.nextAwake(0); i != -1; i = blockEntityTickers.nextAwake(i + 1)) {
++            final TickingBlockEntity ticker = blockEntityTickers.get(i);
 +
              if (ticker.isRemoved()) {
 -                toRemove.add(ticker); // Paper - Fix MC-117075 use removeAll
 -            } else if (tickBlockEntities && this.shouldTickBlocksAt(ticker.getPos())) {
++                blockEntityTickers.remove(i);
 +                continue;
 +            }
 +
-+            if (tickBlockEntities && ticker.getPos() != null) { // block entity sleeping
++            if (tickBlockEntities && blockEntityTickers.canTick(i)) {
                  ticker.tick();
 -                // Paper start - rewrite chunk system
                  if ((++tickedEntities & 7) == 0) {
@@ -191,26 +196,15 @@
 +                    this.moonrise$midTickTasks();
                  }
 -                // Paper end - rewrite chunk system
--            }
--        }
--
+             }
+         }
++        blockEntityTickers.compact();
+ 
 -        // Paper start - Fix MC-117075 use removeAll
 -        if (!toRemove.isEmpty()) {
 -            blockEntityTickers.removeAll(toRemove); // Folia - region threading
 -        }
 -        // Paper end - Fix MC-117075 use removeAll
-+            }
-+
-+            if (writeIdx != readIdx) {
-+                blockEntityTickers.set(writeIdx, ticker);
-+            }
-+            writeIdx++;
-+        }
-+
-+        if (writeIdx < size) {
-+            blockEntityTickers.subList(writeIdx, size).clear();
-+        }
-+
 +        // Canvas end - optimize BE iteration
          regionizedWorldData.setTickingBlockEntities(false); // Folia - region threading
      }

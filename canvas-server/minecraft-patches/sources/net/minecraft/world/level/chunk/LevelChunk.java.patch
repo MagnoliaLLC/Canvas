@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -88,12 +_,21 @@
+@@ -88,12 +_,32 @@
              return "<null>";
          }
      };
@@ -9,7 +9,18 @@
      private boolean loaded;
      private final ServerLevel level; // CraftBukkit - type
      private @Nullable Supplier<FullChunkStatus> fullStatus;
-+    public @Nullable FullChunkStatus canvas$fullStatus; // Canvas - optimize chunk status
++    // Canvas start - optimize chunk status
++    private @Nullable FullChunkStatus canvas$fullStatus;
++
++    public void canvas$setFullStatus(final FullChunkStatus fullStatus) {
++        this.canvas$fullStatus = fullStatus;
++        // Canvas start - optimize BE iteration
++        if (fullStatus.isOrAfter(FullChunkStatus.BLOCK_TICKING)) {
++            this.tickersInLevel.values().forEach(RebindableTickingBlockEntityWrapper::canvas$wake);
++        }
++        // Canvas end - optimize BE iteration
++    }
++    // Canvas end - optimize chunk status
 +    public volatile boolean canvas$fullChunk; // Canvas - reduce chunk lookups
 +    // Canvas start - optimize random tick
 +    private final io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$randomTickSchedule = new io.canvasmc.canvas.world.chunk.RandomTickSchedule(this.sections.length);
@@ -328,7 +339,7 @@
                      return result;
                  } else {
                      return null;
-@@ -927,6 +_,67 @@
+@@ -927,6 +_,72 @@
              this.blockEntity = blockEntity;
              this.ticker = ticker;
          }
@@ -349,6 +360,11 @@
 +        private static final byte STATE_INSIDE = 4;
 +        private byte canvas$worldBorderState = 0;
 +        private long canvas$lastBorderIdentifier = Long.MIN_VALUE; // last seen identifier for stationary borders
++
++        private boolean canvas$chunkCanTick() {
++            final FullChunkStatus fullStatus = LevelChunk.this.canvas$fullStatus;
++            return fullStatus == null || fullStatus.isOrAfter(FullChunkStatus.BLOCK_TICKING);
++        }
 +
 +        boolean canvas$isTicking() {
 +            if (this.canvas$isInsideWorldBorder()) {
@@ -396,7 +412,7 @@
  
          // Folia start - region threading
          @Override
-@@ -939,7 +_,7 @@
+@@ -939,8 +_,8 @@
          public void tick() {
              if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
                  BlockPos pos = this.blockEntity.getBlockPos();
@@ -405,23 +421,46 @@
                      try {
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
                          if (this.blockEntity.getType().isValid(blockState)) {
-@@ -1006,13 +_,19 @@
+                             this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
+@@ -1006,13 +_,41 @@
  
      public static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity {
          public TickingBlockEntity ticker;
 +        private @Nullable BlockPos cachedPos; // Canvas - optimize block entities
 +        private @Nullable BlockEntity blockEntityReference; // Canvas - optimize block entities
++        // Canvas start - optimize BE iteration
++        public io.canvasmc.canvas.world.block.@Nullable BlockEntityTickers canvas$tickers;
++        public int canvas$tickerIndex;
++
++        public void canvas$wake() {
++            if (this.canvas$tickers != null) {
++                this.canvas$tickers.wake(this.canvas$tickerIndex);
++            }
++        }
++
++        /**
++         * Returns false while a tick does nothing until the ticker is woken: its block entity sleeps, or its chunk doesn't tick blocks
++         */
++        public boolean canvas$canTick() {
++            return this.cachedPos != null && (!(this.ticker instanceof BoundTickingBlockEntity<?> boundTicker) || boundTicker.canvas$chunkCanTick());
++        }
++        // Canvas end - optimize BE iteration
  
          private RebindableTickingBlockEntityWrapper(final TickingBlockEntity ticker) {
              this.ticker = ticker;
 +            this.cachedPos = this.ticker.getPos(); // Canvas - optimize block entities
 +            this.blockEntityReference = ticker instanceof BoundTickingBlockEntity<?> boundTicker ? boundTicker.blockEntity : null; // Canvas - optimize block entities
++            if (this.blockEntityReference != null) this.blockEntityReference.canvas$tickWrapper = this; // Canvas - optimize BE iteration
          }
  
          public void rebind(final TickingBlockEntity ticker) {
              this.ticker = ticker;
 +            this.cachedPos = this.ticker.getPos(); // Canvas - optimize block entities
 +            this.blockEntityReference = ticker instanceof BoundTickingBlockEntity<?> boundTicker ? boundTicker.blockEntity : null; // Canvas - optimize block entities
++            // Canvas start - optimize BE iteration
++            if (this.blockEntityReference != null) this.blockEntityReference.canvas$tickWrapper = this;
++            this.canvas$wake();
++            // Canvas end - optimize BE iteration
          }
  
          // Folia start - region threading
