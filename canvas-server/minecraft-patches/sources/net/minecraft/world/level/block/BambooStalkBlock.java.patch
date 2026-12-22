@@ -1,5 +1,34 @@
 --- a/net/minecraft/world/level/block/BambooStalkBlock.java
 +++ b/net/minecraft/world/level/block/BambooStalkBlock.java
+@@ -62,9 +_,27 @@
+         return false;
+     }
+ 
++    // Canvas start - optimize collisions
++    private static final java.util.concurrent.atomic.AtomicReferenceArray<VoxelShape> CANVAS$MOVED_COLLISION_SHAPES = new java.util.concurrent.atomic.AtomicReferenceArray<>(16 * 16);
++
++    // the bits of the position's seed the offset is made of, see BlockBehaviour.Properties#offsetType
++    private static int canvas$offsetIndex(final BlockPos pos) {
++        final long seed = net.minecraft.util.Mth.getSeed(pos.getX(), 0, pos.getZ());
++        return (int) (seed & 15L | (seed >> 8 & 15L) << 4);
++    }
++    // Canvas end - optimize collisions
++
+     @Override
+     protected VoxelShape getCollisionShape(final BlockState state, final BlockGetter level, final BlockPos pos, final CollisionContext context) {
+-        return SHAPE_COLLISION.move(state.getOffset(pos));
++        // Canvas start - optimize collisions
++        final int offset = canvas$offsetIndex(pos);
++        VoxelShape shape = CANVAS$MOVED_COLLISION_SHAPES.get(offset);
++        if (shape == null) {
++            shape = SHAPE_COLLISION.move(state.getOffset(pos));
++            CANVAS$MOVED_COLLISION_SHAPES.set(offset, shape);
++        }
++        return shape;
++        // Canvas end - optimize collisions
+     }
+ 
+     @Override
 @@ -74,12 +_,17 @@
  
      @Override
