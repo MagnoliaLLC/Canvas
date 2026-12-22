@@ -35,7 +35,7 @@
      }
  
      @Override
-@@ -125,13 +_,24 @@
+@@ -125,26 +_,51 @@
          this.unpackLootTable(null);
          this.getItems().set(slot, itemStack);
          itemStack.limitSize(this.getMaxStackSize(itemStack));
@@ -61,7 +61,25 @@
  
      @Override
      protected Component getDefaultName() {
-@@ -144,7 +_,8 @@
+         return DEFAULT_NAME;
+     }
+ 
++    // Canvas start - optimize hoppers
++    @Override
++    public boolean canvas$tickWithoutState(final Level level) {
++        if (this.cooldownTime <= 1) {
++            return false;
++        }
++        // stays on cooldown, only count it down
++        this.cooldownTime--;
++        this.tickedGameTime = level.getRedstoneGameTime();
++        return true;
++    }
++    // Canvas end - optimize hoppers
++
+     public static void pushItemsTick(final Level level, final BlockPos pos, final BlockState state, final HopperBlockEntity entity) {
+         entity.cooldownTime--;
+         entity.tickedGameTime = level.getRedstoneGameTime(); // Folia - region threading
          if (!entity.isOnCooldown()) {
              entity.setCooldown(0);
              // Spigot start

@@ -412,13 +412,14 @@
  
          // Folia start - region threading
          @Override
-@@ -939,8 +_,8 @@
+@@ -939,8 +_,9 @@
          public void tick() {
              if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
                  BlockPos pos = this.blockEntity.getBlockPos();
 -                if (LevelChunk.this.isTicking(pos)) {
 +                if (canvas$isTicking()) { // Canvas - optimize block entities
                      try {
++                        if (this.blockEntity.canvas$tickWithoutState(LevelChunk.this.level)) return; // Canvas - optimize hoppers
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
                          if (this.blockEntity.getType().isValid(blockState)) {
                              this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);

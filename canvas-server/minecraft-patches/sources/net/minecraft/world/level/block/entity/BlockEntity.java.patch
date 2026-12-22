@@ -12,7 +12,7 @@
      }
  
      protected static void setChanged(final Level level, final BlockPos worldPosition, final BlockState blockState) {
-@@ -250,14 +_,21 @@
+@@ -250,14 +_,30 @@
          return this.remove;
      }
  
@@ -31,6 +31,15 @@
          this.remove = false;
      }
  
++    // Canvas start - optimize hoppers
++    /**
++     * Ticks without the block state while the tick would not use it, returns false if it needs the full tick
++     */
++    public boolean canvas$tickWithoutState(final Level level) {
++        return false;
++    }
++    // Canvas end - optimize hoppers
++
      public void preRemoveSideEffects(final BlockPos pos, final BlockState state) {
          if (this instanceof Container container && this.level != null) {
              Containers.dropContents(this.level, pos, container);
