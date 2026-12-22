@@ -97,7 +97,7 @@
 -    private final List<TickingBlockEntity> pendingBlockEntityTickers = new ArrayList<>();
 -    private final List<TickingBlockEntity> blockEntityTickers = new ArrayList<>();
 +    private final List<TickingBlockEntity> pendingBlockEntityTickers = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(); // Canvas - optimized collection
-+    private final List<TickingBlockEntity> blockEntityTickers = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(); // Canvas - optimized collection
++    private final io.canvasmc.canvas.world.block.BlockEntityTickers blockEntityTickers = new io.canvasmc.canvas.world.block.BlockEntityTickers(); // Canvas - optimize BE iteration
      private boolean tickingBlockEntities;
  
      // time
@@ -175,3 +175,33 @@
      }
  
      public NearbyPlayers getNearbyPlayers() {
+@@ -908,20 +_,26 @@
+     public void addBlockEntityTicker(final @NonNull TickingBlockEntity ticker) {
+         TickThread.ensureTickThread(this.world, ticker.getPos(), "Tile entity must be owned by current region");
+ 
+-        (this.tickingBlockEntities ? this.pendingBlockEntityTickers : this.blockEntityTickers).add(ticker);
++        // Canvas start - optimize BE iteration
++        if (this.tickingBlockEntities) {
++            this.pendingBlockEntityTickers.add(ticker);
++        } else {
++            this.blockEntityTickers.add(ticker);
++        }
++        // Canvas end - optimize BE iteration
+     }
+ 
+     public void setTickingBlockEntities(final boolean to) {
+         this.tickingBlockEntities = to; // Canvas - region threading
+     }
+ 
+-    public List<TickingBlockEntity> getBlockEntityTickers() {
++    public io.canvasmc.canvas.world.block.BlockEntityTickers getBlockEntityTickers() { // Canvas - optimize BE iteration
+         return this.blockEntityTickers;
+     }
+ 
+     public void pushPendingTickingBlockEntities() {
+         if (!this.pendingBlockEntityTickers.isEmpty()) {
+-            this.blockEntityTickers.addAll(this.pendingBlockEntityTickers);
++            this.pendingBlockEntityTickers.forEach(this.blockEntityTickers::add); // Canvas - optimize BE iteration
+             this.pendingBlockEntityTickers.clear();
+         }
+     }

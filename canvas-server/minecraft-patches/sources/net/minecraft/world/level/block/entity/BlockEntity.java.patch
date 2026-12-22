@@ -12,6 +12,28 @@
      }
  
      protected static void setChanged(final Level level, final BlockPos worldPosition, final BlockState blockState) {
+@@ -250,14 +_,21 @@
+         return this.remove;
+     }
+ 
++    public net.minecraft.world.level.chunk.LevelChunk.@Nullable RebindableTickingBlockEntityWrapper canvas$tickWrapper; // Canvas - optimize BE iteration
++
+     public void setRemoved() {
+         this.remove = true;
++        // Canvas start - optimize BE iteration
++        if (this.canvas$tickWrapper != null) {
++            this.canvas$tickWrapper.canvas$wake();
++        }
++        // Canvas end - optimize BE iteration
+     }
+ 
+     public void clearRemoved() {
+         this.remove = false;
+     }
+ 
+     public void preRemoveSideEffects(final BlockPos pos, final BlockState state) {
+         if (this instanceof Container container && this.level != null) {
+             Containers.dropContents(this.level, pos, container);
 @@ -373,7 +_,7 @@
  
      // CraftBukkit start - add method
