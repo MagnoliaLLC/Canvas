@@ -1,0 +1,38 @@
+--- a/src/main/java/ca/spottedleaf/moonrise/common/util/TickThread.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/util/TickThread.java
+@@ -278,7 +_,13 @@
+         if (region == null) {
+             return thread instanceof RegionShutdownThread; // Canvas - optimize thread check
+         }
+-        return ((net.minecraft.server.level.ServerLevel)world).regioniser.getRegionAtUnsynchronised(chunkX, chunkZ) == region;
++        // Canvas start - optimize thread check
++        final ThreadedRegionizer<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> regioniser = ((net.minecraft.server.level.ServerLevel)world).regioniser;
++        if (thread instanceof TickRegionScheduler.TickThreadRunner threadRunner) {
++            return threadRunner.canvas$ownsSection(regioniser, chunkX >> regioniser.sectionChunkShift, chunkZ >> regioniser.sectionChunkShift);
++        }
++        return regioniser.getRegionAtUnsynchronised(chunkX, chunkZ) == region;
++        // Canvas end - optimize thread check
+     }
+ 
+     public static boolean isTickThreadFor(final Level world, final AABB aabb) {
+@@ -336,6 +_,20 @@
+         final int maxSectionX = toChunkX >> shift;
+         final int minSectionZ = fromChunkZ >> shift;
+         final int maxSectionZ = toChunkZ >> shift;
++
++        // Canvas start - optimize thread check
++        if (thread instanceof TickRegionScheduler.TickThreadRunner threadRunner) {
++            final ThreadedRegionizer<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> regioniser = ((net.minecraft.server.level.ServerLevel)world).regioniser;
++            for (int secZ = minSectionZ; secZ <= maxSectionZ; ++secZ) {
++                for (int secX = minSectionX; secX <= maxSectionX; ++secX) {
++                    if (!threadRunner.canvas$ownsSection(regioniser, secX, secZ)) {
++                        return false;
++                    }
++                }
++            }
++            return true;
++        }
++        // Canvas end - optimize thread check
+ 
+         for (int secZ = minSectionZ; secZ <= maxSectionZ; ++secZ) {
+             for (int secX = minSectionX; secX <= maxSectionX; ++secX) {
