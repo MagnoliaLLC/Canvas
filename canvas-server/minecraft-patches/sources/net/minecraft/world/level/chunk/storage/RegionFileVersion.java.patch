@@ -1,6 +1,13 @@
 --- a/net/minecraft/world/level/chunk/storage/RegionFileVersion.java
 +++ b/net/minecraft/world/level/chunk/storage/RegionFileVersion.java
-@@ -34,7 +_,7 @@
+@@ -28,13 +_,13 @@
+     );
+     public static final RegionFileVersion VERSION_DEFLATE = register(
+         new RegionFileVersion(
+-            2, "deflate", in -> new FastBufferedInputStream(new InflaterInputStream(in)), out -> new BufferedOutputStream(new DeflaterOutputStream(out))
++            2, "deflate", in -> new FastBufferedInputStream(new InflaterInputStream(in)), io.canvasmc.canvas.world.chunk.LibdeflateOutputStream::wrap // Canvas - optimize chunk saving
+         )
+     );
      public static final RegionFileVersion VERSION_NONE = register(new RegionFileVersion(3, "none", FastBufferedInputStream::new, BufferedOutputStream::new));
      public static final RegionFileVersion VERSION_LZ4 = register(
          new RegionFileVersion(
