@@ -1720,7 +1720,7 @@ index 88d9ac8adf6059092a498bc823d1b8ad32dc6398..6911a80dfc261209ce5cf6b2d9f2d4b8
          // Canvas start - region threading
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index dcff1c7d067cf8d3c27584cdafba1e2c1a4a34fc..a5eafef348a2c03ced1427e5913b0866ad45eaaf 100644
+index b91b9137e5fc80b9eee23a3358b9bd5e96524158..d5c583c8d44cbdfd05f0e6b94541eeee2cd368da 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -374,6 +374,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -1751,10 +1751,10 @@ index dcff1c7d067cf8d3c27584cdafba1e2c1a4a34fc..a5eafef348a2c03ced1427e5913b0866
  
      // Folia start - region threading
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index 950cf78e4d7c87f288cb3469abb7c0505c222ebf..6ace1cc80f0d1c5d73113a14485e90953e6fb7b9 100644
+index baf694449191a75b69db22bfef425a80730a5a2a..8aad14485366946ed6b0d6f572e9ce5c38ac75c3 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -824,6 +824,13 @@ public abstract class BlockBehaviour implements FeatureElement {
+@@ -849,6 +849,13 @@ public abstract class BlockBehaviour implements FeatureElement {
          public final boolean isAir() { // Paper - Perf: Final for inlining
              return this.isAir;
          }
@@ -1769,7 +1769,7 @@ index 950cf78e4d7c87f288cb3469abb7c0505c222ebf..6ace1cc80f0d1c5d73113a14485e9095
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index 608b8659e18e6facec56275c661035bbe02199d8..65994f7e44e06e36025a3698f77070c2d0160189 100644
+index a8ff35ab2f87a89f3309a4a0407a9a2148d70d59..bfa73cc36a6cf8bc3abc9f6b6995e46b8ce3c89e 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
 @@ -45,6 +45,16 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
@@ -1811,7 +1811,7 @@ index 608b8659e18e6facec56275c661035bbe02199d8..65994f7e44e06e36025a3698f77070c2
      }
  
 diff --git a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
-index 406951489739dc3ec728f92621d52ab8dd200e4f..feb7c16c5750a288489b82699f29d1ca5108ca08 100644
+index a1fb3a4ba6fd2f7ce31cddd8fe64672f7e79f129..601928fb7878b57615010bb21f223274bab98af6 100644
 --- a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 +++ b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 @@ -229,6 +229,14 @@ public record SerializableChunkData(

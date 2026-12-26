@@ -1040,17 +1040,17 @@ index 0000000000000000000000000000000000000000..cfb1c5e1a8b73a6a301eb171c55d3124
 +
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/papermc/paper/threadedregions/RegionShutdownThread.java b/io/papermc/paper/threadedregions/RegionShutdownThread.java
-index 1fc394fa0f6be6a158b8724ade0c2fe9b5a4583f..422c5acc6729ab2fa391168c7142045eaaaa3850 100644
+index 11806290a57127b76163711ee421bfa47f00b1a0..c9e30145fd7cdb9932dfb83cafaed736cd11238f 100644
 --- a/io/papermc/paper/threadedregions/RegionShutdownThread.java
 +++ b/io/papermc/paper/threadedregions/RegionShutdownThread.java
-@@ -347,6 +347,7 @@ public class RegionShutdownThread extends TickThread {
+@@ -362,6 +362,7 @@ public class RegionShutdownThread extends TickThread {
          }
          // Canvas end - region threading
  
 +        io.canvasmc.canvas.profiler.ProfilerLifecycle.shutdown(); // Canvas - amethyst profiler
-         MinecraftServer.getServer().stopServer(); // stop part 1: most logic, kicking players, plugins, etc
          // Canvas start - region threading
-         // this.playerList.removeAll(this.isRestarting); // Paper
+         this.attempt("stop the server", MinecraftServer.getServer()::stopServer); // stop part 1: most logic, kicking players, plugins, etc
+         Thread.interrupted(); // left by a plugin, would cut every wait below short
 diff --git a/io/papermc/paper/threadedregions/RegionizedServer.java b/io/papermc/paper/threadedregions/RegionizedServer.java
 index 32d2a05a5926d73960f45b5a8270a180adff37a8..129b0180c14bd48984ebf5182239ccb4e37c2d59 100644
 --- a/io/papermc/paper/threadedregions/RegionizedServer.java

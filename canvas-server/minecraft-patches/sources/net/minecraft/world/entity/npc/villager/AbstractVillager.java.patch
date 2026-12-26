@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/npc/villager/AbstractVillager.java
++++ b/net/minecraft/world/entity/npc/villager/AbstractVillager.java
+@@ -77,7 +_,7 @@
+     }
+ 
+     public int getUnhappyCounter() {
+-        return this.entityData.get(DATA_UNHAPPY_COUNTER);
++        return this.entityData.canvas$getNumber(DATA_UNHAPPY_COUNTER); // Canvas - optimize synced data reads
+     }
+ 
+     public void setUnhappyCounter(final int value) {

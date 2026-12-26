@@ -5,7 +5,7 @@ Subject: [PATCH] Multithreaded Entity Tracker
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index db861f32416e654b899da2982d654817f8a6b1da..ebe6cfe11554013c92629d2caf10661aeff7018c 100644
+index 7bb4a13c8c1861205bb745378e6b6280e921e9e0..a82a5eae00179d6228c036e9c66882858d843657 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1064,6 +1064,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP

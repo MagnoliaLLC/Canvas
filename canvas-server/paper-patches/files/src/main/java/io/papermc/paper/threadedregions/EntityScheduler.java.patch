@@ -1,0 +1,16 @@
+--- a/src/main/java/io/papermc/paper/threadedregions/EntityScheduler.java
++++ b/src/main/java/io/papermc/paper/threadedregions/EntityScheduler.java
+@@ -45,11 +_,11 @@
+     private long tickCount = 0L;
+     private static final long RETIRED_TICK_COUNT = -1L;
+     private final Object stateLock = new Object();
+-    private final Long2ObjectOpenHashMap<List<ScheduledTask>> oneTimeDelayed = new Long2ObjectOpenHashMap<>();
++    private final Long2ObjectOpenHashMap<List<ScheduledTask>> oneTimeDelayed = new Long2ObjectOpenHashMap<>(0); // Canvas - reduce entity memory
+     private EntitySchedulerTickList scheduledList;
+     private boolean insideScheduledList;
+ 
+-    private final ArrayDeque<ScheduledTask> currentlyExecuting = new ArrayDeque<>();
++    private final ArrayDeque<ScheduledTask> currentlyExecuting = new ArrayDeque<>(0); // Canvas - reduce entity memory
+ 
+     public EntityScheduler(final CraftEntity entity) {
+         this.entity = Objects.requireNonNull(entity);

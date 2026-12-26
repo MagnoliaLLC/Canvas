@@ -1,6 +1,13 @@
 --- a/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
-@@ -34,6 +_,7 @@
+@@ -27,22 +_,19 @@
+ public class WalkNodeEvaluator extends NodeEvaluator {
+     public static final double SPACE_BETWEEN_WALL_POSTS = 0.5;
+     private static final double DEFAULT_MOB_JUMP_HEIGHT = 1.125;
+-    private final Long2ObjectMap<PathType> pathTypesByPosCacheByMob = new Long2ObjectOpenHashMap<>();
+-    private final Object2BooleanMap<AABB> collisionCache = new Object2BooleanOpenHashMap<>();
+     private final Node[] reusableNeighbors = new Node[Direction.Plane.HORIZONTAL.length()];
+ 
      @Override
      public void prepare(final PathNavigationRegion level, final Mob entity) {
          super.prepare(level, entity);
@@ -8,6 +15,16 @@
          entity.onPathfindingStart();
      }
  
+     @Override
+     public void done() {
+         this.mob.onPathfindingDone();
+-        this.pathTypesByPosCacheByMob.clear();
+-        this.collisionCache.clear();
+-        super.done();
++        super.done(); // Canvas - reduce entity memory
+     }
+ 
+     @Override
 @@ -265,8 +_,10 @@
          }
      }
@@ -20,17 +37,22 @@
      }
  
      private Node getNodeAndUpdateCostToMax(final int x, final int y, final int z, final PathType pathType, final float cost) {
-@@ -369,7 +_,15 @@
+@@ -365,11 +_,19 @@
+     }
+ 
+     private boolean hasCollisions(final AABB aabb) {
+-        return this.collisionCache.computeIfAbsent(aabb, bb -> !this.currentContext.level().noCollision(this.mob, aabb));
++        return this.canvas$scratch.collisions.computeIfAbsent(aabb, bb -> !this.currentContext.level().noCollision(this.mob, aabb)); // Canvas - reduce entity memory
      }
  
      protected PathType getCachedPathType(final int x, final int y, final int z) {
 -        return this.pathTypesByPosCacheByMob.computeIfAbsent(BlockPos.asLong(x, y, z), k -> this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob));
 +        // Canvas start - optimize pathfinding
 +        final long key = BlockPos.asLong(x, y, z);
-+        PathType pathType = this.pathTypesByPosCacheByMob.get(key);
++        PathType pathType = this.canvas$scratch.pathTypes.get(key); // Canvas - reduce entity memory
 +        if (pathType == null) {
 +            pathType = this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob);
-+            this.pathTypesByPosCacheByMob.put(key, pathType);
++            this.canvas$scratch.pathTypes.put(key, pathType); // Canvas - reduce entity memory
 +        }
 +        return pathType;
 +        // Canvas end - optimize pathfinding

@@ -77,6 +77,25 @@
  
      protected boolean shouldTakeDrowningDamage() {
          return this.getAirSupply() <= -20;
+@@ -572,7 +_,10 @@
+         return 0.0F;
+     }
+ 
++    private int canvas$frostCheckedAt = -1; // Canvas - optimize attributes
++
+     private void updateFrozenEffectMovementSpeedPenalty() {
++        if (this.canvas$frostCheckedAt == this.getAttributes().canvas$modifications() && this.getTicksFrozen() <= 0) return; // Canvas - optimize attributes - no modifier changed since the last removal
+         AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+         if (speed != null) {
+             if (this.getTicksFrozen() > 0) {
+@@ -580,6 +_,7 @@
+                 speed.addOrUpdateTransientModifier(new AttributeModifier(SPEED_MODIFIER_POWDER_SNOW_ID, slowAmount, AttributeModifier.Operation.ADD_VALUE));
+             } else {
+                 speed.removeModifier(SPEED_MODIFIER_POWDER_SNOW_ID);
++                this.canvas$frostCheckedAt = this.getAttributes().canvas$modifications(); // Canvas - optimize attributes
+             }
+         }
+     }
 @@ -612,6 +_,7 @@
      public boolean broadcastedDeath = false; // Folia - region threading
      protected void tickDeath() {
@@ -161,7 +180,7 @@
      }
  
      // Paper start - Check for NaN
-@@ -2276,7 +_,7 @@
+@@ -2281,7 +_,7 @@
  
      @Override
      public boolean isAlive() {
@@ -170,7 +189,25 @@
      }
  
      public boolean isLookingAtMe(
-@@ -2817,7 +_,7 @@
+@@ -2693,7 +_,7 @@
+     }
+ 
+     public final int getArrowCount() {
+-        return this.entityData.get(DATA_ARROW_COUNT_ID);
++        return this.entityData.canvas$getNumber(DATA_ARROW_COUNT_ID); // Canvas - optimize synced data reads
+     }
+ 
+     public final void setArrowCount(final int count) {
+@@ -2711,7 +_,7 @@
+     }
+ 
+     public final int getStingerCount() {
+-        return this.entityData.get(DATA_STINGER_COUNT_ID);
++        return this.entityData.canvas$getNumber(DATA_STINGER_COUNT_ID); // Canvas - optimize synced data reads
+     }
+ 
+     public final void setStingerCount(final int count) {
+@@ -2822,7 +_,7 @@
                  this.swapHandItems();
                  break;
              case 60:
@@ -179,7 +216,7 @@
                  break;
              case 65:
                  this.breakItem(this.getItemBySlot(EquipmentSlot.BODY));
-@@ -3215,7 +_,7 @@
+@@ -3220,7 +_,7 @@
              waterWalker *= 0.5F;
          }
  
@@ -188,7 +225,7 @@
              slowDown += (0.54600006F - slowDown) * waterWalker;
              speed += (this.getSpeed() - speed) * waterWalker;
          }
-@@ -3623,6 +_,11 @@
+@@ -3628,6 +_,11 @@
      }
  
      public void detectEquipmentUpdates() {
@@ -200,7 +237,7 @@
          Map<EquipmentSlot, ItemStack> changedItems = this.collectEquipmentChanges(this.lastEquipmentItems);
          if (changedItems != null) {
              this.handleHandSwap(changedItems);
-@@ -3745,6 +_,105 @@
+@@ -3750,6 +_,105 @@
          return 50.0F;
      }
  
@@ -306,7 +343,7 @@
      public void aiStep() {
          if (this.noJumpDelay > 0) {
              this.noJumpDelay--;
-@@ -3820,7 +_,18 @@
+@@ -3825,7 +_,18 @@
          if (this.getControllingPassenger() instanceof Player controller && this.isAlive()) {
              this.travelRidden(controller, input);
          } else if (this.canSimulateMovement() && this.isEffectiveAi()) {
@@ -326,7 +363,7 @@
          }
  
          if (!this.level().isClientSide() || this.isLocalInstanceAuthoritative()) {
-@@ -3833,7 +_,7 @@
+@@ -3838,7 +_,7 @@
  
          if (this.level() instanceof ServerLevel serverLevel) {
              if (!this.canFreeze() || !this.isInPowderSnow && !this.hasEffect(MobEffects.FREEZING)) {
@@ -335,7 +372,7 @@
              }
  
              this.updateFrozenEffectMovementSpeedPenalty();
-@@ -3848,7 +_,7 @@
+@@ -3853,7 +_,7 @@
              this.checkAutoSpinAttack(beforeTravelBox, this.getBoundingBox());
          }
  
@@ -344,7 +381,7 @@
          // Paper start - Add EntityMoveEvent
          if (((ServerLevel) this.level()).getCurrentWorldData().hasEntityMoveEvent && !(this instanceof Player)) { // Folia - region threading
              if (this.xo != this.getX() || this.yo != this.getY() || this.zo != this.getZ() || this.yRotO != this.getYRot() || this.xRotO != this.getXRot()) {
-@@ -3884,6 +_,7 @@
+@@ -3889,6 +_,7 @@
      protected void updateFallFlying() {
          this.checkFallDistanceAccumulation();
          if (!this.level().isClientSide()) {
@@ -352,7 +389,7 @@
              if (!this.canGlide()) {
                  if (this.getSharedFlag(Entity.FLAG_FALL_FLYING) && !CraftEventFactory.callToggleGlideEvent(this, false).isCancelled()) // CraftBukkit
                  this.setSharedFlag(Entity.FLAG_FALL_FLYING, false);
-@@ -3922,6 +_,12 @@
+@@ -3927,6 +_,12 @@
      }
  
      protected void pushEntities() {
@@ -365,7 +402,7 @@
          // Paper start - don't run getEntities if we're not going to use its result
          if (!this.isPushable()) {
              return;
-@@ -3937,7 +_,11 @@
+@@ -3942,7 +_,11 @@
              return;
          }
          // Paper end - don't run getEntities if we're not going to use its result
@@ -387,15 +424,41 @@
                      ++skippedAttackedEntitiesCounter;
                      continue;
                  }
-@@ -4123,6 +_,7 @@
+@@ -4023,7 +_,7 @@
+     }
+ 
+     public boolean isAutoSpinAttack() {
+-        return (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 4) != 0;
++        return (this.entityData.canvas$getNumber(DATA_LIVING_ENTITY_FLAGS) & 4) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     @Override
+@@ -4129,8 +_,9 @@
  
      @Override
      public boolean isCollidable(boolean ignoreClimbing) {
 +        if (this.canvas$fromSpawner && level().canvasConfig().blocks.spawner.spawnedEntitiesHaveNoCollision) return false; // Canvas - spawner configs
          // Paper end - Climbing should not bypass cramming gamerule
-         return (this.isAlwaysTicking() || !(this.level() instanceof ServerLevel level && !level.isPositionEntityTicking(this.blockPosition())))
+-        return (this.isAlwaysTicking() || !(this.level() instanceof ServerLevel level && !level.isPositionEntityTicking(this.blockPosition())))
++        return (this.isAlwaysTicking() || !(this.level() instanceof ServerLevel level && !this.canvas$isInEntityTickingChunk(level))) // Canvas - optimize entity pushing
              && this.isAlive()
-@@ -4246,6 +_,18 @@
+             && !this.isSpectator()
+             && this.collides // Paper - setCollidable API
+@@ -4193,11 +_,11 @@
+     public abstract HumanoidArm getMainArm();
+ 
+     public boolean isUsingItem() {
+-        return (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 1) > 0;
++        return (this.entityData.canvas$getNumber(DATA_LIVING_ENTITY_FLAGS) & 1) > 0; // Canvas - optimize synced data reads
+     }
+ 
+     public InteractionHand getUsedItemHand() {
+-        return (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 2) > 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
++        return (this.entityData.canvas$getNumber(DATA_LIVING_ENTITY_FLAGS) & 2) > 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND; // Canvas - optimize synced data reads
+     }
+ 
+     // Paper start - Properly cancel usable items
+@@ -4251,6 +_,18 @@
              );
          }
  
@@ -414,7 +477,7 @@
          return entity;
      }
  
-@@ -4310,6 +_,11 @@
+@@ -4315,6 +_,11 @@
      @Override
      public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
          super.onSyncedDataUpdated(accessor);
@@ -426,7 +489,7 @@
          if (SLEEPING_POS_ID.equals(accessor)) {
              if (this.level().isClientSide()) {
                  this.getSleepingPos().ifPresent(this::setPosToBed);
-@@ -4445,6 +_,12 @@
+@@ -4450,6 +_,12 @@
      }
  
      public void stopUsingItem() {
@@ -439,3 +502,12 @@
          if (!this.level().isClientSide()) {
              boolean wasUsingItem = this.isUsingItem();
              this.recentKineticEnemies = null;
+@@ -4871,7 +_,7 @@
+     }
+ 
+     public boolean isSleeping() {
+-        return this.getSleepingPos().isPresent();
++        return this.entityData.canvas$getNumber(SLEEPING_POS_ID) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public boolean startSleeping(final BlockPos bedPosition) {

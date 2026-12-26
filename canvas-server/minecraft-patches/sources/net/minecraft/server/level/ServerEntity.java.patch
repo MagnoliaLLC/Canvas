@@ -8,8 +8,12 @@
      private static final int FORCED_TELEPORT_PERIOD = 400;
      private final ServerLevel level;
      private final Entity entity;
-@@ -80,6 +_,11 @@
-     private final Set<ServerPlayer> mapFrameViewers = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
+@@ -77,9 +_,14 @@
+     private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
+     private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
+     // Paper start - Rework map holder tracking
+-    private final Set<ServerPlayer> mapFrameViewers = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++    private final Set<ServerPlayer> mapFrameViewers = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(0); // Canvas - reduce entity memory
      private @Nullable MapId viewedMapId;
      // Paper end - Rework map holder tracking
 +    // Canvas start - optimize movement packets

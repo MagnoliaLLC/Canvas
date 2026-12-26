@@ -5,10 +5,10 @@ Subject: [PATCH] Rest Unchanged Tracked Entities
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index 7d84e3781cac51df5e7119a604e7c0842c52161a..d32c1c9e9d770877dd3ecf684a104593a71ba56c 100644
+index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e1369ad2f 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -73,6 +73,62 @@ public final class NearbyPlayers {
+@@ -68,6 +68,62 @@ public final class NearbyPlayers {
          this.world = world;
      }
  
@@ -71,7 +71,7 @@ index 7d84e3781cac51df5e7119a604e7c0842c52161a..d32c1c9e9d770877dd3ecf684a104593
      public void addPlayer(final ServerPlayer player) {
          final TrackedPlayer[] newTrackers = new TrackedPlayer[TOTAL_MAP_TYPES];
          if (this.players.putIfAbsent(player, newTrackers) != null) {
-@@ -166,6 +222,7 @@ public final class NearbyPlayers {
+@@ -160,6 +216,7 @@ public final class NearbyPlayers {
          private int nonEmptyLists;
          private long updateCount;
          private boolean canvas$removed; // Canvas - optimize entity tracker
@@ -79,7 +79,7 @@ index 7d84e3781cac51df5e7119a604e7c0842c52161a..d32c1c9e9d770877dd3ecf684a104593
  
          public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
              this.chunkKey = chunkKey;
-@@ -186,6 +243,12 @@ public final class NearbyPlayers {
+@@ -180,6 +237,12 @@ public final class NearbyPlayers {
          }
          // Canvas end - optimize entity tracker
  
@@ -92,7 +92,7 @@ index 7d84e3781cac51df5e7119a604e7c0842c52161a..d32c1c9e9d770877dd3ecf684a104593
          public ReferenceList<ServerPlayer> getPlayers(final NearbyMapType type) {
              return this.players[type.ordinal()];
          }
-@@ -251,6 +314,7 @@ public final class NearbyPlayers {
+@@ -245,6 +308,7 @@ public final class NearbyPlayers {
              } else {
                  final TrackedChunk created = new TrackedChunk(chunkKey, NearbyPlayers.this);
                  NearbyPlayers.this.byChunk.put(chunkKey, created);
@@ -144,7 +144,7 @@ index 4c5ff3f64cfc7b0231c439ff6b8776036d68c585..04b0c22ea3dc24b6d388d8aae0effd1e
          private final LongOpenHashSet fakeChunks = new LongOpenHashSet();
          // Canvas end - extended view distance
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index b0fa9d02e674f6015f6e3641afaec870436236ed..db861f32416e654b899da2982d654817f8a6b1da 100644
+index e1dea7b9303815e56e6875711537574e2cde9621..7bb4a13c8c1861205bb745378e6b6280e921e9e0 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1061,6 +1061,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -222,8 +222,8 @@ index b0fa9d02e674f6015f6e3641afaec870436236ed..db861f32416e654b899da2982d654817
      protected void tick() {
 @@ -1236,6 +1268,30 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private boolean sectionPosChanged;
-         public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Paper - Perf: optimise map impl
-         private final Set<ServerPlayerConnection> canvas$refusedBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Canvas - fix canceled entity tracking
+         public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(2); // Paper - Perf: optimise map impl // Canvas - reduce entity memory
+         private final Set<ServerPlayerConnection> canvas$refusedBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(0); // Canvas - fix canceled entity tracking
 +        // Canvas start - rest unchanged tracked entities
 +        private final boolean canvas$mayRest;
 +        public boolean canvas$resting;
@@ -481,7 +481,7 @@ index b0fa9d02e674f6015f6e3641afaec870436236ed..db861f32416e654b899da2982d654817
                          // Canvas end - fix canceled entity tracking
                          // Paper end - entity tracking events
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 5823812fc75d6bc845a5d712f96bf976696130ce..6724bfa5d720d7dc52ecd8a94f4ca941dc935157 100644
+index aa589c40b55d534bee559c69f5fbe227711630b2..e39c25a8385c9b594ad530a79b644849681b860a 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -346,6 +346,76 @@ public class ServerEntity {
@@ -562,10 +562,10 @@ index 5823812fc75d6bc845a5d712f96bf976696130ce..6724bfa5d720d7dc52ecd8a94f4ca941
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
      ) {
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 601b4b5822922093b2277106bbb63848c6065a71..0a26079125ba646cef9fe9cf8449252761b644d2 100644
+index 547ebdf20cb0bd5bf2f440c8fb1bd498d247f62c..cea7f6ad6e3607854ed6347f478485b36435cf41 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -6373,6 +6373,8 @@ public abstract class Entity
+@@ -6385,6 +6385,8 @@ public abstract class Entity
          } else {
              final net.minecraft.server.level.ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)this).moonrise$getTrackedEntity();
              if (tracker != null) {

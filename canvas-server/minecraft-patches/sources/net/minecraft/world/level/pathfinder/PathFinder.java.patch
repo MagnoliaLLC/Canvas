@@ -1,0 +1,49 @@
+--- a/net/minecraft/world/level/pathfinder/PathFinder.java
++++ b/net/minecraft/world/level/pathfinder/PathFinder.java
+@@ -17,10 +_,10 @@
+ 
+ public class PathFinder {
+     private static final float FUDGING = 1.5F;
+-    private final Node[] neighbors = new Node[32];
++    private Node[] neighbors; // Canvas - reduce entity memory - set while a search runs
+     private int maxVisitedNodes;
+     public final NodeEvaluator nodeEvaluator;
+-    private final BinaryHeap openSet = new BinaryHeap();
++    private BinaryHeap openSet; // Canvas - reduce entity memory - set while a search runs
+     private BooleanSupplier captureDebug = () -> false;
+ 
+     public PathFinder(final NodeEvaluator nodeEvaluator, final int maxVisitedNodes) {
+@@ -44,10 +_,14 @@
+         final int reachRange,
+         final float maxVisitedNodesMultiplier
+     ) {
+-        this.openSet.clear();
++        // Canvas start - reduce entity memory
+         this.nodeEvaluator.prepare(level, entity);
++        this.neighbors = this.nodeEvaluator.canvas$scratch.neighbors;
++        this.openSet = this.nodeEvaluator.canvas$scratch.openSet;
++        // Canvas end - reduce entity memory
+         Node from = this.nodeEvaluator.getStart();
+         if (from == null) {
++            this.canvas$giveBackScratch(); // Canvas - reduce entity memory
+             return null;
+         }
+ 
+@@ -59,8 +_,17 @@
+         // Paper end - Perf: remove streams and optimize collection
+         Path path = this.findPath(from, tos, maxPathLength, reachRange, maxVisitedNodesMultiplier);
+         this.nodeEvaluator.done();
++        this.canvas$giveBackScratch(); // Canvas - reduce entity memory
+         return path;
+     }
++
++    // Canvas start - reduce entity memory
++    private void canvas$giveBackScratch() {
++        this.neighbors = null;
++        this.openSet = null;
++        this.nodeEvaluator.canvas$giveBackScratch(); // done already did unless it was not reached
++    }
++    // Canvas end - reduce entity memory
+ 
+     private @Nullable Path findPath(
+         final Node from, final List<Map.Entry<Target, BlockPos>> targets, final float maxPathLength, final int reachRange, final float maxVisitedNodesMultiplier // Paper - optimize collection

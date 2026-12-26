@@ -1,6 +1,77 @@
 --- a/src/main/java/ca/spottedleaf/moonrise/common/list/ReferenceList.java
 +++ b/src/main/java/ca/spottedleaf/moonrise/common/list/ReferenceList.java
-@@ -49,12 +_,19 @@
+@@ -9,7 +_,10 @@
+ 
+     private static final Object[] EMPTY_LIST = new Object[0];
+ 
+-    private final Reference2IntOpenHashMap<E> referenceToIndex;
++    // Canvas start - only index long reference lists
++    private static final int INDEX_THRESHOLD = 12;
++    private Reference2IntOpenHashMap<E> referenceToIndex; // null while the list is short
++    // Canvas end - only index long reference lists
+     private E[] references;
+     private int count;
+ 
+@@ -19,9 +_,33 @@
+ 
+     public ReferenceList(final E[] referenceArray) {
+         this.references = referenceArray;
+-        this.referenceToIndex = new Reference2IntOpenHashMap<>(2, 0.8f);
+-        this.referenceToIndex.defaultReturnValue(Integer.MIN_VALUE);
+-    }
++    }
++
++    // Canvas start - only index long reference lists
++    private int indexOf(final E obj) {
++        final Reference2IntOpenHashMap<E> referenceToIndex = this.referenceToIndex;
++        if (referenceToIndex != null) {
++            return referenceToIndex.getInt(obj);
++        }
++
++        final E[] references = this.references;
++        for (int i = 0, len = this.count; i < len; ++i) {
++            if (references[i] == obj) {
++                return i;
++            }
++        }
++        return Integer.MIN_VALUE;
++    }
++
++    private void index() {
++        final Reference2IntOpenHashMap<E> referenceToIndex = new Reference2IntOpenHashMap<>(this.count * 2, 0.8f);
++        referenceToIndex.defaultReturnValue(Integer.MIN_VALUE);
++        for (int i = 0, len = this.count; i < len; ++i) {
++            referenceToIndex.put(this.references[i], i);
++        }
++        this.referenceToIndex = referenceToIndex;
++    }
++    // Canvas end - only index long reference lists
+ 
+     private ReferenceList(final E[] references, final int count, final Reference2IntOpenHashMap<E> referenceToIndex) {
+         this.references = references;
+@@ -30,7 +_,7 @@
+     }
+ 
+     public ReferenceList<E> copy() {
+-        return new ReferenceList<>(this.references.clone(), this.count, this.referenceToIndex.clone());
++        return new ReferenceList<>(this.references.clone(), this.count, this.referenceToIndex == null ? null : this.referenceToIndex.clone()); // Canvas - only index long reference lists
+     }
+ 
+     public int size() {
+@@ -38,31 +_,44 @@
+     }
+ 
+     public boolean contains(final E obj) {
+-        return this.referenceToIndex.containsKey(obj);
++        return this.indexOf(obj) != Integer.MIN_VALUE; // Canvas - only index long reference lists
+     }
+ 
+     public boolean remove(final E obj) {
+-        final int index = this.referenceToIndex.removeInt(obj);
++        final int index = this.referenceToIndex == null ? this.indexOf(obj) : this.referenceToIndex.removeInt(obj); // Canvas - only index long reference lists
+         if (index == Integer.MIN_VALUE) {
+             return false;
+         }
  
          // move the object at the end to this index
          final int endIndex = --this.count;
@@ -11,7 +82,8 @@
 +            // Move the element that was at 'endIndex' (the old tail) to 'index'.
 +            final E end = (E)this.references[endIndex];
              // not empty after this call
-             this.referenceToIndex.put(end, index); // update index
+-            this.referenceToIndex.put(end, index); // update index
++            if (this.referenceToIndex != null) this.referenceToIndex.put(end, index); // update index // Canvas - only index long reference lists
 +            this.references[index] = end;
          }
 -        this.references[index] = end;
@@ -20,5 +92,38 @@
 +        // If 'index != endIndex', this was the original slot of the moved element 'end'.
 +        // Canvas end - optimize ref list
          this.references[endIndex] = null;
++        if (endIndex <= INDEX_THRESHOLD / 2) this.referenceToIndex = null; // Canvas - only index long reference lists
  
          return true;
+     }
+ 
+     public boolean add(final E obj) {
+         final int count = this.count;
+-        final int currIndex = this.referenceToIndex.putIfAbsent(obj, count);
++        // Canvas start - only index long reference lists
++        if (this.referenceToIndex == null && count >= INDEX_THRESHOLD) {
++            this.index();
++        }
++        final int currIndex = this.referenceToIndex == null ? this.indexOf(obj) : this.referenceToIndex.putIfAbsent(obj, count);
++        // Canvas end - only index long reference lists
+ 
+         if (currIndex != Integer.MIN_VALUE) {
+             return false; // already in this list
+@@ -72,7 +_,7 @@
+ 
+         if (list.length == count) {
+             // resize required
+-            list = this.references = Arrays.copyOf(list, (int)Math.max(4L, count * 2L)); // overflow results in negative
++            list = this.references = Arrays.copyOf(list, (int)Math.max(2L, count * 2L)); // overflow results in negative // Canvas - only index long reference lists
+         }
+ 
+         list[count] = obj;
+@@ -101,7 +_,7 @@
+     }
+ 
+     public void clear() {
+-        this.referenceToIndex.clear();
++        this.referenceToIndex = null; // Canvas - only index long reference lists
+         Arrays.fill(this.references, 0, this.count, null);
+         this.count = 0;
+     }

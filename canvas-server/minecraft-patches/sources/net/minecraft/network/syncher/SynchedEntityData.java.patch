@@ -1,0 +1,60 @@
+--- a/net/minecraft/network/syncher/SynchedEntityData.java
++++ b/net/minecraft/network/syncher/SynchedEntityData.java
+@@ -20,11 +_,36 @@
+     private final SyncedDataHolder entity;
+     private final SynchedEntityData.DataItem<?>[] itemsById;
+     private boolean isDirty;
++    private final int[] canvas$numbers; // Canvas - optimize synced data reads
+ 
+     private SynchedEntityData(final SyncedDataHolder entity, final SynchedEntityData.DataItem<?>[] itemsById) {
+         this.entity = entity;
+         this.itemsById = itemsById;
+-    }
++        // Canvas start - optimize synced data reads
++        this.canvas$numbers = new int[itemsById.length];
++        for (final SynchedEntityData.DataItem<?> item : itemsById) {
++            item.canvas$numbers = this.canvas$numbers;
++            this.canvas$numbers[item.accessor.id()] = canvas$toNumber(item.value);
++        }
++        // Canvas end - optimize synced data reads
++    }
++
++    // Canvas start - optimize synced data reads
++    // a byte or an int as it is, a boolean or whether an optional is present as 1 or 0, 0 for every other type
++    public int canvas$getNumber(final EntityDataAccessor<?> accessor) {
++        return this.canvas$numbers[accessor.id()];
++    }
++
++    private static int canvas$toNumber(final @Nullable Object value) {
++        return switch (value) {
++            case Byte number -> number;
++            case Integer number -> number;
++            case Boolean flag -> flag ? 1 : 0;
++            case java.util.Optional<?> optional -> optional.isPresent() ? 1 : 0;
++            case null, default -> 0;
++        };
++    }
++    // Canvas end - optimize synced data reads
+ 
+     public static <T> EntityDataAccessor<T> defineId(final Class<? extends SyncedDataHolder> clazz, final EntityDataSerializer<T> type) {
+         if (LOGGER.isDebugEnabled()) {
+@@ -197,6 +_,7 @@
+         private T value;
+         private final T initialValue;
+         private boolean dirty;
++        private int @Nullable [] canvas$numbers; // Canvas - optimize synced data reads - null for an item no entity holds
+ 
+         public DataItem(final EntityDataAccessor<T> accessor, final T initialValue) {
+             this.accessor = accessor;
+@@ -210,6 +_,11 @@
+ 
+         public void setValue(final T value) {
+             this.value = value;
++            // Canvas start - optimize synced data reads
++            if (this.canvas$numbers != null) {
++                this.canvas$numbers[this.accessor.id()] = canvas$toNumber(value);
++            }
++            // Canvas end - optimize synced data reads
+         }
+ 
+         public T getValue() {

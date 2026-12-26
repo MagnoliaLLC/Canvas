@@ -1,13 +1,37 @@
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -407,6 +_,7 @@
-     private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
+@@ -404,9 +_,10 @@
+     public net.kyori.adventure.util.TriState visualFire = net.kyori.adventure.util.TriState.NOT_SET; // Paper - improve visual fire API
+     private @Nullable BlockState inBlockState = null;
+     public static final int MAX_MOVEMENTS_HANDELED_PER_TICK = 100;
+-    private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
++    private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(2); // Canvas - reduce entity memory
      private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
-     private final LongSet visitedBlocks = new LongOpenHashSet();
+-    private final LongSet visitedBlocks = new LongOpenHashSet();
++    private final LongSet visitedBlocks = new LongOpenHashSet(2); // Canvas - reduce entity memory
 +    private @Nullable InsideBlockScan canvas$insideBlockScan; // Canvas - optimize checkInsideBlocks
      protected final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
      protected final InterpolationHandler interpolationHandler;
      private CustomData customData = CustomData.EMPTY;
+@@ -467,6 +_,18 @@
+         return this.isHardColliding;
+     }
+ 
++    // Canvas start - optimize entity pushing
++    protected final boolean canvas$isInEntityTickingChunk(final ServerLevel level) {
++        final net.minecraft.server.level.FullChunkStatus status = this.chunkStatus;
++        final BlockPos pos = this.blockPosition();
++        if (status != null && this.sectionX == pos.getX() >> 4 && this.sectionZ == pos.getZ() >> 4) {
++            return status.isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
++        }
++
++        return level.isPositionEntityTicking(pos);
++    }
++    // Canvas end - optimize entity pushing
++
+     @Override
+     public final net.minecraft.server.level.FullChunkStatus moonrise$getChunkStatus() {
+         return this.chunkStatus;
 @@ -981,7 +_,7 @@
          }
  
@@ -459,6 +483,24 @@
          AABB fluidAABB = fluidState.getAABB(this.level(), blockPos);
          return fluidAABB != null && this.collidedWithShapeMovingFrom(from, to, List.of(fluidAABB));
      }
+@@ -2143,7 +_,7 @@
+     }
+ 
+     public boolean isSilent() {
+-        return this.entityData.get(DATA_SILENT);
++        return this.entityData.canvas$getNumber(DATA_SILENT) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public void setSilent(final boolean silent) {
+@@ -2151,7 +_,7 @@
+     }
+ 
+     public boolean isNoGravity() {
+-        return this.entityData.get(DATA_NO_GRAVITY);
++        return this.entityData.canvas$getNumber(DATA_NO_GRAVITY) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public void setNoGravity(final boolean noGravity) {
 @@ -2316,6 +_,11 @@
      }
  
@@ -544,6 +586,29 @@
      }
  
      public boolean isPassenger() {
+@@ -3964,11 +_,11 @@
+     }
+ 
+     public boolean getSharedFlag(final @Entity.Flags int flag) {
+-        return (this.entityData.get(DATA_SHARED_FLAGS_ID) & 1 << flag) != 0;
++        return (this.entityData.canvas$getNumber(DATA_SHARED_FLAGS_ID) & 1 << flag) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public void setSharedFlag(final @Entity.Flags int flag, final boolean value) {
+-        byte currentValue = this.entityData.get(DATA_SHARED_FLAGS_ID);
++        byte currentValue = (byte)this.entityData.canvas$getNumber(DATA_SHARED_FLAGS_ID); // Canvas - optimize synced data reads
+         if (value) {
+             this.entityData.set(DATA_SHARED_FLAGS_ID, (byte)(currentValue | 1 << flag));
+         } else {
+@@ -3981,7 +_,7 @@
+     }
+ 
+     public int getAirSupply() {
+-        return this.entityData.get(DATA_AIR_SUPPLY_ID);
++        return this.entityData.canvas$getNumber(DATA_AIR_SUPPLY_ID); // Canvas - optimize synced data reads
+     }
+ 
+     public void setAirSupply(final int supply) {
 @@ -3997,6 +_,16 @@
              newAmount = event.getAmount();
          }
@@ -561,6 +626,15 @@
          this.entityData.set(DATA_AIR_SUPPLY_ID, newAmount);
          // Paper end - EntityAirChangeEvent
      }
+@@ -4007,7 +_,7 @@
+     }
+ 
+     public int getTicksFrozen() {
+-        return this.entityData.get(DATA_TICKS_FROZEN);
++        return this.entityData.canvas$getNumber(DATA_TICKS_FROZEN); // Canvas - optimize synced data reads
+     }
+ 
+     public void setTicksFrozen(final int ticks) {
 @@ -4091,6 +_,7 @@
      }
  
@@ -601,6 +675,24 @@
              serverLevel.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(ticketPosition), 3);
          }
      }
+@@ -6271,7 +_,7 @@
+ 
+     @Override
+     public boolean hasCustomName() {
+-        return this.entityData.get(DATA_CUSTOM_NAME).isPresent();
++        return this.entityData.canvas$getNumber(DATA_CUSTOM_NAME) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public void setCustomNameVisible(final boolean visible) {
+@@ -6279,7 +_,7 @@
+     }
+ 
+     public boolean isCustomNameVisible() {
+-        return this.entityData.get(DATA_CUSTOM_NAME_VISIBLE);
++        return this.entityData.canvas$getNumber(DATA_CUSTOM_NAME_VISIBLE) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public @Nullable Component belowNameDisplay() {
 @@ -7289,6 +_,19 @@
  
          return box;

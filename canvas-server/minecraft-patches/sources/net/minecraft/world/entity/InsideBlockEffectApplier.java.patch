@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/InsideBlockEffectApplier.java
 +++ b/net/minecraft/world/entity/InsideBlockEffectApplier.java
-@@ -30,20 +_,30 @@
+@@ -30,20 +_,27 @@
      void runAfter(InsideBlockEffectType type, Consumer<Entity> effect);
  
      class StepBasedCollector implements InsideBlockEffectApplier {
@@ -32,10 +32,7 @@
 +        private boolean canvas$recorded; // Canvas - optimize checkInsideBlocks
 +
 +        public StepBasedCollector() {
-+            for (int i = 0; i < APPLY_ORDER.length; i++) {
-+                beforeEffectsInStep[i] = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(2);
-+                afterEffectsInStep[i] = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(2);
-+            }
++            // Canvas - reduce entity memory - the lists are made when an effect is first added
 +        }
 +
 +        public void advanceStep(final int step, net.minecraft.core.BlockPos pos) {
@@ -43,7 +40,7 @@
              if (this.lastStep != step) {
                  this.lastStep = step;
                  this.flushStep();
-@@ -53,53 +_,103 @@
+@@ -53,53 +_,116 @@
          public void applyAndClear(final Entity entity) {
              this.flushStep();
  
@@ -115,7 +112,7 @@
 +
 +            for (int i = 0; i < len; i++) {
 +                List<Consumer<Entity>> beforeList = this.beforeEffectsInStep[i];
-+                if (!beforeList.isEmpty()) {
++                if (beforeList != null && !beforeList.isEmpty()) { // Canvas - reduce entity memory
 +                    finalList.addAll(beforeList);
 +                    beforeList.clear();
 +                }
@@ -125,7 +122,7 @@
 +                }
 +
 +                List<Consumer<Entity>> afterList = this.afterEffectsInStep[i];
-+                if (!afterList.isEmpty()) {
++                if (afterList != null && !afterList.isEmpty()) { // Canvas - reduce entity memory
 +                    finalList.addAll(afterList);
 +                    afterList.clear();
 +                }
@@ -145,15 +142,29 @@
          public void runBefore(final InsideBlockEffectType type, final Consumer<Entity> effect) {
 -            this.beforeEffectsInStep.get(type).add(effect);
 +            this.canvas$recorded = true; // Canvas - optimize checkInsideBlocks
-+            beforeEffectsInStep[type.ordinal()].add(effect);
++            canvas$add(this.beforeEffectsInStep, type, effect); // Canvas - reduce entity memory
          }
  
          @Override
          public void runAfter(final InsideBlockEffectType type, final Consumer<Entity> effect) {
 -            this.afterEffectsInStep.get(type).add(effect);
+-        }
 +            this.canvas$recorded = true; // Canvas - optimize checkInsideBlocks
-+            afterEffectsInStep[type.ordinal()].add(effect);
-         }
++            canvas$add(this.afterEffectsInStep, type, effect); // Canvas - reduce entity memory
++        }
++
++        // Canvas start - reduce entity memory
++        private static void canvas$add(
++            final it.unimi.dsi.fastutil.objects.ObjectArrayList<Consumer<Entity>>[] effectsInStep, final InsideBlockEffectType type, final Consumer<Entity> effect
++        ) {
++            it.unimi.dsi.fastutil.objects.ObjectArrayList<Consumer<Entity>> effects = effectsInStep[type.ordinal()];
++            if (effects == null) {
++                effects = effectsInStep[type.ordinal()] = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(2);
++            }
++
++            effects.add(effect);
++        }
++        // Canvas end - reduce entity memory
  
          // Paper start - track position inside effect was triggered on
          private net.minecraft.core.@org.jspecify.annotations.Nullable BlockPos currentBlockPos = null;

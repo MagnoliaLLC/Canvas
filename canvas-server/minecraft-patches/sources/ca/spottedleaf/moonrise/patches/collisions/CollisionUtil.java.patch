@@ -126,6 +126,45 @@
  
                                  if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape()) {
                                      continue;
+@@ -2038,19 +_,26 @@
+ 
+                                     AABB singleAABB = ((CollisionVoxelShape)blockCollision).moonrise$getSingleAABBRepresentation();
+                                     if (singleAABB != null) {
+-                                        singleAABB = singleAABB.move((double)blockX, (double)blockY, (double)blockZ);
++                                        // Canvas start - optimize collisions - move the box only when it is hit
++                                        final double boxMinX = singleAABB.minX + (double)blockX;
++                                        final double boxMinY = singleAABB.minY + (double)blockY;
++                                        final double boxMinZ = singleAABB.minZ + (double)blockZ;
++                                        final double boxMaxX = singleAABB.maxX + (double)blockX;
++                                        final double boxMaxY = singleAABB.maxY + (double)blockY;
++                                        final double boxMaxZ = singleAABB.maxZ + (double)blockZ;
+ 
+                                         // Not using the epsilon violates the collision rules but this is what Vanilla does.
+                                         // Check BlockCollisions.class
+                                         if (blockCollision == Shapes.block()) {
+-                                            if (!aabb.intersects(singleAABB)) {
++                                            if (!aabb.intersects(boxMinX, boxMinY, boxMinZ, boxMaxX, boxMaxY, boxMaxZ)) {
+                                                 continue;
+                                             }
+                                         } else {
+-                                            if (!voxelShapeIntersect(aabb, singleAABB)) {
++                                            if (!voxelShapeIntersect(aabb, boxMinX, boxMinY, boxMinZ, boxMaxX, boxMaxY, boxMaxZ)) {
+                                                 continue;
+                                             }
+                                         }
++                                        // Canvas end - optimize collisions
+ 
+                                         if (predicate != null) {
+                                             if (!predicate.test(blockData, mutablePos)) {
+@@ -2062,7 +_,7 @@
+                                             return true;
+                                         } else {
+                                             ret = true;
+-                                            intoAABB.add(singleAABB);
++                                            intoAABB.add(new AABB(boxMinX, boxMinY, boxMinZ, boxMaxX, boxMaxY, boxMaxZ)); // Canvas - optimize collisions
+                                             continue;
+                                         }
+                                     }
 @@ -2071,12 +_,14 @@
                                          continue;
                                      }

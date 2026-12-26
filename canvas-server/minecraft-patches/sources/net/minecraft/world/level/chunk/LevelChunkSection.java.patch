@@ -31,6 +31,19 @@
  
          return previous;
      }
+@@ -230,11 +_,10 @@
+                     final it.unimi.dsi.fastutil.shorts.ShortArrayList coordinates = blockCountingEntry.coords;
+                     this.tickingBlockCount += (short) paletteCount;
+                     final short[] raw = coordinates.elements();
+-                    final int rawLen = raw.length;
+ 
+                     final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = this.tickingBlocks;
+ 
+-                    tickingBlocks.setMinCapacity(Math.min((rawLen + tickingBlocks.size()) * 3 / 2, 16 * 16 * 16));
++                    tickingBlocks.setMinCapacity(Math.min(paletteCount + tickingBlocks.size(), 16 * 16 * 16)); // Canvas - reduce chunk memory
+ 
+                     java.util.Objects.checkFromToIndex(0, paletteCount, raw.length);
+                     for (int k = 0; k < paletteCount; ++k) {
 @@ -252,6 +_,7 @@
                  }
              }

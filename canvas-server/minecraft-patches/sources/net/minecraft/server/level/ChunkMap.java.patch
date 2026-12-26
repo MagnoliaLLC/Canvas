@@ -65,8 +65,9 @@
          private final int range;
          private SectionPos lastSectionPos;
          private boolean sectionPosChanged;
-         public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Paper - Perf: optimise map impl
-+        private final Set<ServerPlayerConnection> canvas$refusedBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Canvas - fix canceled entity tracking
+-        public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Paper - Perf: optimise map impl
++        public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(2); // Paper - Perf: optimise map impl // Canvas - reduce entity memory
++        private final Set<ServerPlayerConnection> canvas$refusedBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(0); // Canvas - fix canceled entity tracking
  
          // Paper start - optimise entity tracker
          private long lastChunkUpdate = -1L;

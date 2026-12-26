@@ -20,7 +20,7 @@
      @Deprecated
      @VisibleForTesting
      public EnvironmentAttributeSystem setEnvironmentAttributes(final EnvironmentAttributeSystem environmentAttributes) {
-@@ -1096,72 +_,78 @@
+@@ -1096,72 +_,84 @@
      // Paper start - optimise random ticking
      private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading
  
@@ -131,9 +131,14 @@
 -        for (int i = 0; i < tickSpeed; i++) {
 -            if (simpleRandom.nextInt(48) == 0) { // Paper - optimise random ticking
 -                this.tickPrecipitation(this.getBlockRandomPos(minX, 0, minZ, 15));
--            }
 +        for (int i = 0; i < precipitations; i++) { // Canvas - optimize random tick
-+            this.tickPrecipitation(this.getBlockRandomPos(minX, 0, minZ, 15));
++            // Canvas start - optimize getBiome
++            final BlockPos column = this.getBlockRandomPos(minX, 0, minZ, 15);
++            if (!this.isRaining() && !canvas$canFreeze(chunk.getBlockStateFinal(column.getX(), chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ()), column.getZ()))) {
++                continue;
+             }
++            this.tickPrecipitation(column);
++            // Canvas end - optimize getBiome
          }
          } // Paper - Option to disable ice and snow
  
@@ -153,17 +158,24 @@
              BlockPos pos = this.findLightningTargetAround(this.getBlockRandomPos(minX, 0, minZ, 15));
              if (this.isRainingAt(pos)) {
                  DifficultyInstance difficulty = this.getCurrentDifficultyAt(pos);
-@@ -1200,6 +_,15 @@
+@@ -1196,10 +_,22 @@
+         }
+     }
+ 
++    // Canvas start - optimize getBiome
++    private static boolean canvas$canFreeze(final BlockState state) {
++        return state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock && state.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER);
++    }
++    // Canvas end - optimize getBiome
++
+     @VisibleForTesting
      public void tickPrecipitation(final BlockPos pos) {
          BlockPos topPos = this.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos);
          BlockPos belowPos = topPos.below();
 +        // Canvas start - optimize getBiome
 +        // clear weather only freezes, which needs a water source below the top
-+        if (!this.isRaining()) {
-+            final BlockState belowState = this.getBlockState(belowPos);
-+            if (!(belowState.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) || !belowState.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)) {
-+                return;
-+            }
++        if (!this.isRaining() && !canvas$canFreeze(this.getBlockState(belowPos))) {
++            return;
 +        }
 +        // Canvas end - optimize getBiome
          Biome biome = this.getBiome(topPos).value();

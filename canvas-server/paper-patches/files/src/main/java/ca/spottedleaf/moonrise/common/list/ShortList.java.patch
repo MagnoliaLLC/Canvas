@@ -1,0 +1,58 @@
+--- a/src/main/java/ca/spottedleaf/moonrise/common/list/ShortList.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/list/ShortList.java
+@@ -5,10 +_,15 @@
+ 
+ public final class ShortList {
+ 
+-    private final Short2ShortOpenHashMap map = new Short2ShortOpenHashMap(0);
+-    {
+-        this.map.defaultReturnValue(Short.MIN_VALUE);
++    // Canvas start - reduce chunk memory
++    private Short2ShortOpenHashMap map; // null until something is added, few sections have a block that ticks
++
++    private Short2ShortOpenHashMap canvas$createMap(final int capacity) {
++        final Short2ShortOpenHashMap created = new Short2ShortOpenHashMap(capacity);
++        created.defaultReturnValue(Short.MIN_VALUE);
++        return this.map = created;
+     }
++    // Canvas end - reduce chunk memory
+ 
+     private static final short[] EMPTY_LIST = new short[0];
+ 
+@@ -31,12 +_,19 @@
+         if (byIndex.length < len) {
+             this.byIndex = Arrays.copyOf(byIndex, len);
+         }
++        // Canvas start - reduce chunk memory
++        if (this.map == null) {
++            this.canvas$createMap(len);
++            return;
++        }
++        // Canvas end - reduce chunk memory
+         this.map.ensureCapacity(len);
+     }
+ 
+     public boolean add(final short value) {
+         final int count = (int)this.count;
+-        final short currIndex = this.map.putIfAbsent(value, (short)count);
++        final Short2ShortOpenHashMap map = this.map == null ? this.canvas$createMap(0) : this.map; // Canvas - reduce chunk memory
++        final short currIndex = map.putIfAbsent(value, (short)count); // Canvas - reduce chunk memory
+ 
+         if (currIndex != Short.MIN_VALUE) {
+             return false; // already in this list
+@@ -56,6 +_,7 @@
+     }
+ 
+     public boolean remove(final short value) {
++        if (this.map == null) return false; // Canvas - reduce chunk memory
+         final short index = this.map.remove(value);
+         if (index == Short.MIN_VALUE) {
+             return false;
+@@ -76,6 +_,6 @@
+ 
+     public void clear() {
+         this.count = (short)0;
+-        this.map.clear();
++        if (this.map != null) this.map.clear(); // Canvas - reduce chunk memory
+     }
+ }

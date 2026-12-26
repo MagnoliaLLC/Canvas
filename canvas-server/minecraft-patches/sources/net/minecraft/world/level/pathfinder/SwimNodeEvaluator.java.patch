@@ -1,0 +1,36 @@
+--- a/net/minecraft/world/level/pathfinder/SwimNodeEvaluator.java
++++ b/net/minecraft/world/level/pathfinder/SwimNodeEvaluator.java
+@@ -16,7 +_,6 @@
+ 
+ public class SwimNodeEvaluator extends NodeEvaluator {
+     private final boolean allowBreaching;
+-    private final Long2ObjectMap<PathType> pathTypesByPosCache = new Long2ObjectOpenHashMap<>();
+ 
+     public SwimNodeEvaluator(final boolean allowBreaching) {
+         this.allowBreaching = allowBreaching;
+@@ -24,14 +_,12 @@
+ 
+     @Override
+     public void prepare(final PathNavigationRegion level, final Mob entity) {
+-        super.prepare(level, entity);
+-        this.pathTypesByPosCache.clear();
++        super.prepare(level, entity); // Canvas - reduce entity memory
+     }
+ 
+     @Override
+     public void done() {
+-        super.done();
+-        this.pathTypesByPosCache.clear();
++        super.done(); // Canvas - reduce entity memory
+     }
+ 
+     @Override
+@@ -101,7 +_,7 @@
+     }
+ 
+     protected PathType getCachedBlockType(final int x, final int y, final int z) {
+-        return this.pathTypesByPosCache.computeIfAbsent(BlockPos.asLong(x, y, z), k -> this.getPathType(this.currentContext, x, y, z));
++        return this.canvas$scratch.pathTypes.computeIfAbsent(BlockPos.asLong(x, y, z), k -> this.getPathType(this.currentContext, x, y, z)); // Canvas - reduce entity memory
+     }
+ 
+     @Override

@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -498,6 +_,46 @@
+@@ -498,6 +_,71 @@
          private boolean emptyConstantCollisionShape;
          private VoxelShape constantCollisionShape;
          private boolean isSpecialCollidingBlock;
@@ -29,6 +29,31 @@
 +        };
 +        // Canvas end - optimize checkInsideBlocks
 +
++        // Canvas start - optimize collisions
++        // whether the collision shape is a function of the state alone, asked with neither the level, the position nor the context
++        // note: runs in the parallel cache init of Blocks#<clinit>, so this goes by class
++        private static final ClassValue<Boolean> CONSTANT_COLLISION_SHAPE = new ClassValue<>() {
++            @Override
++            protected Boolean computeValue(final Class<?> type) {
++                for (Class<?> current = type; current != null && current != BlockBehaviour.class; current = current.getSuperclass()) {
++                    try {
++                        current.getDeclaredMethod("getCollisionShape", BlockState.class, BlockGetter.class, BlockPos.class, CollisionContext.class);
++                    } catch (final NoSuchMethodException ignored) {
++                        continue;
++                    }
++
++                    return current.getClassLoader() == BlockBehaviour.class.getClassLoader()
++                        && current != net.minecraft.world.level.block.LiquidBlock.class
++                        && current != net.minecraft.world.level.block.PowderSnowBlock.class
++                        && current != net.minecraft.world.level.block.ScaffoldingBlock.class
++                        && current != net.minecraft.world.level.block.BambooStalkBlock.class
++                        && current != net.minecraft.world.level.block.piston.MovingPistonBlock.class;
++                }
++                return Boolean.TRUE;
++            }
++        };
++        // Canvas end - optimize collisions
++
 +        public void canvas$initCaches() {
 +            this.tagFlag = io.canvasmc.canvas.world.block.BlockTags.init(asState());
 +            this.canvas$noInsideEffect = (this.tagFlag & io.canvasmc.canvas.world.block.BlockTags.FLUID) == 0 && !OVERRIDES_ENTITY_INSIDE.get(this.getBlock().getClass()); // Canvas - optimize checkInsideBlocks
@@ -47,17 +72,26 @@
  
          private static boolean isSpecialCollidingBlock(final net.minecraft.world.level.block.state.BlockBehaviour.BlockStateBase block) {
              // note: cannot reference Blocks here, as Blocks#<clinit> initialises the state caches in parallel
-@@ -601,6 +_,13 @@
-             return (org.bukkit.craftbukkit.block.data.CraftBlockData) this.cachedBlockData.clone();
+@@ -602,6 +_,13 @@
          }
          // Paper end - Perf: impl cached craft block data, lazy load to fix issue with loading at the wrong time
-+
+ 
 +        // Canvas start - optimize physics events
 +        public org.bukkit.craftbukkit.block.data.CraftBlockData canvas$sharedBlockData() {
 +            if (this.cachedBlockData == null) this.cachedBlockData = org.bukkit.craftbukkit.block.data.CraftBlockData.createData(this.asState());
 +            return this.cachedBlockData;
 +        }
 +        // Canvas end - optimize physics events
- 
++
          private boolean calculateSolid() {
              if (this.owner.properties.forceSolidOn) {
+                 return SolidDebugger.logAndGet(this.typeHolder(), SolidDebugger.Reason.FORCE_SOLID_ON);
+@@ -662,7 +_,7 @@
+                 if (this.isAir()) {
+                     this.constantCollisionShape = Shapes.empty();
+                 } else {
+-                    this.constantCollisionShape = null;
++                    this.constantCollisionShape = CONSTANT_COLLISION_SHAPE.get(this.getBlock().getClass()) ? collisionShape : null; // Canvas - optimize collisions
+                 }
+                 this.occludesFullBlock = ((ca.spottedleaf.moonrise.patches.collisions.shape.CollisionVoxelShape)collisionShape).moonrise$occludesFullBlock();
+                 this.emptyCollisionShape = collisionShape.isEmpty();

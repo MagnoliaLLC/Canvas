@@ -16,6 +16,19 @@
      private final EntityList entities = new EntityList();
  
      public FullChunkStatus status;
+@@ -76,8 +_,10 @@
+ 
+         this.allEntities = new EntityCollectionBySection(this);
+         this.hardCollidingEntities = new EntityCollectionBySection(this);
+-        this.entitiesByClass = new Reference2ObjectOpenHashMap<>();
+-        this.entitiesByType = new Reference2ObjectOpenHashMap<>();
++        // Canvas start - reduce chunk memory
++        this.entitiesByClass = new Reference2ObjectOpenHashMap<>(0);
++        this.entitiesByType = new Reference2ObjectOpenHashMap<>(0);
++        // Canvas end - reduce chunk memory
+ 
+         this.status = status;
+         this.chunkData = chunkData;
 @@ -376,27 +_,57 @@
          return ret;
      }

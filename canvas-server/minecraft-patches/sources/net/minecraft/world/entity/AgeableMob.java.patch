@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/AgeableMob.java
++++ b/net/minecraft/world/entity/AgeableMob.java
+@@ -305,7 +_,7 @@
+     }
+ 
+     public boolean isAgeLocked() {
+-        return this.entityData.get(AGE_LOCKED);
++        return this.entityData.canvas$getNumber(AGE_LOCKED) != 0; // Canvas - optimize synced data reads
+     }
+ 
+     public static class AgeableMobGroupData implements SpawnGroupData {

@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/levelgen/structure/structures/EndCityStructure.java
++++ b/net/minecraft/world/level/levelgen/structure/structures/EndCityStructure.java
+@@ -33,10 +_,10 @@
+         BlockPos startPos = this.getLowestYIn5by5Box(context, blockX, blockZ, rotation);
+         return startPos.getY() < 60
+             ? Optional.empty()
+-            : Optional.of(new Structure.GenerationStub(startPos, builder -> this.generatePieces(builder, startPos, rotation, context)));
++            : Optional.of(new Structure.GenerationStub(startPos, builder -> generatePieces(builder, startPos, rotation, context)));
+     }
+ 
+-    private void generatePieces(
++    private static synchronized void generatePieces( // Canvas - Synchronize structure generation; EndCityPieces has a static ship flag shared by all worlds
+         final StructurePiecesBuilder builder, final BlockPos startPos, final Rotation rotation, final Structure.GenerationContext context
+     ) {
+         List<StructurePiece> pieces = new ArrayList<>();

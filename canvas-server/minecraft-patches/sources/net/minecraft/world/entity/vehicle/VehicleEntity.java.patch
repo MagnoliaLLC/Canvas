@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/vehicle/VehicleEntity.java
++++ b/net/minecraft/world/entity/vehicle/VehicleEntity.java
+@@ -124,7 +_,7 @@
+     }
+ 
+     public int getHurtTime() {
+-        return this.entityData.get(DATA_ID_HURT);
++        return this.entityData.canvas$getNumber(DATA_ID_HURT); // Canvas - optimize synced data reads
+     }
+ 
+     public int getHurtDir() {

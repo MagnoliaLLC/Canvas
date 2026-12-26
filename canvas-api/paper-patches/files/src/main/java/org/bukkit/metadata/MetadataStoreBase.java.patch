@@ -1,0 +1,114 @@
+--- a/src/main/java/org/bukkit/metadata/MetadataStoreBase.java
++++ b/src/main/java/org/bukkit/metadata/MetadataStoreBase.java
+@@ -5,7 +_,6 @@
+ import java.util.Collection;
+ import java.util.Collections;
+ import java.util.HashMap;
+-import java.util.Iterator; // Paper
+ import java.util.List;
+ import java.util.Map;
+ import java.util.WeakHashMap;
+@@ -49,14 +_,16 @@
+         Plugin owningPlugin = newMetadataValue.getOwningPlugin();
+         Preconditions.checkArgument(owningPlugin != null, "Plugin cannot be null");
+         String key = disambiguate(subject, metadataKey);
+-        Map<Plugin, MetadataValue> entry = metadataMap.get(key);
+-        if (entry == null) {
+-            entry = new WeakHashMap<Plugin, MetadataValue>(1);
+-            metadataMap.put(key, entry);
+-        }
+-        synchronized (entry) {
+-            entry.put(owningPlugin, newMetadataValue);
+-        }
++        // Canvas start - make metadata safe across regions
++        // entries are only changed while their key is held, so one being removed is never written to
++        metadataMap.compute(key, (final String k, final Map<Plugin, MetadataValue> existing) -> {
++            final Map<Plugin, MetadataValue> entry = existing == null ? new WeakHashMap<>(1) : existing;
++            synchronized (entry) {
++                entry.put(owningPlugin, newMetadataValue);
++            }
++            return entry;
++        });
++        // Canvas end - make metadata safe across regions
+     }
+ 
+     /**
+@@ -74,8 +_,10 @@
+         String key = disambiguate(subject, metadataKey);
+         Map<Plugin, MetadataValue> entry = metadataMap.get(key);
+         if (entry != null) {
++            synchronized (entry) { // Canvas - make metadata safe across regions
+             Collection<MetadataValue> values = entry.values();
+             return Collections.unmodifiableList(new ArrayList<MetadataValue>(values));
++            } // Canvas - make metadata safe across regions
+         } else {
+             return Collections.emptyList();
+         }
+@@ -108,17 +_,19 @@
+     public void removeMetadata(@NotNull T subject, @NotNull String metadataKey, @NotNull Plugin owningPlugin) { // Paper
+         Preconditions.checkArgument(owningPlugin != null, "Plugin cannot be null");
+         String key = disambiguate(subject, metadataKey);
+-        Map<Plugin, MetadataValue> entry = metadataMap.get(key);
+-        if (entry == null) {
+-            return;
+-        }
+-        synchronized (entry) {
+-            entry.remove(owningPlugin);
+-            if (entry.isEmpty()) {
+-                metadataMap.remove(key);
++        // Canvas start - make metadata safe across regions
++        this.canvas$remove(key, owningPlugin);
++    }
++
++    private void canvas$remove(final String key, final Plugin owningPlugin) {
++        metadataMap.computeIfPresent(key, (final String k, final Map<Plugin, MetadataValue> entry) -> {
++            synchronized (entry) {
++                entry.remove(owningPlugin);
++                return entry.isEmpty() ? null : entry;
+             }
+-        }
++        });
+     }
++    // Canvas end - make metadata safe across regions
+ 
+     /**
+      * Invalidates all metadata in the metadata store that originates from the
+@@ -132,9 +_,15 @@
+     public void invalidateAll(@NotNull Plugin owningPlugin) { // Paper
+         Preconditions.checkArgument(owningPlugin != null, "Plugin cannot be null");
+         for (Map<Plugin, MetadataValue> values : metadataMap.values()) {
+-            if (values.containsKey(owningPlugin)) {
+-                values.get(owningPlugin).invalidate();
+-            }
++            // Canvas start - make metadata safe across regions
++            final MetadataValue value;
++            synchronized (values) {
++                value = values.get(owningPlugin);
++            }
++            if (value != null) {
++                value.invalidate();
++            }
++            // Canvas end - make metadata safe across regions
+         }
+     }
+ 
+@@ -147,15 +_,11 @@
+      */
+     public void removeAll(@NotNull Plugin owningPlugin) {
+         Preconditions.checkNotNull(owningPlugin, "Plugin cannot be null");
+-        for (Iterator<Map<Plugin, MetadataValue>> iterator = metadataMap.values().iterator(); iterator.hasNext(); ) {
+-            Map<Plugin, MetadataValue> values = iterator.next();
+-            if (values.containsKey(owningPlugin)) {
+-                values.remove(owningPlugin);
+-            }
+-            if (values.isEmpty()) {
+-                iterator.remove();
+-            }
++        // Canvas start - make metadata safe across regions
++        for (final String key : metadataMap.keySet()) {
++            this.canvas$remove(key, owningPlugin);
+         }
++        // Canvas end - make metadata safe across regions
+     }
+ 
+     /**

@@ -1,5 +1,14 @@
 --- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
 +++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+@@ -71,7 +_,7 @@
+         this.heightmaps = levelChunk.getHeightmaps()
+             .stream()
+             .filter(entryx -> ((Heightmap.Types)entryx.getKey()).sendToClient())
+-            .collect(Collectors.toMap(Entry::getKey, entryx -> (long[])((Heightmap)entryx.getValue()).getRawData().clone()));
++            .collect(Collectors.toMap(Entry::getKey, entryx -> ((Heightmap)entryx.getValue()).getRawData())); // Canvas - reduce chunk memory - already a copy
+         this.buffer = new byte[calculateChunkSize(levelChunk)];
+         // Paper start - Anti-Xray - Add chunk packet info
+         if (chunkPacketInfo != null) {
 @@ -81,17 +_,17 @@
          this.blockEntitiesData = new ArrayList<>();
          int totalTileEntities = 0; // Paper - Handle oversized block entities in chunks

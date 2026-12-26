@@ -44,6 +44,19 @@
              if (blockPredicate.test(block)) {
                  states.add(block.getState(useSnapshot));
              }
+@@ -234,7 +_,11 @@
+     public void setInhabitedTime(long ticks) {
+         Preconditions.checkArgument(ticks >= 0, "ticks cannot be negative");
+ 
+-        this.getHandle(ChunkStatus.STRUCTURE_STARTS).setInhabitedTime(ticks);
++        // Canvas start - skip saving unchanged chunks - the new time is saved only with the chunk
++        final ChunkAccess chunk = this.getHandle(ChunkStatus.STRUCTURE_STARTS);
++        chunk.setInhabitedTime(ticks);
++        chunk.markUnsaved();
++        // Canvas end - skip saving unchanged chunks
+     }
+ 
+     @Override
 @@ -272,12 +_,15 @@
  
          LevelChunkSection[] cs = chunk.getSections();

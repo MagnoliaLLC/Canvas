@@ -1,5 +1,46 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
+@@ -508,19 +_,25 @@
+     /**
+      * contains the neighbours that this chunk generation is blocking on
+      */
+-    private final ReferenceLinkedOpenHashSet<NewChunkHolder> neighboursBlockingGenTask = new ReferenceLinkedOpenHashSet<>(4);
++    // Canvas start - reduce chunk memory - all four of these are empty from the time the chunk has loaded, the shared ones are never written to
++    private static final ReferenceLinkedOpenHashSet<NewChunkHolder> NONE_BLOCKING = new ReferenceLinkedOpenHashSet<>(0);
++    private static final Reference2ObjectLinkedOpenHashMap<NewChunkHolder, ChunkStatus> NONE_WAITING = new Reference2ObjectLinkedOpenHashMap<>(0);
++    private ReferenceLinkedOpenHashSet<NewChunkHolder> neighboursBlockingGenTask = NONE_BLOCKING;
++    // Canvas end - reduce chunk memory
+ 
+     /**
+      * map of ChunkHolder -> Required Status for this chunk
+      */
+-    private final Reference2ObjectLinkedOpenHashMap<NewChunkHolder, ChunkStatus> neighboursWaitingForUs = new Reference2ObjectLinkedOpenHashMap<>();
++    private Reference2ObjectLinkedOpenHashMap<NewChunkHolder, ChunkStatus> neighboursWaitingForUs = NONE_WAITING; // Canvas - reduce chunk memory
+ 
+     public void addGenerationBlockingNeighbour(final NewChunkHolder neighbour) {
++        if (this.neighboursBlockingGenTask == NONE_BLOCKING) this.neighboursBlockingGenTask = new ReferenceLinkedOpenHashSet<>(4); // Canvas - reduce chunk memory
+         this.neighboursBlockingGenTask.add(neighbour);
+     }
+ 
+     public void addWaitingNeighbour(final NewChunkHolder neighbour, final ChunkStatus requiredStatus) {
+         final boolean wasEmpty = this.neighboursWaitingForUs.isEmpty();
++        if (this.neighboursWaitingForUs == NONE_WAITING) this.neighboursWaitingForUs = new Reference2ObjectLinkedOpenHashMap<>(); // Canvas - reduce chunk memory
+         this.neighboursWaitingForUs.put(neighbour, requiredStatus);
+         if (wasEmpty) {
+             this.checkUnload();
+@@ -958,10 +_,11 @@
+                         throw new IllegalStateException("Corrupt state");
+                     }
+                     if (neighbour.neighboursWaitingForUs.isEmpty()) {
++                        neighbour.neighboursWaitingForUs = NONE_WAITING; // Canvas - reduce chunk memory
+                         neighbour.checkUnload();
+                     }
+                 }
+-                this.neighboursBlockingGenTask.clear();
++                this.neighboursBlockingGenTask = NONE_BLOCKING; // Canvas - reduce chunk memory
+                 this.checkUnload();
+             }
+         }
 @@ -1195,8 +_,16 @@
  
      private boolean processingFullStatus = false;
@@ -17,3 +58,80 @@
      }
  
      // only to be called on the main thread, no locks need to be held
+@@ -1337,9 +_,10 @@
+         return this.requestedGenStatus;
+     }
+ 
+-    private final Reference2ObjectOpenHashMap<ChunkStatus, List<Consumer<ChunkAccess>>> statusWaiters = new Reference2ObjectOpenHashMap<>();
++    private Reference2ObjectOpenHashMap<ChunkStatus, List<Consumer<ChunkAccess>>> statusWaiters; // Canvas - reduce chunk memory - null while there are none
+ 
+     void addStatusConsumer(final ChunkStatus status, final Consumer<ChunkAccess> consumer) {
++        if (this.statusWaiters == null) this.statusWaiters = new Reference2ObjectOpenHashMap<>(2); // Canvas - reduce chunk memory
+         this.statusWaiters.computeIfAbsent(status, (final ChunkStatus keyInMap) -> {
+             return new ArrayList<>(4);
+         }).add(consumer);
+@@ -1354,7 +_,13 @@
+ 
+     private void completeStatusConsumers0(final ChunkStatus status, final ChunkAccess chunk) {
+         final List<Consumer<ChunkAccess>> consumers;
++        // Canvas start - reduce chunk memory
++        if (this.statusWaiters == null) {
++            return;
++        }
+         consumers = this.statusWaiters.remove(status);
++        if (this.statusWaiters.isEmpty()) this.statusWaiters = null;
++        // Canvas end - reduce chunk memory
+ 
+         if (consumers == null) {
+             return;
+@@ -1372,9 +_,10 @@
+         }, Priority.HIGHEST);
+     }
+ 
+-    private final Reference2ObjectOpenHashMap<FullChunkStatus, List<Consumer<LevelChunk>>> fullStatusWaiters = new Reference2ObjectOpenHashMap<>();
++    private Reference2ObjectOpenHashMap<FullChunkStatus, List<Consumer<LevelChunk>>> fullStatusWaiters; // Canvas - reduce chunk memory - null while there are none
+ 
+     void addFullStatusConsumer(final FullChunkStatus status, final Consumer<LevelChunk> consumer) {
++        if (this.fullStatusWaiters == null) this.fullStatusWaiters = new Reference2ObjectOpenHashMap<>(2); // Canvas - reduce chunk memory
+         this.fullStatusWaiters.computeIfAbsent(status, (final FullChunkStatus keyInMap) -> {
+             return new ArrayList<>(4);
+         }).add(consumer);
+@@ -1382,7 +_,13 @@
+ 
+     private void completeFullStatusConsumers(FullChunkStatus status, final LevelChunk chunk) {
+         final List<Consumer<LevelChunk>> consumers;
++        // Canvas start - reduce chunk memory
++        if (this.fullStatusWaiters == null) {
++            return;
++        }
+         consumers = this.fullStatusWaiters.remove(status);
++        if (this.fullStatusWaiters.isEmpty()) this.fullStatusWaiters = null;
++        // Canvas end - reduce chunk memory
+ 
+         if (consumers == null) {
+             return;
+@@ -1406,6 +_,7 @@
+         if (!this.neighboursBlockingGenTask.isEmpty()) {
+             throw new IllegalStateException("Cannot have neighbours blocking this gen task");
+         }
++        this.neighboursBlockingGenTask = NONE_BLOCKING; // Canvas - reduce chunk memory
+         if (newChunk != null || (this.requestedGenStatus == null || !this.requestedGenStatus.isOrAfter(newStatus))) {
+             this.completeStatusConsumers(newStatus, newChunk);
+         }
+@@ -1462,7 +_,7 @@
+                         chunkHolder.checkUnload();
+                     }
+                 }
+-                this.neighboursWaitingForUs.clear();
++                this.neighboursWaitingForUs = NONE_WAITING; // Canvas - reduce chunk memory
+             }
+             // reset priority, we have nothing left to generate to
+             this.setPriority(null);
+@@ -1522,6 +_,7 @@
+             // remove last; access to entry will throw if removed
+             iterator.remove();
+         }
++        if (this.neighboursWaitingForUs.isEmpty()) this.neighboursWaitingForUs = NONE_WAITING; // Canvas - reduce chunk memory
+ 
+         if (newStatus == ChunkStatus.FULL) {
+             this.lockPriority();

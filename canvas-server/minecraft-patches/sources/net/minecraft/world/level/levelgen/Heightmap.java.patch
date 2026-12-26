@@ -1,0 +1,66 @@
+--- a/net/minecraft/world/level/levelgen/Heightmap.java
++++ b/net/minecraft/world/level/levelgen/Heightmap.java
+@@ -25,7 +_,7 @@
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private static final Predicate<BlockState> NOT_AIR = input -> !input.isAir();
+     private static final Predicate<BlockState> MATERIAL_MOTION_BLOCKING = state -> state.is(BlockTags.BLOCKS_MOTION_IN_HEIGHTMAP);
+-    private final BitStorage data;
++    private final int canvas$heightBits; // Canvas - reduce chunk memory - the packed form is only built to save or send
+     public final Predicate<BlockState> isOpaque;
+     private final ChunkAccess chunk;
+     // Paper start - optimise heightmap access
+@@ -43,8 +_,7 @@
+     public Heightmap(final ChunkAccess chunk, final Heightmap.Types heightmapType) {
+         this.isOpaque = heightmapType.isOpaque();
+         this.chunk = chunk;
+-        int heightBits = Mth.ceillog2(chunk.getHeight() + 1);
+-        this.data = new SimpleBitStorage(heightBits, 256);
++        this.canvas$heightBits = Mth.ceillog2(chunk.getHeight() + 1); // Canvas - reduce chunk memory
+     }
+ 
+     public static void copyHeightmap(final ChunkAccess chunk, final Heightmap.Types fromType, final Heightmap.Types toType) {
+@@ -138,30 +_,37 @@
+         // Paper start - optimise heightmap access
+         final int index = getIndex(x, z);
+         final int value = height - this.chunk.getMinY();
+-        this.data.set(index, value);
+         this.heightmapRaw[index] = (char)value;
+         // Paper end - optimise heightmap access
+     }
+ 
+     public void setRawData(final ChunkAccess chunk, final Heightmap.Types type, final long[] data) {
+-        long[] rawData = this.data.getRaw();
+-        if (rawData.length == data.length) {
+-            System.arraycopy(data, 0, rawData, 0, data.length);
++        // Canvas start - reduce chunk memory
++        final int valuesPerLong = 64 / this.canvas$heightBits;
++        final int rawLength = (256 + valuesPerLong - 1) / valuesPerLong;
++        if (rawLength == data.length) {
++            // Canvas end - reduce chunk memory
+             // Paper start - optimise heightmap access
+             final int[] tmp = TEMP_ARRAY.get();
+-            this.data.unpack(tmp);
++            new SimpleBitStorage(this.canvas$heightBits, 256, data).unpack(tmp); // Canvas - reduce chunk memory
+             for (int i = 0, len = tmp.length; i < len; ++i) {
+                 this.heightmapRaw[i] = (char)tmp[i];
+             }
+             // Paper end - optimise heightmap access
+         } else {
+-            LOGGER.warn("Ignoring heightmap data for chunk {}, size does not match; expected: {}, got: {}", chunk.getPos(), rawData.length, data.length);
++            LOGGER.warn("Ignoring heightmap data for chunk {}, size does not match; expected: {}, got: {}", chunk.getPos(), rawLength, data.length); // Canvas - reduce chunk memory
+             primeHeightmaps(chunk, EnumSet.of(type));
+         }
+     }
+ 
+     public long[] getRawData() {
+-        return this.data.getRaw();
++        // Canvas start - reduce chunk memory
++        final int[] heights = TEMP_ARRAY.get();
++        for (int i = 0; i < heights.length; i++) {
++            heights[i] = this.heightmapRaw[i];
++        }
++        return new SimpleBitStorage(this.canvas$heightBits, 256, heights).getRaw();
++        // Canvas end - reduce chunk memory
+     }
+ 
+     private static int getIndex(final int x, final int z) {

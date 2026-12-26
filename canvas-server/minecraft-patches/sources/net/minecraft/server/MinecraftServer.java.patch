@@ -9,15 +9,15 @@
              this.server.waitForAsyncTasksShutdown(); // Paper - Wait for Async Tasks during shutdown
          }
          // CraftBukkit end
-@@ -1097,6 +_,7 @@
-     // Folia end - region threading
-         this.savedDataStorage.close();
-         this.resources.close();
+@@ -1103,6 +_,7 @@
+             LOGGER.error("Failed to close saved data and resources", thrown);
+         }
+         // Canvas end - region threading
 +        this.playerDataStorage.awaitPendingSaves(); // Canvas - async player data saves
  
          try {
              this.storageSource.close();
-@@ -1315,11 +_,7 @@
+@@ -1321,11 +_,7 @@
                  LOGGER.info("*************************************************************************************");
              }
              // Paper end - Add onboarding message for initial server start
@@ -30,7 +30,7 @@
  
              while (this.running) {
                  final long tickStart = System.nanoTime(); // Paper - improve tick loop
-@@ -1661,12 +_,16 @@
+@@ -1667,12 +_,16 @@
          // this.tickCount++;
          // this.tickRateManager.tick();
          try {
@@ -47,7 +47,7 @@
          // Folia & Canvas end - region threading
          if (false && nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) { // Folia - region threading
              this.lastServerStatus = nano;
-@@ -1833,6 +_,8 @@
+@@ -1839,6 +_,8 @@
          if (false) while (!this.processQueue.isEmpty()) { // Folia - region threading
              this.processQueue.remove().run();
          }

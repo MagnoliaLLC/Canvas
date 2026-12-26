@@ -1,0 +1,94 @@
+--- a/net/minecraft/world/entity/EntityReference.java
++++ b/net/minecraft/world/entity/EntityReference.java
+@@ -21,7 +_,25 @@
+     private static final Codec<? extends EntityReference<?>> CODEC = UUIDUtil.CODEC.xmap(EntityReference::new, EntityReference::getUUID);
+     private static final StreamCodec<ByteBuf, ? extends EntityReference<?>> STREAM_CODEC = UUIDUtil.STREAM_CODEC
+         .map(EntityReference::new, EntityReference::getUUID);
+-    private Either<UUID, org.bukkit.craftbukkit.entity.CraftEntity> entity; // Folia - region threading - force usage of CraftEntity
++    // Canvas start - don't keep removed entities in memory
++    // weak, as nothing asks a dropped item or a resting mob for its thrower or attacker again, and the reference would hold
++    // a player who left for as long as it exists. An entity that isn't in a world yet may be held by this alone, so it is kept
++    private UUID uuid;
++    private java.lang.ref.@Nullable WeakReference<org.bukkit.craftbukkit.entity.CraftEntity> entity; // Folia - region threading - force usage of CraftEntity
++    private org.bukkit.craftbukkit.entity.@Nullable CraftEntity kept;
++
++    private org.bukkit.craftbukkit.entity.@Nullable CraftEntity canvas$stored() {
++        final java.lang.ref.WeakReference<org.bukkit.craftbukkit.entity.CraftEntity> stored = this.entity;
++        return stored == null ? null : stored.get();
++    }
++
++    private void canvas$store(final StoredEntityType entity) {
++        final org.bukkit.craftbukkit.entity.CraftEntity stored = entity.getBukkitEntity();
++        this.uuid = entity.getUUID();
++        this.kept = entity.valid ? null : stored;
++        this.entity = new java.lang.ref.WeakReference<>(stored);
++    }
++    // Canvas end - don't keep removed entities in memory
+ 
+     public static <Type extends Entity> Codec<EntityReference<Type>> codec() { // Folia - region threading - force Entity type
+         return (Codec<EntityReference<Type>>)CODEC;
+@@ -32,11 +_,11 @@
+     }
+ 
+     private EntityReference(final StoredEntityType entity) {
+-        this.entity = Either.right(entity.getBukkitEntity()); // Folia - region threading - force usage of CraftEntity
++        this.canvas$store(entity); // Canvas - don't keep removed entities in memory
+     }
+ 
+     private EntityReference(final UUID uuid) {
+-        this.entity = Either.left(uuid);
++        this.uuid = uuid; // Canvas - don't keep removed entities in memory
+     }
+ 
+     @Contract("!null -> !null; null -> null")
+@@ -49,30 +_,38 @@
+     }
+ 
+     public UUID getUUID() {
+-        return this.entity.map(uuid -> (UUID)uuid, org.bukkit.craftbukkit.entity.CraftEntity::getUniqueId); // Folia - region threading - force usage of CraftEntity
++        // Canvas start - don't keep removed entities in memory
++        final org.bukkit.craftbukkit.entity.CraftEntity stored = this.canvas$stored();
++        return stored == null ? this.uuid : stored.getUniqueId();
++        // Canvas end - don't keep removed entities in memory
+     }
+ 
+     public @Nullable StoredEntityType getEntity(final UUIDLookup<? extends UniquelyIdentifyable> lookup, final Class<StoredEntityType> clazz) {
+-        Optional<org.bukkit.craftbukkit.entity.CraftEntity> stored = this.entity.right(); // Folia - region threading - force usage of CraftEntity
+-        if (stored.isPresent()) {
+-            StoredEntityType storedEntity = (StoredEntityType)stored.get().getHandleRaw(); // Folia - region threading - force usage of CraftEntity
++        // Canvas start - don't keep removed entities in memory
++        final org.bukkit.craftbukkit.entity.CraftEntity stored = this.canvas$stored();
++        if (stored != null) {
++            StoredEntityType storedEntity = (StoredEntityType)stored.getHandleRaw(); // Folia - region threading - force usage of CraftEntity
+             if (!storedEntity.isRemoved()) {
++                if (this.kept != null && storedEntity.valid) {
++                    this.kept = null; // its world holds it now
++                }
++
+                 return storedEntity;
+             }
+ 
+-            this.entity = Either.left(storedEntity.getUUID());
++            this.uuid = storedEntity.getUUID();
++            this.entity = null;
++            this.kept = null;
+         }
+ 
+-        Optional<UUID> uuid = this.entity.left();
+-        if (uuid.isPresent()) {
+-            StoredEntityType resolved = this.resolve(lookup.lookup(uuid.get()), clazz);
+-            if (resolved != null && !resolved.isRemoved()) {
+-                this.entity = Either.right(resolved.getBukkitEntity()); // Folia - region threading - force usage of CraftEntity
+-                return resolved;
+-            }
++        StoredEntityType resolved = this.resolve(lookup.lookup(this.uuid), clazz);
++        if (resolved != null && !resolved.isRemoved()) {
++            this.canvas$store(resolved);
++            return resolved;
+         }
+ 
+         return null;
++        // Canvas end - don't keep removed entities in memory
+     }
+ 
+     public @Nullable StoredEntityType getEntity(final Level level, final Class<StoredEntityType> clazz) {

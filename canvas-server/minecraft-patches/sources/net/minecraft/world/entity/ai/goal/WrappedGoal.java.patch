@@ -1,10 +1,28 @@
 --- a/net/minecraft/world/entity/ai/goal/WrappedGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/WrappedGoal.java
-@@ -7,6 +_,7 @@
+@@ -7,6 +_,25 @@
      private final Goal goal;
      private final int priority;
      private boolean isRunning;
-+    @Nullable GoalSelector canvas$owner; // Canvas - optimize goal selector
++    // Canvas start - optimize goal selector
++    private @Nullable GoalSelector canvas$owner;
++
++    public void canvas$join(final GoalSelector selector) {
++        this.canvas$owner = selector;
++        if (this.isRunning) {
++            ++selector.canvas$running;
++        }
++    }
++
++    public void canvas$leave(final GoalSelector selector) {
++        if (this.canvas$owner == selector) {
++            this.canvas$owner = null;
++            if (this.isRunning) {
++                --selector.canvas$running;
++            }
++        }
++    }
++    // Canvas end - optimize goal selector
  
      public WrappedGoal(final int priority, final Goal goal) {
          this.priority = priority;

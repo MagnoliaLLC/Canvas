@@ -1,0 +1,38 @@
+--- a/net/minecraft/world/level/chunk/ImposterProtoChunk.java
++++ b/net/minecraft/world/level/chunk/ImposterProtoChunk.java
+@@ -29,9 +_,14 @@
+ 
+ public class ImposterProtoChunk extends ProtoChunk implements ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk { // Paper - rewrite chunk system
+     private final LevelChunk wrapped;
++    // Canvas start - reduce chunk memory
++    // nothing can be scheduled through this chunk, see getBlockTicks and getFluidTicks
++    private static final net.minecraft.world.ticks.ProtoChunkTicks<Block> NO_BLOCK_TICKS = new net.minecraft.world.ticks.ProtoChunkTicks<>();
++    private static final net.minecraft.world.ticks.ProtoChunkTicks<Fluid> NO_FLUID_TICKS = new net.minecraft.world.ticks.ProtoChunkTicks<>();
++    // Canvas end - reduce chunk memory
+ 
+     public ImposterProtoChunk(final LevelChunk wrapped) {
+-        super(wrapped.getPos(), UpgradeData.EMPTY, wrapped.levelHeightAccessor, wrapped.getLevel().palettedContainerFactory(), wrapped.getBlendingData());
++        super(wrapped.getPos(), UpgradeData.EMPTY, wrapped.getSections(), NO_BLOCK_TICKS, NO_FLUID_TICKS, wrapped.levelHeightAccessor, wrapped.getLevel().palettedContainerFactory(), wrapped.getBlendingData()); // Canvas - reduce chunk memory
+         this.wrapped = wrapped;
+     }
+ 
+@@ -300,6 +_,19 @@
+     @Override
+     public void fillBiomes(final BiomeResolver biomeResolver) {
+     }
++
++    // Canvas start - reduce chunk memory
++    @Override
++    public void setBiome(final int x, final int y, final int z, final Holder<Biome> biome) {
++    }
++
++    @Override
++    public java.util.Set<Holder<Biome>> collectBiomesInPalette(final java.util.Set<Holder<Biome>> output) {
++        // what the empty sections this chunk used to be given hold
++        output.add(this.wrapped.getLevel().palettedContainerFactory().defaultBiome());
++        return output;
++    }
++    // Canvas end - reduce chunk memory
+ 
+     @Override
+     public void initializeLightSources() {

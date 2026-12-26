@@ -1,0 +1,56 @@
+--- a/ca/spottedleaf/moonrise/patches/fast_palette/FastHashMapPalette.java
++++ b/ca/spottedleaf/moonrise/patches/fast_palette/FastHashMapPalette.java
+@@ -19,9 +_,12 @@
+     private int size;
+ 
+     private FastHashMapPalette(final int bits, final List<T> palette) {
++        // Canvas start - reduce chunk memory - up to 16 values are searched one by one, those need no table
+         final int mapSize = 1 << (bits + 1);
+-        this.valueToIdKeys = (T[])new Object[mapSize];
+-        this.valueToIdValues = new int[mapSize];
++        final boolean searched = 1 << bits <= LINEAR_THRESHOLD;
++        this.valueToIdKeys = searched ? null : (T[])new Object[mapSize];
++        this.valueToIdValues = searched ? null : new int[mapSize];
++        // Canvas end - reduce chunk memory
+         this.idToValue = (T[])new Object[1 << bits];
+         this.bits = bits;
+         // note: we need to be careful, palette may actually contain duplicates
+@@ -34,8 +_,8 @@
+     }
+ 
+     private FastHashMapPalette(final FastHashMapPalette<T> other) {
+-        this.valueToIdKeys = other.valueToIdKeys.clone();
+-        this.valueToIdValues = other.valueToIdValues.clone();
++        this.valueToIdKeys = other.valueToIdKeys == null ? null : other.valueToIdKeys.clone(); // Canvas - reduce chunk memory
++        this.valueToIdValues = other.valueToIdValues == null ? null : other.valueToIdValues.clone(); // Canvas - reduce chunk memory
+         this.idToValue = other.idToValue.clone();
+         this.bits = other.bits;
+         this.size = other.size;
+@@ -44,8 +_,10 @@
+     private void clear() {
+         if (this.size != 0) {
+             this.size = 0;
++            if (this.valueToIdKeys != null) { // Canvas - reduce chunk memory
+             Arrays.fill(this.valueToIdKeys, null);
+             Arrays.fill(this.valueToIdValues, 0);
++            } // Canvas - reduce chunk memory
+             Arrays.fill(this.idToValue, null);
+         }
+     }
+@@ -58,6 +_,7 @@
+     // duplicate id), but at the same time it preserves the behaviour for LinearPalette (always
+     // returns the smallest duplicate id)
+     private void insertEntryIfAbsent(final T key, final int value) {
++        if (this.valueToIdKeys == null) return; // Canvas - reduce chunk memory
+         final int hash = System.identityHashCode(key);
+ 
+         final T[] keys = this.valueToIdKeys;
+@@ -79,7 +_,7 @@
+ 
+     private static final int ENTRY_NOT_FOUND = -1;
+ 
+-    private static final int LINEAR_THRESHOLD = 6;
++    private static final int LINEAR_THRESHOLD = 16; // Canvas - reduce chunk memory
+ 
+     private int getEntry(final T key) {
+         final int size = this.size;

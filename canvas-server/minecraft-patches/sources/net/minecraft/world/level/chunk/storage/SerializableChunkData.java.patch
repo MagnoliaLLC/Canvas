@@ -131,3 +131,12 @@
                          )
                          .orElseGet(containerFactory::createForBiomes);
                      sectionTag.getCompound("noise_biomes")
+@@ -519,7 +_,7 @@
+ 
+         for (Entry<Heightmap.Types, Heightmap> entry : chunk.getHeightmaps()) {
+             long[] data = entry.getValue().getRawData();
+-            heightmaps.put(entry.getKey(), (long[])data.clone());
++            heightmaps.put(entry.getKey(), data); // Canvas - reduce chunk memory - already a copy
+         }
+ 
+         ChunkAccess.PackedTicks ticksForSerialization = chunk.getTicksForSerialization(level.getRedstoneGameTime()); // Folia - region threading

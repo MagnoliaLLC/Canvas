@@ -1,17 +1,37 @@
 --- a/net/minecraft/world/entity/ai/attributes/AttributeMap.java
 +++ b/net/minecraft/world/entity/ai/attributes/AttributeMap.java
-@@ -14,7 +_,10 @@
+@@ -14,16 +_,28 @@
  import org.jspecify.annotations.Nullable;
  
  public class AttributeMap {
 -    private final Map<Holder<Attribute>, AttributeInstance> attributes = new Object2ObjectOpenHashMap<>();
+-    private final Set<AttributeInstance> attributesToSync = new ObjectOpenHashSet<>();
+-    private final Set<AttributeInstance> attributesToUpdate = new ObjectOpenHashSet<>();
 +    // Canvas start - optimize attributes
 +    private final AttributeInstance[] attributesById = new AttributeInstance[net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE.size()];
 +    private @Nullable Map<Holder<Attribute>, AttributeInstance> attributes;
 +    // Canvas end - optimize attributes
-     private final Set<AttributeInstance> attributesToSync = new ObjectOpenHashSet<>();
-     private final Set<AttributeInstance> attributesToUpdate = new ObjectOpenHashSet<>();
++    private final Set<AttributeInstance> attributesToSync = new ObjectOpenHashSet<>(2); // Canvas - reduce entity memory
++    private final Set<AttributeInstance> attributesToUpdate = new ObjectOpenHashSet<>(2); // Canvas - reduce entity memory
      private final AttributeSupplier supplier;
+ 
+     public AttributeMap(final AttributeSupplier supplier) {
+         this.supplier = supplier;
+     }
+ 
++    // Canvas start - optimize attributes
++    private int canvas$modifications;
++
++    public int canvas$modifications() {
++        return this.canvas$modifications;
++    }
++    // Canvas end - optimize attributes
++
+     private void onAttributeModified(final AttributeInstance attributeInstance) {
++        this.canvas$modifications++; // Canvas - optimize attributes
+         this.attributesToUpdate.add(attributeInstance);
+         if (attributeInstance.getAttribute().value().isClientSyncable()) {
+             this.attributesToSync.add(attributeInstance);
 @@ -39,34 +_,90 @@
      }
  
@@ -169,12 +189,15 @@
              result.add(attribute.pack());
          }
  
-@@ -151,7 +_,7 @@
+@@ -150,8 +_,9 @@
+ 
      // Paper - start - living entity allow attribute registration
      public void registerAttribute(Holder<Attribute> attributeBase) {
-         AttributeInstance attributeModifiable = new AttributeInstance(attributeBase, AttributeInstance::getAttribute);
+-        AttributeInstance attributeModifiable = new AttributeInstance(attributeBase, AttributeInstance::getAttribute);
 -        attributes.put(attributeBase, attributeModifiable);
++        AttributeInstance attributeModifiable = new AttributeInstance(attributeBase, _ -> this.canvas$modifications++); // Canvas - optimize attributes
 +        this.putInstance(attributeBase, attributeModifiable); // Canvas - optimize attributes
++        this.canvas$modifications++; // Canvas - optimize attributes
      }
      // Paper - end - living entity allow attribute registration
  

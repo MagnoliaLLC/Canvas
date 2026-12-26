@@ -1,0 +1,35 @@
+--- a/net/minecraft/core/Holder.java
++++ b/net/minecraft/core/Holder.java
+@@ -191,8 +_,16 @@
+             }
+         }
+ 
++        // Canvas start - optimize tag checks
++        // one bit per bound tag by its identity hash, all set while unbound; tag keys are interned, so a clear bit means not tagged
++        private long canvas$tagBits = -1L;
++
+         @Override
+         public boolean is(final TagKey<T> tag) {
++            if ((this.canvas$tagBits >>> System.identityHashCode(tag) & 1L) == 0L) {
++                return false;
++            }
++            // Canvas end - optimize tag checks
+             return this.boundTags().contains(tag);
+         }
+ 
+@@ -253,7 +_,15 @@
+         }
+ 
+         void bindTags(final Collection<TagKey<T>> tags) {
++            this.canvas$tagBits = -1L; // Canvas - optimize tag checks
+             this.tags = it.unimi.dsi.fastutil.objects.ReferenceSets.unmodifiable(new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(tags)); // Paper - make unmodifiable
++            // Canvas start - optimize tag checks
++            long bits = 0L;
++            for (final TagKey<T> tag : tags) {
++                bits |= 1L << System.identityHashCode(tag);
++            }
++            this.canvas$tagBits = bits;
++            // Canvas end - optimize tag checks
+         }
+ 
+         public void bindComponents(final DataComponentMap components) {

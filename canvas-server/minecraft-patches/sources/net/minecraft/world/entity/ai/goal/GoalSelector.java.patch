@@ -1,27 +1,34 @@
 --- a/net/minecraft/world/entity/ai/goal/GoalSelector.java
 +++ b/net/minecraft/world/entity/ai/goal/GoalSelector.java
-@@ -19,14 +_,19 @@
+@@ -19,11 +_,12 @@
              return false;
          }
      };
 -    private final Map<Goal.Flag, WrappedGoal> lockedFlags = new EnumMap<>(Goal.Flag.class);
+-    private final Set<WrappedGoal> availableGoals = new ObjectLinkedOpenHashSet<>();
 +    private final WrappedGoal[] lockedFlags = new WrappedGoal[Goal.Flag.values().length]; // Canvas - optimize goal selector
-     private final Set<WrappedGoal> availableGoals = new ObjectLinkedOpenHashSet<>();
++    private final io.canvasmc.canvas.util.map.GoalArraySet availableGoals = new io.canvasmc.canvas.util.map.GoalArraySet(this); // Canvas - optimize goal selector
      private static final Goal.Flag[] GOAL_FLAG_VALUES = Goal.Flag.values(); // Paper - remove streams from GoalSelector
      private final ca.spottedleaf.moonrise.common.set.OptimizedSmallEnumSet<net.minecraft.world.entity.ai.goal.Goal.Flag> goalTypes = new ca.spottedleaf.moonrise.common.set.OptimizedSmallEnumSet<>(Goal.Flag.class); // Paper - remove streams from GoalSelector
      private int curRate; // Paper - EAR 2
 +    int canvas$running; // Canvas - optimize goal selector
  
      public void addGoal(final int prio, final Goal goal) {
--        this.availableGoals.add(new WrappedGoal(prio, goal));
-+        // Canvas start - optimize goal selector
-+        final WrappedGoal wrapped = new WrappedGoal(prio, goal);
-+        wrapped.canvas$owner = this;
-+        this.availableGoals.add(wrapped);
-+        // Canvas end - optimize goal selector
+         this.availableGoals.add(new WrappedGoal(prio, goal));
+@@ -46,12 +_,7 @@
      }
  
-     public void removeAllGoals(final Predicate<Goal> predicate) {
+     public boolean hasTasks() {
+-        for (final WrappedGoal task : this.availableGoals) {
+-            if (task.isRunning()) {
+-                return true;
+-            }
+-        }
+-        return false;
++        return this.canvas$running != 0; // Canvas - optimize goal selector
+     }
+     // Paper end - EAR 2
+ 
 @@ -64,14 +_,15 @@
          return goal.getFlags().hasCommonElements(disabledFlags);
      }
@@ -40,7 +47,7 @@
                  return false;
              }
          }
-@@ -79,27 +_,54 @@
+@@ -79,41 +_,99 @@
          return true;
      }
  
@@ -56,14 +63,29 @@
 +    // Canvas end - optimize goal selector
 +
      public void tick() {
-         for (WrappedGoal goal : this.availableGoals) {
+-        for (WrappedGoal goal : this.availableGoals) {
 -            if (goal.isRunning() && (goalContainsAnyFlags(goal, this.goalTypes) || !goal.canContinueToUse())) { // Paper - Perf: optimize goal types by removing streams
++        // Canvas start - optimize goal selector
++        WrappedGoal[] goals = this.availableGoals.raw();
++        for (int index = this.canvas$running == 0 ? goals.length : 0; index < goals.length; ++index) {
++            final WrappedGoal goal = goals[index];
++            // Canvas end - optimize goal selector
 +            if (goal.isRunning() && (this.canvas$hasDisabledFlag(goal) || !goal.canContinueToUse())) { // Paper - Perf: optimize goal types by removing streams // Canvas - optimize goal selector
                  goal.stop();
              }
-         }
- 
+-        }
+-
 -        this.lockedFlags.entrySet().removeIf(entry -> !entry.getValue().isRunning());
+-
+-        for (WrappedGoal goal : this.availableGoals) {
++            // Canvas start - optimize goal selector
++            if (goals != this.availableGoals.raw()) {
++                index = this.availableGoals.resume(goals, index);
++                goals = this.availableGoals.raw();
++            }
++            // Canvas end - optimize goal selector
++        }
++
 +        // Canvas start - optimize goal selector
 +        final WrappedGoal[] lockedFlags = this.lockedFlags;
 +        boolean anyLocked = false;
@@ -77,9 +99,11 @@
 +                }
 +            }
 +        }
-+        // Canvas end - optimize goal selector
- 
-         for (WrappedGoal goal : this.availableGoals) {
++
++        goals = this.availableGoals.raw();
++        for (int index = 0; index < goals.length; ++index) {
++            final WrappedGoal goal = goals[index];
++            // Canvas end - optimize goal selector
              // Paper start
 -            if (!goal.isRunning() && !goalContainsAnyFlags(goal, this.goalTypes) && goalCanBeReplacedForAllFlags(goal, this.lockedFlags) && goal.canUse()) {
 +            if (!goal.isRunning() && !this.canvas$hasDisabledFlag(goal) && (anyLocked ? goalCanBeReplacedForAllFlags(goal, lockedFlags) : canvas$canReplaceUnlocked(goal)) && goal.canUse()) { // Canvas - optimize goal selector
@@ -101,15 +125,37 @@
                  }
  
                  goal.start();
-@@ -110,6 +_,11 @@
+             }
++            // Canvas start - optimize goal selector
++            if (goals != this.availableGoals.raw()) {
++                index = this.availableGoals.resume(goals, index);
++                goals = this.availableGoals.raw();
++            }
++            // Canvas end - optimize goal selector
+         }
+ 
+         this.tickRunningGoals(true);
      }
  
      public void tickRunningGoals(final boolean forceTickAllRunningGoals) {
+-        for (WrappedGoal goal : this.availableGoals) {
 +        // Canvas start - optimize goal selector
 +        if (this.canvas$running == 0) {
 +            return;
 +        }
-+        // Canvas end - optimize goal selector
-         for (WrappedGoal goal : this.availableGoals) {
++        WrappedGoal[] goals = this.availableGoals.raw();
++        for (int index = 0; index < goals.length; ++index) {
++            final WrappedGoal goal = goals[index];
++            // Canvas end - optimize goal selector
              if (goal.isRunning() && (forceTickAllRunningGoals || goal.requiresUpdateEveryTick())) {
                  goal.tick();
+             }
++            // Canvas start - optimize goal selector
++            if (goals != this.availableGoals.raw()) {
++                index = this.availableGoals.resume(goals, index);
++                goals = this.availableGoals.raw();
++            }
++            // Canvas end - optimize goal selector
+         }
+     }
+ 

@@ -1,0 +1,62 @@
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/SWMRNibbleArray.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/SWMRNibbleArray.java
+@@ -42,6 +_,27 @@
+         WORKING_BYTES_POOL.get().addFirst(bytes);
+     }
+ 
++    // Canvas start - share full light
++    private static final byte[] FULL_LIGHT = new byte[ARRAY_SIZE]; // never written to, writing starts by copying
++    static {
++        Arrays.fill(FULL_LIGHT, (byte)-1);
++    }
++
++    private static byte[] canvas$share(final byte[] data) {
++        if (data == null || data == FULL_LIGHT) {
++            return data;
++        }
++
++        for (int i = 0; i < ARRAY_SIZE; i += Long.BYTES) {
++            if (-1L != (long)LONG_VIEW.get(data, i)) {
++                return data;
++            }
++        }
++
++        return FULL_LIGHT;
++    }
++    // Canvas end - share full light
++
+     public static SWMRNibbleArray fromVanilla(final DataLayer nibble) {
+         if (nibble == null) {
+             return new SWMRNibbleArray(null, true);
+@@ -72,7 +_,7 @@
+             throw new IllegalArgumentException("Data of wrong length: " + bytes.length);
+         }
+         this.stateVisible = this.stateUpdating = bytes == null ? (isNullNibble ? INIT_STATE_NULL : INIT_STATE_UNINIT) : INIT_STATE_INIT;
+-        this.storageUpdating = this.storageVisible = bytes;
++        this.storageUpdating = this.storageVisible = canvas$share(bytes); // Canvas - share full light
+     }
+ 
+     public SWMRNibbleArray(final byte[] bytes, final int state) {
+@@ -83,7 +_,7 @@
+             throw new IllegalArgumentException("Data cannot be null and have state be initialised");
+         }
+         this.stateUpdating = this.stateVisible = state;
+-        this.storageUpdating = this.storageVisible = bytes;
++        this.storageUpdating = this.storageVisible = canvas$share(bytes); // Canvas - share full light
+     }
+ 
+     @Override
+@@ -339,7 +_,12 @@
+             if (this.stateUpdating == INIT_STATE_NULL || this.stateUpdating == INIT_STATE_UNINIT) {
+                 this.storageVisible = null;
+             } else {
+-                if (this.storageVisible == null) {
++                // Canvas start - share full light
++                final byte[] shared = canvas$share(this.storageUpdating);
++                if (shared == FULL_LIGHT) {
++                    this.storageVisible = shared;
++                } else if (this.storageVisible == null || this.storageVisible == FULL_LIGHT) {
++                    // Canvas end - share full light
+                     this.storageVisible = this.storageUpdating.clone();
+                 } else {
+                     if (this.storageUpdating != this.storageVisible) {

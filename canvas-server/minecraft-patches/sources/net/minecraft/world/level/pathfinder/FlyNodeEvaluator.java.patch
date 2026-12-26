@@ -1,0 +1,37 @@
+--- a/net/minecraft/world/level/pathfinder/FlyNodeEvaluator.java
++++ b/net/minecraft/world/level/pathfinder/FlyNodeEvaluator.java
+@@ -13,7 +_,6 @@
+ import org.jspecify.annotations.Nullable;
+ 
+ public class FlyNodeEvaluator extends WalkNodeEvaluator {
+-    private final Long2ObjectMap<PathType> pathTypeByPosCache = new Long2ObjectOpenHashMap<>();
+     private static final float SMALL_MOB_SIZE = 1.0F;
+     private static final float SMALL_MOB_INFLATED_START_NODE_BOUNDING_BOX = 1.1F;
+     private static final int MAX_START_NODE_CANDIDATES = 10;
+@@ -21,15 +_,13 @@
+     @Override
+     public void prepare(final PathNavigationRegion level, final Mob entity) {
+         super.prepare(level, entity);
+-        this.pathTypeByPosCache.clear();
+-        entity.onPathfindingStart();
++        entity.onPathfindingStart(); // Canvas - reduce entity memory
+     }
+ 
+     @Override
+     public void done() {
+         this.mob.onPathfindingDone();
+-        this.pathTypeByPosCache.clear();
+-        super.done();
++        super.done(); // Canvas - reduce entity memory
+     }
+ 
+     @Override
+@@ -282,7 +_,7 @@
+ 
+     @Override
+     protected PathType getCachedPathType(final int x, final int y, final int z) {
+-        return this.pathTypeByPosCache.computeIfAbsent(BlockPos.asLong(x, y, z), key -> this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob));
++        return this.canvas$scratch.pathTypes.computeIfAbsent(BlockPos.asLong(x, y, z), key -> this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob)); // Canvas - reduce entity memory
+     }
+ 
+     @Override

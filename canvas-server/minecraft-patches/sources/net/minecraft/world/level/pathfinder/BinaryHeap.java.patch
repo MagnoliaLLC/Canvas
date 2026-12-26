@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/level/pathfinder/BinaryHeap.java
++++ b/net/minecraft/world/level/pathfinder/BinaryHeap.java
+@@ -24,6 +_,7 @@
+     }
+ 
+     public void clear() {
++        Arrays.fill(this.heap, 0, this.size, null); // Canvas - reduce entity memory
+         this.size = 0;
+     }
+ 
