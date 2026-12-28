@@ -60,8 +60,8 @@
 +            // Canvas end - send the join player list in several packets
          }
          // Paper end - Use single player info update packet on join
-         player.sentListPacket = true;
-@@ -506,6 +_,7 @@
+         // Canvas start - fix folia visibility api
+@@ -509,6 +_,7 @@
          if (advancements != null) {
              advancements.save();
          }

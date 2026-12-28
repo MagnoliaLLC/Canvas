@@ -9,7 +9,7 @@
      }
  
      private boolean resetVisibility(org.bukkit.entity.Entity entity, boolean visible) {
-@@ -2163,6 +_,7 @@
+@@ -2167,6 +_,7 @@
      // Paper end
  
      public void onEntityRemove(Entity entity) {
@@ -17,7 +17,7 @@
          this.invertedVisibilityEntities.remove(entity.getUUID());
      }
  
-@@ -2179,8 +_,14 @@
+@@ -2183,8 +_,14 @@
  
      @Override
      public boolean canSee(org.bukkit.entity.Entity entity) {
