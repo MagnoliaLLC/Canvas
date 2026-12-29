@@ -20965,7 +20965,7 @@ index f72ca110021a5dcbe8896f704d6e7bc50285efcb..69b9f7bf5ad5a68ac411459e14898a48
              return container;
          } else {
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 2f03610be9e429e09f4c4e07a464270762009629..e14f9205b4a55c7c198cda2ea0023cff3bca2a7b 100644
+index 2f03610be9e429e09f4c4e07a464270762009629..b9ef4dd18c308f7b4dbed9cd434002acda3e6d24 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
 @@ -86,8 +86,8 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
@@ -21019,8 +21019,11 @@ index 2f03610be9e429e09f4c4e07a464270762009629..e14f9205b4a55c7c198cda2ea0023cff
      }
  
      private static final java.util.concurrent.atomic.AtomicInteger ASYNC_DEBUG_CHUNKS_COUNT = new java.util.concurrent.atomic.AtomicInteger(); // Paper - rewrite chunk system
-@@ -914,7 +919,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -912,9 +917,10 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+ 
+     public String runCommand(final RconConsoleSource rconConsoleSource, final String command) {
          if (command.isBlank()) return ""; // Paper - Do not process empty rcon commands
++        if (this.hasStartedShutdownThread.get()) throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Canvas - region threading
  
          rconConsoleSource.prepareForCommand();
 -        this.executeBlocking(() -> {
@@ -21028,7 +21031,7 @@ index 2f03610be9e429e09f4c4e07a464270762009629..e14f9205b4a55c7c198cda2ea0023cff
              CommandSourceStack wrapper = rconConsoleSource.createCommandSourceStack();
              org.bukkit.event.server.RemoteServerCommandEvent event = new org.bukkit.event.server.RemoteServerCommandEvent(rconConsoleSource.getBukkitSender(wrapper), command);
              this.server.getPluginManager().callEvent(event);
-@@ -922,7 +927,17 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -922,7 +928,17 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
                  return;
              }
              this.getCommands().performPrefixedCommand(wrapper, event.getCommand());
@@ -21047,7 +21050,7 @@ index 2f03610be9e429e09f4c4e07a464270762009629..e14f9205b4a55c7c198cda2ea0023cff
          return rconConsoleSource.getCommandResponse();
          // CraftBukkit end
      }
-@@ -1002,17 +1017,17 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -1002,17 +1018,17 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
      @Override
      protected void endMetricsRecordingTick() {
          super.endMetricsRecordingTick();
