@@ -1705,10 +1705,10 @@ index 262d77e67b3240e0d1ccc083639232daa50ce9d1..f32226900833f00ddb1d1c6f90b9ec9f
          return this.viewDistance != UNSET;
      }
 diff --git a/io/papermc/paper/threadedregions/RegionizedServer.java b/io/papermc/paper/threadedregions/RegionizedServer.java
-index 88d9ac8adf6059092a498bc823d1b8ad32dc6398..6911a80dfc261209ce5cf6b2d9f2d4b813f99b6f 100644
+index 36d7478deaf81f5ddeab8929c2c252b1201404a4..23de30b598c1f6b3ddca17955961c3cde639be3d 100644
 --- a/io/papermc/paper/threadedregions/RegionizedServer.java
 +++ b/io/papermc/paper/threadedregions/RegionizedServer.java
-@@ -618,6 +618,10 @@ public final class RegionizedServer {
+@@ -638,6 +638,10 @@ public final class RegionizedServer {
  
          world.moonrise$getChunkTaskScheduler().chunkHolderManager.processTicketUpdates(); // required to eventually process ticket updates
  
@@ -1720,7 +1720,7 @@ index 88d9ac8adf6059092a498bc823d1b8ad32dc6398..6911a80dfc261209ce5cf6b2d9f2d4b8
          // Canvas start - region threading
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index ba72fe0d4245aa3457b88fb115849c59fa20e0d8..e6670a7d91efae5a53b14de2ea58cefd013bd851 100644
+index cd95509b53ed67ecff4319189f2eb0ad9336574f..527fcb6f6dd583c93291e7c1a66a6142a541c6f4 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -374,6 +374,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet

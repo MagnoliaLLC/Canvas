@@ -1,0 +1,11 @@
+--- a/io/papermc/paper/threadedregions/RegionizedServer.java
++++ b/io/papermc/paper/threadedregions/RegionizedServer.java
+@@ -80,6 +_,8 @@
+ 
+     public void addWorld(final ServerLevel world) {
+         this.worlds.add(world);
++        // Canvas - lazy structure rings - work them out once the server ticks, so no region has to wait for them
++        this.addTaskWithoutNotify(() -> net.minecraft.util.Util.backgroundExecutor().execute(world.getChunkSource().getGeneratorState()::ensureStructuresGenerated));
+     }
+ 
+     public void init() {

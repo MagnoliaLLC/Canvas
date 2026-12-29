@@ -5,7 +5,7 @@
              , savedDataStorage // Paper - initialize SavedDataStorage earlier
          );
 -        this.chunkSource.getGeneratorState().ensureStructuresGenerated();
-+        // this.chunkSource.getGeneratorState().ensureStructuresGenerated(); // Canvas - lazy structure rings - done on first use
++        // this.chunkSource.getGeneratorState().ensureStructuresGenerated(); // Canvas - lazy structure rings - done once the server ticks, see RegionizedServer#addWorld
          this.portalForcer = new PortalForcer(this);
          if (this.canHaveWeather()) {
              this.prepareWeather(this.weatherData); // Paper - per-level WeatherData
