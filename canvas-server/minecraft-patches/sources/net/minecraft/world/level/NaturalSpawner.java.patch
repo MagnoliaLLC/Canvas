@@ -577,7 +577,22 @@
      private static boolean isRightDistanceToPlayerAndSpawnPoint(
          final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr
      ) {
-@@ -375,6 +_,8 @@
+@@ -352,12 +_,11 @@
+ 
+         LevelData.RespawnData respawnData = level.getRespawnData();
+         if (respawnData.dimension() == level.dimension()
+-            && respawnData.pos().closerToCenterThan(new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5), 24.0)) {
++            && respawnData.pos().distToCenterSqr(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5) < 576.0) { // Canvas - optimize natural spawning
+             return false;
+         }
+ 
+-        ChunkPos chunkPos = ChunkPos.containing(pos);
+-        return Objects.equals(chunkPos, chunk.getPos()) || level.canSpawnEntitiesInChunk(chunkPos);
++        return chunk.getPos().contains(pos) || level.canSpawnEntitiesInChunk(ChunkPos.containing(pos)); // Canvas - optimize natural spawning
+     }
+ 
+     // Paper start - PreCreatureSpawnEvent
+@@ -375,10 +_,13 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
@@ -586,14 +601,25 @@
          final double nearestPlayerDistanceSqr
      ) {
          // Paper start - PreCreatureSpawnEvent
-@@ -396,9 +_,9 @@
+         EntityType<?> type = currentSpawnData.type();
++        if (com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent.getHandlerList().getRegisteredListeners().length > 0) { // Canvas - optimize natural spawning
+         com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent event = new com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent(
+                 org.bukkit.craftbukkit.util.CraftLocation.toBukkit(pos, level),
+                 org.bukkit.craftbukkit.entity.CraftEntityType.minecraftToBukkit(type), org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
+@@ -389,13 +_,14 @@
+             }
+             return PreSpawnStatus.CANCELLED;
+         }
++        } // Canvas - optimize natural spawning
+         final boolean success = type.getCategory() != MobCategory.MISC
          // Paper end - PreCreatureSpawnEvent
              && (type.canSpawnFarFromPlayer() || !(nearestPlayerDistanceSqr > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance()))
              && type.canSummon()
 -            && canSpawnMobAt(level, structureManager, generator, mobCategory, currentSpawnData, pos)
-+            && canSpawnMobAt(chunk, structureManager, generator, mobCategory, currentSpawnData, pos) // Canvas - pass chunk
-             && SpawnPlacements.isSpawnPositionOk(type, level, pos)
+-            && SpawnPlacements.isSpawnPositionOk(type, level, pos)
 -            && SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, level.random)
++            && SpawnPlacements.isSpawnPositionOk(type, level, pos) // Canvas - optimize natural spawning - fails most often, check before the mob lookup
++            && canSpawnMobAt(chunk, structureManager, generator, mobCategory, currentSpawnData, pos) // Canvas - pass chunk
 +            && SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, random) // Canvas - pass faster random
              && level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
          return success ? PreSpawnStatus.SUCCESS : PreSpawnStatus.FAIL; // Paper - PreCreatureSpawnEvent

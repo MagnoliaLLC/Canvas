@@ -86,7 +86,7 @@
      protected static PathType getPathTypeFromState(final BlockGetter level, final BlockPos pos) {
          // Paper start - Do not load chunks during pathfinding
          BlockState blockState = level.getBlockStateIfLoaded(pos);
-@@ -515,6 +_,11 @@
+@@ -515,9 +_,14 @@
              return PathType.BLOCKED;
          }
          // Paper end
@@ -97,4 +97,8 @@
 +    // Canvas end - optimize path type cache
          Block block = blockState.getBlock();
  
-         for (PathType pathType : PathType.values()) {
+-        for (PathType pathType : PathType.values()) {
++        for (PathType pathType : PATH_TYPES) { // Canvas - optimize path type cache
+             if (pathType.isForState(blockState)) {
+                 return pathType;
+             }
