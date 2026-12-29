@@ -1,0 +1,15 @@
+--- a/src/main/java/io/papermc/paper/PaperBootstrap.java
++++ b/src/main/java/io/papermc/paper/PaperBootstrap.java
+@@ -20,6 +_,12 @@
+         SharedConstants.CHECK_DATA_FIXER_SCHEMA = Boolean.getBoolean("paper.updatingMinecraft");
+         // Paper end - Perf: Skip data fixer schema sanity check
+ 
++        // Canvas start - init EntityType early
++        // loads every entity api class. the registry bootstrap needs it later, so failure during class
++        // init will become visible there
++        Thread.ofPlatform().daemon().name("EntityType init thread").start(org.bukkit.entity.EntityType::values);
++        // Canvas end - init EntityType early
++
+         getStartupVersionMessages().forEach(LOGGER::info);
+ 
+         Main.main(options);
