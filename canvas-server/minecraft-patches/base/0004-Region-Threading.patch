@@ -36710,10 +36710,10 @@ index 1984f4ebdbb418f6eaff6989d4d32adffde9aa22..76a49f7ad585d2ad4d4f9a4a96b65dbb
          private LevelStorageAccess(final String levelId, final Path path) throws IOException {
              this.levelId = levelId;
 diff --git a/net/minecraft/world/level/storage/SavedDataStorage.java b/net/minecraft/world/level/storage/SavedDataStorage.java
-index f902698992ccf49b7b45cfe875b5bf905d68001a..0672363bce1930bfadb0f0adc328b8964d18b1df 100644
+index f902698992ccf49b7b45cfe875b5bf905d68001a..671acbef61821008b73b44d470dafae926efb4fb 100644
 --- a/net/minecraft/world/level/storage/SavedDataStorage.java
 +++ b/net/minecraft/world/level/storage/SavedDataStorage.java
-@@ -41,7 +41,7 @@ import org.slf4j.Logger;
+@@ -41,11 +41,11 @@ import org.slf4j.Logger;
  public class SavedDataStorage implements AutoCloseable {
      private static final Logger LOGGER = LogUtils.getLogger();
      public static final int LEGACY_DATA_VERSION = 1343;
@@ -36722,6 +36722,11 @@ index f902698992ccf49b7b45cfe875b5bf905d68001a..0672363bce1930bfadb0f0adc328b896
      private final DataFixer fixerUpper;
      private final HolderGetter.Provider registries;
      private final Path dataFolder;
+-    private CompletableFuture<?> pendingWriteFuture = CompletableFuture.completedFuture(null);
++    private volatile CompletableFuture<?> pendingWriteFuture = CompletableFuture.completedFuture(null); // Canvas - region threading
+     private boolean closed;
+ 
+     public SavedDataStorage(final Path dataFolder, final DataFixer fixerUpper, final HolderGetter.Provider registries) {
 @@ -64,24 +64,44 @@ public class SavedDataStorage implements AutoCloseable {
      }
  
@@ -36791,17 +36796,19 @@ index f902698992ccf49b7b45cfe875b5bf905d68001a..0672363bce1930bfadb0f0adc328b896
      }
  
      public CompoundTag readTagFromDisk(final Path dataFile, final DataFixTypes type, final int newVersion) throws IOException {
-@@ -144,6 +165,67 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -144,14 +165,76 @@ public class SavedDataStorage implements AutoCloseable {
          return gzip;
      }
  
+-    public CompletableFuture<?> scheduleSave() {
 +    // Folia & Canvas start - region threading
 +
 +    // completely change the old "saveMaps" function
 +    // by using this we can be more specific on what
 +    // we want to actually save
 +
-+    public final CompletableFuture<?> saveSpecific(final java.util.function.Supplier<List<Class<? extends SavedData>>> classTypesSupplier) {
++    // regions save too, so a save must join the chain before another can look at it
++    public final synchronized CompletableFuture<?> saveSpecific(final java.util.function.Supplier<List<Class<? extends SavedData>>> classTypesSupplier) {
 +        final List<Class<? extends SavedData>> classTypes = classTypesSupplier.get();
 +        if (classTypes.isEmpty()) {
 +            return this.pendingWriteFuture;
@@ -36856,10 +36863,19 @@ index f902698992ccf49b7b45cfe875b5bf905d68001a..0672363bce1930bfadb0f0adc328b896
 +    }
 +
 +    // Folia & Canvas end - region threading
-     public CompletableFuture<?> scheduleSave() {
++    public synchronized CompletableFuture<?> scheduleSave() { // Canvas - region threading
          if (this.closed) {
              throw new IllegalStateException("Trying to schedule save when SavedDataStorage is already closed");
-@@ -190,8 +272,9 @@ public class SavedDataStorage implements AutoCloseable {
+         }
+ 
+         Map<SavedDataType<?>, CompoundTag> tagsToSave = this.collectDirtyTagsToSave();
+         if (tagsToSave.isEmpty()) {
+-            return CompletableFuture.completedFuture(null);
++            return this.pendingWriteFuture; // Canvas - region threading - a previous save may still be in progress
+         }
+ 
+         int threads = Util.maxAllowedExecutorThreads();
+@@ -190,8 +273,9 @@ public class SavedDataStorage implements AutoCloseable {
          Map<SavedDataType<?>, CompoundTag> tagsToSave = new Object2ObjectArrayMap<>();
          RegistryOps<Tag> ops = this.registries.createSerializationContext(NbtOps.INSTANCE);
          this.cache.forEach((type, optional) -> optional.filter(SavedData::isDirty).ifPresent(data -> {
@@ -36870,7 +36886,7 @@ index f902698992ccf49b7b45cfe875b5bf905d68001a..0672363bce1930bfadb0f0adc328b896
          }));
          return tagsToSave;
      }
-@@ -199,7 +282,9 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -199,7 +283,9 @@ public class SavedDataStorage implements AutoCloseable {
      private <T extends SavedData> CompoundTag encodeUnchecked(final SavedDataType<T> type, final SavedData data, final RegistryOps<Tag> ops) {
          Codec<T> codec = type.codec();
          CompoundTag tag = new CompoundTag();
