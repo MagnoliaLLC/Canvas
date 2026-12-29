@@ -70,6 +70,19 @@
      private @Nullable Pair<BlockPos, Holder<Structure>> getNearestGeneratedStructure(
          final Set<Holder<Structure>> structures,
          final ServerLevel level,
+@@ -301,6 +_,12 @@
+         Pair<BlockPos, Holder<Structure>> closestPos = null;
+         double closest = Double.MAX_VALUE;
+         BlockPos.MutableBlockPos structurePos = new BlockPos.MutableBlockPos();
++        // Canvas start - optimize stronghold search - each closer one checked loads its chunk while the region waits, so check the closest first
++        if (!createReference) {
++            positions = new ArrayList<>(positions);
++            positions.sort(java.util.Comparator.comparingDouble(chunkPos -> structurePos.set(SectionPos.sectionToBlockCoord(chunkPos.x(), 8), 32, SectionPos.sectionToBlockCoord(chunkPos.z(), 8)).distSqr(pos)));
++        }
++        // Canvas end - optimize stronghold search
+ 
+         for (ChunkPos chunkPos : positions) {
+             if (!level.paperConfig().environment.locateStructuresOutsideWorldBorder && !level.getWorldBorder().isChunkInBounds(chunkPos.x(), chunkPos.z())) continue; // Paper - Bound treasure maps to world border
 @@ -328,7 +_,8 @@
          final int radius,
          final boolean createReference,
