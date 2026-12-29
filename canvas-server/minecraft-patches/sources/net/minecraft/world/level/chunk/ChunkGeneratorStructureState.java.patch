@@ -1,0 +1,30 @@
+--- a/net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java
++++ b/net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java
+@@ -39,7 +_,7 @@
+     private final long concentricRingsSeed;
+     private final Map<Structure, List<StructurePlacement>> placementsForStructure = new Object2ObjectOpenHashMap<>();
+     private final Map<ConcentricRingsStructurePlacement, CompletableFuture<List<ChunkPos>>> ringPositions = new Object2ObjectArrayMap<>();
+-    private boolean hasGeneratedPositions;
++    private volatile boolean hasGeneratedPositions; // Canvas - lazy structure rings
+     private final ChunkPos origin;
+     private final List<Holder<StructureSet>> possibleStructureSets;
+     public final io.papermc.paper.configuration.WorldConfiguration config; // Paper - Add missing structure set seed configs
+@@ -228,10 +_,16 @@
+     }
+ 
+     public void ensureStructuresGenerated() {
++        // Canvas start - lazy structure rings - regions and chunk workers can race here
+         if (!this.hasGeneratedPositions) {
+-            this.generatePositions();
+-            this.hasGeneratedPositions = true;
++            synchronized (this) {
++                if (!this.hasGeneratedPositions) {
++                    this.generatePositions();
++                    this.hasGeneratedPositions = true;
++                }
++            }
+         }
++        // Canvas end - lazy structure rings
+     }
+ 
+     public @Nullable List<ChunkPos> getRingPositionsFor(final ConcentricRingsStructurePlacement placement) {

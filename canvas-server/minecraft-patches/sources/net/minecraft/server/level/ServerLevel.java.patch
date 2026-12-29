@@ -1,5 +1,14 @@
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
+@@ -653,7 +_,7 @@
+             null // Paper - rewrite chunk system
+             , savedDataStorage // Paper - initialize SavedDataStorage earlier
+         );
+-        this.chunkSource.getGeneratorState().ensureStructuresGenerated();
++        // this.chunkSource.getGeneratorState().ensureStructuresGenerated(); // Canvas - lazy structure rings - done on first use
+         this.portalForcer = new PortalForcer(this);
+         if (this.canHaveWeather()) {
+             this.prepareWeather(this.weatherData); // Paper - per-level WeatherData
 @@ -889,6 +_,19 @@
          return this.environmentAttributes;
      }
