@@ -1,5 +1,28 @@
 --- a/net/minecraft/network/CompressionEncoder.java
 +++ b/net/minecraft/network/CompressionEncoder.java
+@@ -28,6 +_,22 @@
+         // Paper end - Use crumple cipher
+     }
+ 
++    // Canvas start - optimize packet framing
++    @Override
++    public void write(final ChannelHandlerContext ctx, final Object msg, final io.netty.channel.ChannelPromise promise) throws Exception {
++        // a packet under the threshold only gains a zero, written into the room the encoder left
++        if (msg instanceof ByteBuf buf && buf.readableBytes() < this.threshold && buf.readerIndex() > 0 && buf.unwrap() == null && buf.refCnt() == 1 && !buf.isReadOnly()) {
++            final int start = buf.readerIndex() - 1;
++            buf.setByte(start, 0);
++            buf.readerIndex(start);
++            ctx.write(buf, promise);
++            return;
++        }
++
++        super.write(ctx, msg, promise);
++    }
++    // Canvas end - optimize packet framing
++
+     @Override
+     protected void encode(final ChannelHandlerContext ctx, final ByteBuf uncompressed, final ByteBuf out) throws Exception { // Paper - Use crumple cipher
+         int uncompressedLength = uncompressed.readableBytes();
 @@ -88,10 +_,10 @@
              // - Uncompressed
              //    This is fairly obvious - we will then have one more than the uncompressed size.

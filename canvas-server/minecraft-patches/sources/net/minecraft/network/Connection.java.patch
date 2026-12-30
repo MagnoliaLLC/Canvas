@@ -222,7 +222,7 @@
      }
  
      // Canvas start - batch queued packet writes
-@@ -1223,10 +_,18 @@
+@@ -1223,11 +_,26 @@
      // Canvas end - batch queued packet writes
      private static final class PacketSendAction extends WrappedConsumer {
          private final Packet<?> packet;
@@ -232,12 +232,22 @@
 +        // Canvas end - optimize packet sending
  
          private PacketSendAction(final Packet<?> packet, @Nullable final ChannelFutureListener channelFutureListener, final boolean flush) {
-             super(connection -> connection.sendPacket(packet, channelFutureListener, flush));
+-            super(connection -> connection.sendPacket(packet, channelFutureListener, flush));
++            super(null); // Canvas - optimize packet sending
              this.packet = packet;
+-        }
 +            // Canvas start - optimize packet sending
 +            this.listener = channelFutureListener;
 +            this.flush = flush;
 +            // Canvas end - optimize packet sending
-         }
++        }
++
++        // Canvas start - optimize packet sending
++        @Override
++        public void accept(final Connection connection) {
++            connection.sendPacket(this.packet, this.listener, this.flush);
++        }
++        // Canvas end - optimize packet sending
      }
      // Paper end - Optimize network
+ }

@@ -1,0 +1,29 @@
+--- a/net/minecraft/network/codec/IdDispatchCodec.java
++++ b/net/minecraft/network/codec/IdDispatchCodec.java
+@@ -15,11 +_,16 @@
+     private final Function<V, ? extends T> typeGetter;
+     private final List<IdDispatchCodec.Entry<B, V, T>> byId;
+     private final Object2IntMap<T> toId;
++    private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<T> toIdByReference; // Canvas - optimize packet sending
+ 
+     private IdDispatchCodec(final Function<V, ? extends T> typeGetter, final List<IdDispatchCodec.Entry<B, V, T>> byId, final Object2IntMap<T> toId) {
+         this.typeGetter = typeGetter;
+         this.byId = byId;
+         this.toId = toId;
++        // Canvas start - optimize packet sending
++        this.toIdByReference = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>(toId);
++        this.toIdByReference.defaultReturnValue(UNKNOWN_TYPE);
++        // Canvas end - optimize packet sending
+     }
+ 
+     @Override
+@@ -45,7 +_,8 @@
+     @Override
+     public void encode(final B output, final V value) {
+         T type = (T)this.typeGetter.apply(value);
+-        int id = this.toId.getOrDefault(type, -1);
++        int id = this.toIdByReference.getInt(type); // Canvas - optimize packet sending
++        if (id == -1) id = this.toId.getOrDefault(type, -1); // Canvas - optimize packet sending
+         if (id == -1) {
+             throw new EncoderException("Sending unknown packet '" + type + "'");
+         }
