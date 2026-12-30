@@ -1,5 +1,14 @@
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
+@@ -332,7 +_,7 @@
+     private final ca.spottedleaf.moonrise.patches.chunk_system.io.datacontroller.ChunkDataController chunkDataController;
+     private final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler chunkTaskScheduler;
+     private long lastMidTickFailure;
+-    private long tickedBlocksOrFluids;
++    // Canvas - optimize mid tick tasks - move to regionized data
+     // Folia - region threading - move to regionized data
+ 
+     @Override
 @@ -653,7 +_,7 @@
              null // Paper - rewrite chunk system
              , savedDataStorage // Paper - initialize SavedDataStorage earlier
@@ -221,7 +230,25 @@
          // CraftBukkit start
          // If we stop due to everyone sleeping we should reset the weather duration to some other random value.
          // Not that everyone ever manages to get the whole server to sleep at the same time....
-@@ -1795,7 +_,7 @@
+@@ -1490,7 +_,7 @@
+             fluidState.tick(this, pos, blockState);
+         }
+         // Paper start - rewrite chunk system
+-        if ((++this.tickedBlocksOrFluids & 7L) != 0L) {
++        if (this.getCurrentWorldData().isMidTickDue()) { // Canvas - optimize mid tick tasks
+             ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.server).moonrise$executeMidTickTasks();
+         }
+         // Paper end - rewrite chunk system
+@@ -1503,7 +_,7 @@
+             state.tick(this, pos, this.random);
+         }
+         // Paper start - rewrite chunk system
+-        if ((++this.tickedBlocksOrFluids & 7L) != 0L) {
++        if (this.getCurrentWorldData().isMidTickDue()) { // Canvas - optimize mid tick tasks
+             ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.server).moonrise$executeMidTickTasks();
+         }
+         // Paper end - rewrite chunk system
+@@ -1825,7 +_,7 @@
  
      public void unload(final LevelChunk levelChunk) {
          // Spigot start

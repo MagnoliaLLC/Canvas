@@ -209,6 +209,15 @@
          regionizedWorldData.setTickingBlockEntities(false); // Folia - region threading
      }
  
+@@ -1672,7 +_,7 @@
+             if (entity instanceof net.minecraft.server.level.ServerPlayer player) player.connection.disconnect(net.minecraft.network.chat.Component.translatable("multiplayer.disconnect.generic"), org.bukkit.event.player.PlayerKickEvent.Cause.UNKNOWN); // Folia - properly disconnect players
+             // Paper end - Prevent block entity and entity crashes
+         }
+-        this.moonrise$midTickTasks(); // Paper - rewrite chunk system
++        if (this.getCurrentWorldData().isMidTickDue()) this.moonrise$midTickTasks(); // Paper - rewrite chunk system // Canvas - optimize mid tick tasks
+     }
+ 
+     // Paper start - Option to prevent armor stands from doing entity lookups
 @@ -2059,6 +_,51 @@
      public List<Entity> getPushableEntities(final Entity pusher, final AABB boundingBox) {
          return this.getEntities(pusher, boundingBox, EntitySelector.pushableBy(pusher));

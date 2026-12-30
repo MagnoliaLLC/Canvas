@@ -101,7 +101,7 @@
      private boolean tickingBlockEntities;
  
      // time
-@@ -426,6 +_,7 @@
+@@ -426,16 +_,25 @@
      public boolean skipPullModeEventFire = false;
      public boolean skipPushModeEventFire = false;
      public boolean skipHopperEvents = false;
@@ -109,7 +109,16 @@
      // Paper end - Optimize Hoppers
      public long lastMidTickExecute;
      public long lastMidTickExecuteFailure;
-@@ -434,8 +_,8 @@
++    // Canvas start - optimize mid tick tasks
++    private int midTickPolls;
++
++    // each poll reads the clock, so only every eighth entity, block and fluid makes one
++    public boolean isMidTickDue() {
++        return (++this.midTickPolls & 7) == 0;
++    }
++    // Canvas end - optimize mid tick tasks
+     // From Level
+     public boolean populating;
      public final CollectingNeighborUpdater neighborUpdater;
      public boolean captureBlockStates = false;
      public boolean captureTreeGeneration = false;
