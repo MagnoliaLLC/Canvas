@@ -109,7 +109,7 @@
              this.setBlockEntity(blockEntity);
          }
  
-@@ -261,10 +_,28 @@
+@@ -261,11 +_,41 @@
  
      @Override
      public GameEventListenerRegistry getListenerRegistry(final int section) {
@@ -117,6 +117,7 @@
 -            ? this.gameEventListenerRegistrySections
 -                .computeIfAbsent(section, key -> new EuclideanGameEventListenerRegistry(serverLevel, section, this::removeGameEventListenerRegistry))
 -            : super.getListenerRegistry(section);
+-    }
 +        // Canvas start - optimize game events
 +        if (!(this.level instanceof ServerLevel serverLevel)) {
 +            return super.getListenerRegistry(section);
@@ -139,9 +140,22 @@
 +        }
 +        return outside.computeIfAbsent(section, key -> new EuclideanGameEventListenerRegistry(serverLevel, section, this::removeGameEventListenerRegistry));
 +        // Canvas end - optimize game events
-     }
++    }
++
++    // Canvas start - optimize game events
++    public @Nullable GameEventListenerRegistry canvas$getListenerRegistryIfPresent(final int section) {
++        final int sectionIndex = section - this.minSection;
++        if (sectionIndex >= 0 && sectionIndex < this.gameEventListenerRegistrySections.length) {
++            return this.gameEventListenerRegistrySections[sectionIndex];
++        }
++
++        final Int2ObjectMap<GameEventListenerRegistry> outside = this.gameEventListenerRegistrySectionsOutside;
++        return outside == null ? null : outside.get(section);
++    }
++    // Canvas end - optimize game events
  
      // Paper start - Perf: Reduce instructions and provide final method
+     @Override
 @@ -275,12 +_,18 @@
  
      public BlockState getBlockStateFinal(final int x, final int y, final int z) {
