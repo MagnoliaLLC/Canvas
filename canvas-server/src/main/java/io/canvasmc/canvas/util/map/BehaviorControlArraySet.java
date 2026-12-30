@@ -15,6 +15,7 @@ public final class BehaviorControlArraySet<E extends LivingEntity> extends Abstr
     private static final BehaviorControl[] EMPTY_ARRAY = {};
     private static final @Nullable MemoryGate[] EMPTY_GATES = {};
     public int index; // where the brain keeps this set
+    public int order; // by priority, then activity
     private int running;
     private transient @Nullable BehaviorControl<? super E>[] a;
     // each behavior's memory gate at the same index, kept beside them so the brain loop reads it without a call

@@ -173,7 +173,7 @@
      }
  
      public boolean isActive(final Activity activity) {
-@@ -399,48 +_,131 @@
+@@ -399,48 +_,152 @@
      }
  
      private void forgetOutdatedMemories() {
@@ -238,35 +238,14 @@
 -                        if (behavior.getStatus() == Behavior.Status.STOPPED) {
 -                            behavior.tryStart(level, body, time);
 -                        }
--                    }
--                }
--            }
--        }
 +        // Leaf start - optimize brain
-+        if (this.availableBehaviorsByPriorityArray.length != this.availableBehaviorsByPriority.size()) {
-+            this.availableBehaviorsByPriorityArray = this.availableBehaviorsByPriority.values().toArray(EMPTY_MAP_ARRAY);
-+        }
 +        var aact = (io.canvasmc.canvas.util.map.ActivityBitSet) this.activeActivities;
-+        if (activeBehaviors == EMPTY_BEHAVIOR_ARRAY || aact.unsetDirty()) {
-+            var list = it.unimi.dsi.fastutil.objects.ReferenceArrayList.wrap(activeBehaviors);
-+            list.clear();
-+            int activeSet = aact.bitSet();
-+            for (Map<Activity, Set<BehaviorControl<? super E>>> map : availableBehaviorsByPriorityArray) {
-+                for (int index = 0; index < io.canvasmc.canvas.util.map.ActivityBitSet.ACTIVITY_SIZE; index++) {
-+                    if ((activeSet & (1 << index)) == 0) {
-+                        continue;
-+                    }
-+                    var ele = ((io.canvasmc.canvas.util.map.ActivityArrayMap<Set<BehaviorControl<? super E>>>) map).getValue(index);
-+                    if (ele == null) {
-+                        continue;
-+                    }
-+                    list.add((io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>) ele);
-+                }
-+            }
-+            activeBehaviors = it.unimi.dsi.fastutil.objects.ObjectArrays.setLength(list.elements(), list.size());
++        // Canvas start - optimize brain
++        if (aact.unsetDirty() || activeBehaviors == EMPTY_BEHAVIOR_ARRAY) {
++            this.canvas$collectActiveBehaviors(aact.bitSet());
 +        }
-+        for (int index = 0, size = activeBehaviors.length; index < size; index++) {
-+            if (index >= activeBehaviors.length) break; // Canvas - ensure bounds are kept, odd race condition that makes activeBehaviors empty during iteration of this
++        for (int index = 0; index < activeBehaviors.length; index++) { // a behavior can empty this while it starts
++            // Canvas end - optimize brain
 +            var behaviorControls = activeBehaviors[index];
 +            var behaviorControlsRaw = behaviorControls.raw();
 +            var behaviorControlGates = behaviorControls.gates(); // Canvas - optimize brain
@@ -282,12 +261,52 @@
 +                    if (behaviorControl.tryStart(level, body, time)) {
 +                        behaviorControls.inc();
 +                        this.canvas$runningSets |= 1L << behaviorControls.index; // Canvas - optimize brain
-+                    }
+                     }
+                 }
+             }
+-        }
+-    }
++            // Canvas start - optimize brain
++            // a behavior can switch the activity while it starts, the sets left are then those of the new one
++            if (aact.unsetDirty()) {
++                this.canvas$collectActiveBehaviors(aact.bitSet());
++                index = -1;
++                while (index + 1 < activeBehaviors.length && activeBehaviors[index + 1].order <= behaviorControls.order) {
++                    index++;
 +                }
 +            }
++            // Canvas end - optimize brain
 +        }
 +        // Leaf end - optimize brain
-     }
++    }
++
++    // Canvas start - optimize brain
++    private void canvas$collectActiveBehaviors(final int activeSet) {
++        // Leaf start - optimize brain
++        if (this.availableBehaviorsByPriorityArray.length != this.availableBehaviorsByPriority.size()) {
++            this.availableBehaviorsByPriorityArray = this.availableBehaviorsByPriority.values().toArray(EMPTY_MAP_ARRAY);
++        }
++        var list = it.unimi.dsi.fastutil.objects.ReferenceArrayList.wrap(activeBehaviors);
++        list.clear();
++        int order = 0;
++        for (Map<Activity, Set<BehaviorControl<? super E>>> map : availableBehaviorsByPriorityArray) {
++            for (int index = 0; index < io.canvasmc.canvas.util.map.ActivityBitSet.ACTIVITY_SIZE; index++, order++) {
++                if ((activeSet & (1 << index)) == 0) {
++                    continue;
++                }
++                var ele = ((io.canvasmc.canvas.util.map.ActivityArrayMap<Set<BehaviorControl<? super E>>>) map).getValue(index);
++                if (ele == null) {
++                    continue;
++                }
++                var behaviorControls = (io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>) ele;
++                behaviorControls.order = order;
++                list.add(behaviorControls);
++            }
++        }
++        activeBehaviors = it.unimi.dsi.fastutil.objects.ObjectArrays.setLength(list.elements(), list.size());
++        // Leaf end - optimize brain
++    }
++    // Canvas end - optimize brain
  
      private void tickEachRunningBehavior(final ServerLevel level, final E body) {
          long timestamp = level.getGameTime();
