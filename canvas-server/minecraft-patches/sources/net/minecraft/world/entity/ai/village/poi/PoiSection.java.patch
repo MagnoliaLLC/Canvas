@@ -67,7 +67,15 @@
      public PoiSection(final Runnable setDirty) {
          this(setDirty, true, ImmutableList.of());
      }
-@@ -90,6 +_,10 @@
+@@ -86,10 +_,18 @@
+             }
+ 
+             DevUtil.logAndPauseIfInIde("POI data mismatch: already registered at " + blockPos);
++            // Canvas start - fix stale poi records
++            this.byType.get(oldRecord.getPoiType()).remove(oldRecord);
++            this.canvas$refreshTypes();
++            // Canvas end - fix stale poi records
+         }
  
          this.records.put(key, record);
          this.byType.computeIfAbsent(poiType, k -> new HashSet<>()).add(record);
