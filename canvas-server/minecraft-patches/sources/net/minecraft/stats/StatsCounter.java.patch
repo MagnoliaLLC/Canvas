@@ -1,0 +1,15 @@
+--- a/net/minecraft/stats/StatsCounter.java
++++ b/net/minecraft/stats/StatsCounter.java
+@@ -13,9 +_,10 @@
+     }
+ 
+     public void increment(final Player player, final Stat<?> stat, final int count) {
+-        int result = (int)Math.min((long)this.getValue(stat) + count, 2147483647L);
++        final int current = this.getValue(stat); // Canvas - optimize stat increments
++        int result = (int)Math.min((long)current + count, 2147483647L); // Canvas - optimize stat increments
+         // CraftBukkit start - fire Statistic events
+-        org.bukkit.event.Cancellable cancellable = org.bukkit.craftbukkit.event.CraftEventFactory.handleStatisticsIncrease(player, stat, this.getValue(stat), result);
++        org.bukkit.event.Cancellable cancellable = org.bukkit.craftbukkit.event.CraftEventFactory.handleStatisticsIncrease(player, stat, current, result); // Canvas - optimize stat increments
+         if (cancellable != null && cancellable.isCancelled()) {
+             return;
+         }
