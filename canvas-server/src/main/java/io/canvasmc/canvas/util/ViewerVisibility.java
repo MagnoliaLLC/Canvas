@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -23,7 +24,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ViewerVisibility {
     private static final Set<UUID> HELD = ConcurrentHashMap.newKeySet();
+    private static final Map<UUID, Integer> HIDDEN = new ConcurrentHashMap<>(); // how many viewers a target is held hidden from
     private final Map<UUID, Forced> entries = new ConcurrentHashMap<>();
+    private volatile boolean left;
 
     /**
      * Forgets the target as it leaves the world
@@ -36,6 +39,49 @@ public final class ViewerVisibility {
      */
     public static boolean release(final UUID target) {
         return HELD.remove(target);
+    }
+
+    /**
+     * Gets if some viewer in the game may be held from seeing the target
+     *
+     * @param target
+     *     the target's id
+     *
+     * @return {@code false} if every viewer sees the target or follows its default, {@code true} otherwise
+     */
+    public static boolean isHidden(final UUID target) {
+        return HIDDEN.containsKey(target);
+    }
+
+    /**
+     * Leaves the game, what the viewer is held at stays but doesn't make a target {@link #isHidden hidden} anymore
+     */
+    public void leave() {
+        this.left = true;
+        for (final UUID target : this.entries.keySet()) {
+            this.entries.computeIfPresent(target, (uuid, forced) -> {
+                if (!forced.visible()) {
+                    HIDDEN.computeIfPresent(uuid, (_, viewers) -> viewers == 1 ? null : viewers - 1);
+                }
+                return forced;
+            });
+        }
+    }
+
+    // a target is hidden from before the viewer is held until after it no longer is
+    private void update(final UUID target, final BiFunction<UUID, @Nullable Forced, @Nullable Forced> change) {
+        this.entries.compute(target, (uuid, forced) -> {
+            final Forced changed = change.apply(uuid, forced);
+            final boolean wasHidden = forced != null && !forced.visible();
+            final boolean hidden = changed != null && !changed.visible();
+            if (wasHidden != hidden && !this.left) {
+                HIDDEN.compute(uuid, (_, viewers) -> {
+                    final int now = (viewers == null ? 0 : viewers) + (hidden ? 1 : -1);
+                    return now <= 0 ? null : now;
+                });
+            }
+            return changed;
+        });
     }
 
     /**
@@ -58,6 +104,10 @@ public final class ViewerVisibility {
      * @return {@code true} if the target is visible to the viewer, {@code false} otherwise
      */
     public boolean canSee(final UUID target, final boolean visibleByDefault) {
+        if (visibleByDefault && !isHidden(target)) {
+            return true;
+        }
+
         final Forced forced = this.entries.get(target);
         return forced == null ? visibleByDefault : forced.visible();
     }
@@ -86,7 +136,7 @@ public final class ViewerVisibility {
     public boolean change(final UUID target, final boolean visible, final BooleanSupplier visibleByDefault, final Supplier<? extends @Nullable Object> plugin, final BooleanConsumer sender, final boolean held) {
         final boolean[] changed = new boolean[1];
 
-        this.entries.compute(target, (uuid, forced) -> {
+        this.update(target, (uuid, forced) -> {
             final boolean byDefault = visibleByDefault.getAsBoolean();
             if (forced == null || forced.visible() == byDefault) {
                 if (visible == byDefault) {
@@ -136,7 +186,7 @@ public final class ViewerVisibility {
     public boolean reset(final UUID target, final boolean visible, final BooleanConsumer sender) {
         final boolean[] changed = new boolean[1];
 
-        this.entries.compute(target, (uuid, forced) -> {
+        this.update(target, (uuid, forced) -> {
             if ((forced == null ? !visible : forced.visible()) != visible) {
                 changed[0] = true;
                 sender.accept(visible);
@@ -163,7 +213,7 @@ public final class ViewerVisibility {
     public boolean apply(final UUID target, final BooleanSupplier visibleByDefault, final BooleanPredicate keep) {
         final boolean[] visible = new boolean[1];
 
-        this.entries.compute(target, (uuid, forced) -> {
+        this.update(target, (uuid, forced) -> {
             visible[0] = forced == null ? visibleByDefault.getAsBoolean() : forced.visible();
             return keep.test(visible[0]) ? forced : null;
         });
@@ -193,7 +243,7 @@ public final class ViewerVisibility {
      *     the target's id
      */
     public void remove(final UUID target) {
-        this.entries.remove(target);
+        this.update(target, (uuid, forced) -> null);
     }
 
     private record Forced(boolean visible, ObjectOpenHashSet<@Nullable Object> plugins) {

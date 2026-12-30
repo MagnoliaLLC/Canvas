@@ -9,7 +9,16 @@
      }
  
      private boolean resetVisibility(org.bukkit.entity.Entity entity, boolean visible) {
-@@ -2029,7 +_,7 @@
+@@ -2025,11 +_,16 @@
+         });
+     }
+     // Canvas end - fix folia visibility api
++    // Canvas start - optimize visibility api
++    public void leaveVisibility() {
++        this.invertedVisibilityEntities.leave();
++    }
++    // Canvas end - optimize visibility api
+ 
      private void untrackAndHideEntity(org.bukkit.entity.Entity entity) {
          // Remove this entity from the hidden player's EntityTrackerEntry
          // Paper start

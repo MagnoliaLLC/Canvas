@@ -77,7 +77,11 @@
          this.playersByName.remove(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT)); // Spigot
          this.server.invalidateConsoleCommandData(); // Paper - Console command view
          this.server.getCustomBossEvents().onPlayerDisconnect(player);
-@@ -604,6 +_,7 @@
+@@ -598,9 +_,11 @@
+ 
+             otherPlayer.getBukkitEntity().sendQuittingInfo(player, packet); // Canvas - fix folia visibility api
+         }
++        player.getBukkitEntity().leaveVisibility(); // Canvas - optimize visibility api
          // This removes the scoreboard (and player reference) for the specific player in the manager
          this.cserver.getScoreboardManager().removePlayer(player.getBukkitEntity());
          // CraftBukkit end
@@ -190,7 +194,7 @@
  
      // CraftBukkit start - add a world/entity limited version
      public void broadcastAll(Packet packet, net.minecraft.world.entity.player.Player entityhuman) {
-@@ -1036,6 +_,54 @@
+@@ -1036,6 +_,55 @@
          return this.playersByName.get(name.toLowerCase(java.util.Locale.ROOT)); // Spigot
      }
  
@@ -221,6 +225,7 @@
 +
 +        final double rangeSq = range * range;
 +        final org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
++        final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID()));
 +        for (final ServerPlayer player : players) {
 +            if (player == except) {
 +                continue;
@@ -233,7 +238,7 @@
 +                continue;
 +            }
 +
-+            if (exceptBukkit != null && !player.getBukkitEntity().canSeeNonSelf(exceptBukkit)) {
++            if (hidden && !player.getBukkitEntity().canSeeNonSelf(exceptBukkit)) {
 +                continue;
 +            }
 +
