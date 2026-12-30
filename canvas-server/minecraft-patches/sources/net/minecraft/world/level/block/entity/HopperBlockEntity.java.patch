@@ -148,6 +148,44 @@
              if (fullState != HOPPER_EMPTY) { // Paper - Perf: Optimize Hoppers
                  changed = ejectItems(level, pos, entity);
              }
+@@ -247,6 +_,10 @@
+ 
+                 final int originalItemCount = origItemStack.getCount();
+                 final int movedItemCount = Math.min(level.paperConfig().hopper.amount, originalItemCount);
++                // Canvas start - optimize hoppers
++                final io.canvasmc.canvas.world.inventory.TrackedStackList slots = movedItemCount == originalItemCount ? null : io.canvasmc.canvas.world.inventory.TrackedStackList.holding(origItemStack);
++                final int version = slots == null ? 0 : slots.version();
++                // Canvas end - optimize hoppers
+                 origItemStack.setCount(movedItemCount);
+ 
+                 // We only need to fire the event once to give protection plugins a chance to cancel this event
+@@ -272,6 +_,7 @@
+                     return true;
+                 }
+                 origItemStack.setCount(originalItemCount);
++                if (slots != null) slots.putBack(version); // Canvas - optimize hoppers
+             }
+         }
+         if (foundItem && level.paperConfig().hopper.cooldownWhenFull) { // Inventory was full - cooldown
+@@ -285,6 +_,10 @@
+         ItemStack movedItem = origItemStack;
+         final int originalItemCount = origItemStack.getCount();
+         final int movedItemCount = Math.min(level.paperConfig().hopper.amount, originalItemCount);
++        // Canvas start - optimize hoppers
++        final io.canvasmc.canvas.world.inventory.TrackedStackList slots = movedItemCount == originalItemCount ? null : io.canvasmc.canvas.world.inventory.TrackedStackList.holding(origItemStack);
++        final int version = slots == null ? 0 : slots.version();
++        // Canvas end - optimize hoppers
+         movedItem.setCount(movedItemCount);
+ 
+         if (!worldData.skipPullModeEventFire) { // Folia - region threading
+@@ -314,6 +_,7 @@
+             return true;
+         }
+         origItemStack.setCount(originalItemCount);
++        if (slots != null) slots.putBack(version); // Canvas - optimize hoppers
+ 
+         Container updatedContainer = container;
+         if (container instanceof net.minecraft.world.CompoundContainer compoundContainer) {
 @@ -426,16 +_,39 @@
      private static boolean ejectItems(final Level level, final BlockPos blockPos, final HopperBlockEntity self) {
          Container container = getAttachedContainer(level, blockPos, self);

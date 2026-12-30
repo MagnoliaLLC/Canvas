@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Objects;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A fixed container's slots, versioned on every change to what they hold.
@@ -22,8 +23,24 @@ public final class TrackedStackList extends NonNullList<ItemStack> implements St
         return new TrackedStackList(slots);
     }
 
+    /**
+     * The slots a stack lies in, or null when they aren't tracked or something else holds it too
+     */
+    public static @Nullable TrackedStackList holding(final ItemStack stack) {
+        return stack.canvas$holders() instanceof TrackedStackList slots ? slots : null;
+    }
+
     public int version() {
         return this.version;
+    }
+
+    /**
+     * Takes back the two changes of a stack that was lowered for a transfer and got its count back when that failed
+     */
+    public void putBack(final int before) {
+        if (this.version == before + 2) {
+            this.version = before;
+        }
     }
 
     @Override
