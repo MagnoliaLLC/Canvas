@@ -1,0 +1,442 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: RootBeer <rootb33rman@gmail.com>
+Date: Wed, 30 Dec 2026 16:31:51 -0500
+Subject: [PATCH] Write Broadcasts Once
+
+
+diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
+index d1c80482f11bc35045a7a3cd0d24d93ece5a1022..3ac2f507330ac2d8b0c3213cde3b4c5b3d539506 100644
+--- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
++++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
+@@ -98,6 +98,39 @@ public final class NearbyPlayers {
+     }
+     // Canvas end - track viewers by mask
+ 
++    // Canvas start - write broadcasts once
++    private final io.canvasmc.canvas.network.BroadcastLog canvas$broadcasts = new io.canvasmc.canvas.network.BroadcastLog(this.canvas$viewerSlots);
++
++    public io.canvasmc.canvas.network.BroadcastLog canvas$broadcasts() {
++        return this.canvas$broadcasts;
++    }
++
++    public boolean canvas$broadcast(final net.minecraft.world.entity.player.@org.jspecify.annotations.Nullable Player except, final boolean hidden, final double x, final double y, final double z, final double range, final net.minecraft.network.protocol.Packet<?> packet) {
++        final long[] audience = this.canvas$broadcasts.audience(packet);
++        if (audience == null) {
++            return false;
++        }
++
++        this.canvas$viewerSlots.near(audience, x, y, z, range);
++        if (except instanceof ServerPlayer player && this.canvas$viewerSlots.holds(player.canvas$viewerSlot, player)) {
++            audience[player.canvas$viewerSlot >> 6] &= ~(1L << player.canvas$viewerSlot);
++        }
++        long marked = 0L;
++        for (int word = 0; word < audience.length; ++word) {
++            for (long left = hidden ? audience[word] : 0L; left != 0L; left &= left - 1L) {
++                if (!this.canvas$viewerSlots.player((word << 6) + Long.numberOfTrailingZeros(left)).getBukkitEntity().canSee(except.getBukkitEntity())) {
++                    audience[word] &= ~Long.lowestOneBit(left);
++                }
++            }
++            marked |= audience[word];
++        }
++        if (marked != 0L) {
++            this.canvas$broadcasts.send((net.minecraft.network.protocol.Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener>)packet);
++        }
++        return true;
++    }
++    // Canvas end - write broadcasts once
++
+     // Canvas start - rest unchanged tracked entities
+     private long canvas$wakes;
+     private long canvas$createdChunks;
+@@ -186,6 +219,7 @@ public final class NearbyPlayers {
+         for (final TrackedPlayer tracker : players) {
+             tracker.remove();
+         }
++        this.canvas$broadcasts.leave(player.canvas$viewerSlot); // Canvas - write broadcasts once
+         // Canvas start - track viewers by mask
+         this.canvas$viewerSlots.remove(player.canvas$viewerSlot);
+         player.canvas$viewerSlots = null;
+diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
+index 3376a13dc7036f38b2437caf629a98afba6d1dc9..0085d69c34e33624cfabfd38b051905c06261dcf 100644
+--- a/io/papermc/paper/threadedregions/TickRegions.java
++++ b/io/papermc/paper/threadedregions/TickRegions.java
+@@ -475,10 +475,19 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+                 player.connection.suspendFlushing();
+             }
+ 
++            // Canvas start - write broadcasts once
++            final io.canvasmc.canvas.network.BroadcastLog broadcasts = this.world.getCurrentWorldData().getNearbyPlayers().canvas$broadcasts();
++            final boolean opened = broadcasts.open(MinecraftServer.getServer().getCompressionThreshold());
++            // Canvas end - write broadcasts once
+             final boolean hasMore;
+             try {
+                 hasMore = drainPackets(localPlayers, max);
+             } finally {
++                // Canvas start - write broadcasts once
++                if (opened) {
++                    broadcasts.close();
++                }
++                // Canvas end - write broadcasts once
+                 for (final ServerPlayer player : localPlayers) {
+                     player.connection.resumeFlushing();
+                 }
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 97a6a059e91c7b1b5cb7b6e42c36849a04f0edd0..8919030e2326bc1e130d7031ac9a5e21a6f3f067 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -395,7 +395,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         // Canvas start - region threading
+         final UnconfiguredPipelineHandler.OutboundConfigurationTask switchTask = configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType);
+         if (!this.channel.eventLoop().inEventLoop()) {
+-            this.pendingActions.add(new WrappedConsumer(connection -> connection.canvas$switchOutbound(switchTask)));
++            this.canvas$queue(new WrappedConsumer(connection -> connection.canvas$switchOutbound(switchTask))); // Canvas - write broadcasts once
+             this.flushQueue();
+             return;
+         }
+@@ -504,7 +504,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             final java.util.List<Packet<?>> extraPackets = InnerUtil.buildExtraPackets(packet);
+             final boolean hasExtraPackets = extraPackets != null && !extraPackets.isEmpty();
+             if (!hasExtraPackets) {
+-                this.pendingActions.add(new PacketSendAction(packet, listener, flush));
++                this.canvas$queue(new PacketSendAction(packet, listener, flush)); // Canvas - write broadcasts once
+             } else {
+                 final java.util.List<PacketSendAction> actions = new java.util.ArrayList<>(1 + extraPackets.size());
+                 actions.add(new PacketSendAction(packet, null, false)); // Delay the future listener until the end of the extra packets
+@@ -515,7 +515,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+                     actions.add(new PacketSendAction(extraPacket, end ? listener : null, end)); // Append listener to the end
+                 }
+ 
++                // Canvas start - write broadcasts once
++                this.canvas$beforeQueued();
+                 this.pendingActions.addAll(actions);
++                this.canvas$afterQueued();
++                // Canvas end - write broadcasts once
+             }
+ 
+             if (!flush && this.canvas$hold()) return; // Canvas - coalesce tracker sends
+@@ -529,7 +533,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             this.flushQueue();
+             action.accept(this);
+         } else {
+-            this.pendingActions.add(new WrappedConsumer(action)); // Paper - Optimize network
++            this.canvas$queue(new WrappedConsumer(action)); // Paper - Optimize network // Canvas - write broadcasts once
+             this.flushQueue(); // Folia - region threading - connection fixes
+         }
+     }
+@@ -543,6 +547,60 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         }
+     }
+ 
++    // Canvas start - write broadcasts once
++    private volatile io.canvasmc.canvas.network.BroadcastLog.@Nullable Range canvas$broadcasts; // the last one queued, while it still gets more
++    private io.canvasmc.canvas.network.BroadcastWriter.@Nullable Route canvas$route; // on the event loop, until the next flush
++
++    public void canvas$startBroadcasts(final io.canvasmc.canvas.network.BroadcastLog.Range range) {
++        this.canvas$broadcasts = range;
++        this.pendingActions.add(new BroadcastAction(range));
++        this.canvas$hold();
++    }
++
++    public void canvas$endBroadcasts() {
++        this.canvas$broadcasts = null;
++    }
++
++    public void canvas$queueBroadcasts(final io.canvasmc.canvas.network.BroadcastLog.Range range) {
++        this.pendingActions.add(new BroadcastAction(range));
++    }
++
++    private void canvas$queue(final WrappedConsumer action) {
++        this.canvas$beforeQueued();
++        this.pendingActions.add(action);
++        this.canvas$afterQueued();
++    }
++
++    private void canvas$beforeQueued() {
++        final io.canvasmc.canvas.network.BroadcastLog.Range broadcasts = this.canvas$broadcasts;
++        if (broadcasts != null) {
++            broadcasts.giveWay();
++        }
++    }
++
++    // only read once queued, as the region may have started a range in front since
++    private void canvas$afterQueued() {
++        final io.canvasmc.canvas.network.BroadcastLog.Range broadcasts = this.canvas$broadcasts;
++        if (broadcasts != null) {
++            broadcasts.displace();
++        }
++    }
++
++    private void canvas$writeBroadcasts(final io.canvasmc.canvas.network.BroadcastLog.Range range) {
++        if (this.isConnected()) {
++            if (this.canvas$route == null || !this.canvas$route.fits(range)) {
++                this.canvas$route = io.canvasmc.canvas.network.BroadcastWriter.Route.of(this.channel.pipeline(), range);
++            }
++            this.sentPackets += io.canvasmc.canvas.network.BroadcastWriter.write(range, this.canvas$route, packet -> this.doSendPacket(packet, null, false));
++        }
++    }
++
++    private void canvas$flush() {
++        this.canvas$route = null;
++        this.channel.flush();
++    }
++    // Canvas end - write broadcasts once
++
+     // Canvas start - coalesce tracker sends
+     private volatile io.papermc.paper.threadedregions.TickRegionScheduler.@Nullable TickThreadRunner canvas$heldBy;
+ 
+@@ -623,6 +681,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             return;
+         }
+         try {
++        // Canvas start - write broadcasts once
++        if (flush || packet.isTerminal()) {
++            this.canvas$route = null;
++        }
++        // Canvas end - write broadcasts once
+         final ChannelFuture future;
+         // Paper end - Optimize network
+         if (listener != null) {
+@@ -651,16 +714,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         if (false && this.isConnected()) { // Folia - region threading - connection fixes
+             this.flush();
+         } else {
+-            this.pendingActions.add(new FlushAction()); // Paper - Optimize network // Canvas - batch connection packet writes
++            this.canvas$queue(new FlushAction()); // Paper - Optimize network // Canvas - batch connection packet writes // Canvas - write broadcasts once
+             this.flushQueue(); // Folia - region threading - connection fixes
+         }
+     }
+ 
+     private void flush() {
+         if (this.channel.eventLoop().inEventLoop()) {
+-            this.channel.flush();
++            this.canvas$flush(); // Canvas - write broadcasts once
+         } else {
+-            this.channel.eventLoop().execute(() -> this.channel.flush());
++            this.channel.eventLoop().execute(this::canvas$flush); // Canvas - write broadcasts once
+         }
+     }
+ 
+@@ -720,9 +783,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+                         if (holder == null) {
+                             break;
+                         }
++                        // Canvas start - write broadcasts once
++                        if (holder instanceof BroadcastAction broadcasts) {
++                            broadcasts.range.displace();
++                        }
++                        // Canvas end - write broadcasts once
+ 
+                         final boolean inline = inEventLoop ? batch == null && this.canvas$postedWrites.isEmpty() : !canBatch; // Canvas - optimize packet sending
+-                        if (!inline && (holder instanceof PacketSendAction || holder instanceof FlushAction)) { // Canvas - optimize packet sending
++                        if (!inline && (holder instanceof PacketSendAction || holder instanceof FlushAction || holder instanceof BroadcastAction)) { // Canvas - optimize packet sending // Canvas - write broadcasts once
+                             if (batch == null) {
+                                 batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+                             }
+@@ -791,7 +859,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             if (action instanceof PacketSendAction send) {
+                 ++sends;
+                 flush |= send.flush;
+-            } else {
++            } else if (!(action instanceof BroadcastAction)) { // Canvas - write broadcasts once
+                 flush = true;
+             }
+         }
+@@ -802,11 +870,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             for (final WrappedConsumer action : batch) {
+                 if (action instanceof PacketSendAction send) {
+                     this.doSendPacket(send.packet, send.listener, false);
++                // Canvas start - write broadcasts once
++                } else if (action instanceof BroadcastAction broadcasts) {
++                    this.canvas$writeBroadcasts(broadcasts.range);
+                 }
++                // Canvas end - write broadcasts once
+             }
+ 
+             if (flushAtEnd) {
+-                this.channel.flush();
++                this.canvas$flush(); // Canvas - write broadcasts once
+             }
+         }, !flushAtEnd);
+         // Canvas end - optimize packet sending
+@@ -1333,6 +1405,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     }
+ 
+     // Canvas end - batch queued packet writes
++    // Canvas start - write broadcasts once
++    private static final class BroadcastAction extends WrappedConsumer {
++        private final io.canvasmc.canvas.network.BroadcastLog.Range range;
++
++        private BroadcastAction(final io.canvasmc.canvas.network.BroadcastLog.Range range) {
++            super(null);
++            this.range = range;
++        }
++
++        @Override
++        public void accept(final Connection connection) {
++            if (connection.channel.eventLoop().inEventLoop()) {
++                connection.canvas$writeBroadcasts(this.range);
++            } else {
++                connection.canvas$post(() -> connection.canvas$writeBroadcasts(this.range), true);
++            }
++        }
++    }
++    // Canvas end - write broadcasts once
++
+     private static final class PacketSendAction extends WrappedConsumer {
+         private final Packet<?> packet;
+         // Canvas start - optimize packet sending
+diff --git a/net/minecraft/network/PacketEncoder.java b/net/minecraft/network/PacketEncoder.java
+index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..9d168e3e6c290d237266914fad5eeaa34760ac11 100644
+--- a/net/minecraft/network/PacketEncoder.java
++++ b/net/minecraft/network/PacketEncoder.java
+@@ -17,6 +17,12 @@ public class PacketEncoder<T extends PacketListener> extends MessageToByteEncode
+         this.protocolInfo = protocolInfo;
+     }
+ 
++    // Canvas start - write broadcasts once
++    public ConnectionProtocol canvas$protocol() {
++        return this.protocolInfo.id();
++    }
++    // Canvas end - write broadcasts once
++
+     static final ThreadLocal<java.util.Locale> ADVENTURE_LOCALE = ThreadLocal.withInitial(() -> null); // Paper - adventure; set player's locale
+     @Override
+     protected void encode(final ChannelHandlerContext ctx, final Packet<T> packet, final ByteBuf output) throws Exception {
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 940abd3aa131bba61a305b2a87d9a59ca76d5849..79b59a692778895618d638d2682d71d3991065b2 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1802,6 +1802,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         for (final ServerPlayer player : suspendedFlushes) {
+             player.connection.suspendFlushing();
+         }
++        regionizedWorldData.getNearbyPlayers().canvas$broadcasts().open(this.getCompressionThreshold()); // Canvas - write broadcasts once
+     // Folia end - region threading
+         // Paper start - optimise Folia entity scheduler
+         //((io.papermc.paper.threadedregions.scheduler.FoliaGlobalRegionScheduler)org.bukkit.Bukkit.getGlobalRegionScheduler()).tick(); // Folia - region threading - moved to global tick
+@@ -1897,6 +1898,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         // Folia & Canvas end - region threading
+ 
+         // Folia start - region threading
++        regionizedWorldData.getNearbyPlayers().canvas$broadcasts().close(); // Canvas - write broadcasts once
+         for (final ServerPlayer player : suspendedFlushes) {
+             if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
+                 continue;
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index bade9c1ac7712abf7d93c5db35b18a9b49a190ec..e3d1a87ffc865c7f483fbe0db036a19671b40838 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1084,6 +1084,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+         } finally {
+             worldData.iteratingTrackerEntities = false; // Folia - region threading
++            nearbyPlayers.canvas$broadcasts().release(); // Canvas - write broadcasts once
+             net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
+         }
+     }
+@@ -1118,6 +1119,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+         } finally {
+             worldData.iteratingTrackerEntities = false; // Canvas - region threading
++            nearbyPlayers.canvas$broadcasts().release(); // Canvas - write broadcasts once
+             net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
+         }
+     }
+@@ -1681,6 +1683,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayers(final Packet<? super ClientGamePacketListener> packet) {
++            if (this.canvas$broadcast(packet, null)) return; // Canvas - write broadcasts once
+             for (ServerPlayerConnection connection : this.seenBy) {
+                 connection.send(packet);
+             }
+@@ -1688,12 +1691,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayersAndSelf(final Packet<? super ClientGamePacketListener> packet) {
++            if (this.entity instanceof ServerPlayer self && this.canvas$broadcast(packet, self)) return; // Canvas - write broadcasts once
+             this.sendToTrackingPlayers(packet);
+             if (this.entity instanceof ServerPlayer player) {
+                 player.connection.send(packet);
+             }
+         }
+ 
++        // Canvas start - write broadcasts once
++        private boolean canvas$broadcast(final Packet<? super ClientGamePacketListener> packet, final @Nullable ServerPlayer self) {
++            final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++            if (worldData == null || worldData.world != ChunkMap.this.level) {
++                return false;
++            }
++
++            final io.canvasmc.canvas.network.BroadcastLog log = worldData.getNearbyPlayers().canvas$broadcasts();
++            final long[] audience = log.audience(packet);
++            if (audience == null || !this.canvas$markViewers(worldData.getNearbyPlayers().canvas$viewerSlots(), audience, self)) {
++                return false;
++            }
++
++            log.send(packet);
++            return true;
++        }
++
++        private boolean canvas$markViewers(final io.canvasmc.canvas.world.entities.ViewerSlots slots, final long[] audience, final @Nullable ServerPlayer self) {
++            if (this.canvas$seenEra == slots.era() && this.canvas$seenChanges == this.canvas$viewerChanges && this.canvas$refusedBy.isEmpty()) {
++                System.arraycopy(this.canvas$seen, 0, audience, 0, this.canvas$seen.length);
++            } else {
++                for (final ServerPlayerConnection connection : this.seenBy) {
++                    if (!canvas$mark(slots, audience, connection.getPlayer())) {
++                        return false;
++                    }
++                }
++            }
++
++            return self == null || canvas$mark(slots, audience, self);
++        }
++
++        private static boolean canvas$mark(final io.canvasmc.canvas.world.entities.ViewerSlots slots, final long[] audience, final ServerPlayer player) {
++            final int slot = player.canvas$viewerSlot;
++            if (!slots.holds(slot, player)) {
++                return false;
++            }
++
++            audience[slot >> 6] |= 1L << slot;
++            return true;
++        }
++        // Canvas end - write broadcasts once
++
+         @Override
+         public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
+             for (ServerPlayerConnection connection : this.seenBy) {
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index c7f4cacde50418ce69f3ffb8d3fd9ec97d629e44..e6a12700c697c293e97f38730056feadfc03e741 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -356,6 +356,17 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     private int lastSentNonFlushPacketCount = 0;
+     private int sentNonFlushPacketCount = 0;
+ 
++    // Canvas start - write broadcasts once
++    public boolean canvas$flushesLater() {
++        if (!this.suspendFlushingOnServerThread || this.canvas$flushSuspender != Thread.currentThread()) {
++            return false;
++        }
++
++        ++this.sentNonFlushPacketCount;
++        return true;
++    }
++    // Canvas end - write broadcasts once
++
+     public void resumeFlushing() {
+         this.suspendFlushingOnServerThread = false;
+         this.canvas$flushSuspender = null; // Canvas - optimize flush calls with region threading
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 79b92e693429f629b5b5e0f0f47f6ab756ab2a51..b3eeb77a75db269e463d57f0dbb256fc653068e8 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -1136,6 +1136,7 @@ public abstract class PlayerList {
+         final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - optimize
+         final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world.dimension() == dimension && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(worldData.world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4); // Canvas - optimize
+         final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID())); // Canvas - optimize
++        if (local && worldData.getNearbyPlayers().canvas$broadcast(except, hidden, x, y, z, range, packet)) return; // Canvas - write broadcasts once
+         // Canvas start - optimize
+         final Iterable<ServerPlayer> nearby = local ? worldData.getNearbyPlayers().getPlayersByBlock(
+             net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(z),
