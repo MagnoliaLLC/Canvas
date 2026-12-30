@@ -17,6 +17,65 @@
              if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
                  continue;
              }
+@@ -165,23 +_,42 @@
+             bbByType[ActivationType.VILLAGER.ordinal()] = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
+             // Folia end - region threading
+ 
+-            final java.util.List<Entity> entities = new java.util.ArrayList<>();  // Folia - region threading - bypass getEntities thread check, we perform a check on the entities later
+-            ((net.minecraft.server.level.ServerLevel)world).moonrise$getEntityLookup().getEntities((Entity)null, maxBB, entities, null); // Folia - region threading - bypass getEntities thread check, we perform a check on the entities later
++            // Canvas start - optimize entity activation
++            final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup entityLookup = ((net.minecraft.server.level.ServerLevel)world).moonrise$getEntityLookup();
+             final boolean tickMarkers = world.paperConfig().entities.markers.tick;
+-            for (final Entity entity : entities) {
+-                // Folia start - region threading
+-                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(entity)) {
+-                    continue;
+-                }
+-                // Folia end - region threading
+-                if (!tickMarkers && entity instanceof Marker) {
+-                    continue;
+-                }
+-
+-                ActivationRange.activateEntity(entity, bbByType, currentTick); // Folia & Canvas - region threading
+-            }
+-        }
+-    }
++            final int minChunkX = (net.minecraft.util.Mth.floor(maxBB.minX) - 2) >> 4;
++            final int minChunkZ = (net.minecraft.util.Mth.floor(maxBB.minZ) - 2) >> 4;
++            final int maxChunkX = (net.minecraft.util.Mth.floor(maxBB.maxX) + 2) >> 4;
++            final int maxChunkZ = (net.minecraft.util.Mth.floor(maxBB.maxZ) + 2) >> 4;
++            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
++                for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
++                    // an entity is owned by the region that owns the chunk it is in
++                    if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ)) {
++                        continue;
++                    }
++                    final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices slices = entityLookup.getChunk(chunkX, chunkZ);
++                    if (slices != null && slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL)) {
++                        canvas$activateEntities(slices.canvas$getEntities(), maxBB, bbByType, tickMarkers, currentTick);
++                    }
++                }
++            }
++            // Canvas end - optimize entity activation
++        }
++    }
++
++    // Canvas start - optimize entity activation
++    private static void canvas$activateEntities(final ca.spottedleaf.moonrise.common.list.EntityList entities, final AABB maxBB, final AABB[] bbByType, final boolean tickMarkers, final long currentTick) {
++        final Entity[] raw = entities.getRawData();
++        for (int i = 0, len = entities.size(); i < len; ++i) {
++            final Entity entity = raw[i];
++            if (currentTick + CHECK_INTERVAL - 1 <= entity.activatedTick || !maxBB.intersects(entity.getBoundingBox()) || (!tickMarkers && entity instanceof Marker)) {
++                continue;
++            }
++
++            ActivationRange.activateEntity(entity, bbByType, currentTick); // Folia & Canvas - region threading
++        }
++    }
++    // Canvas end - optimize entity activation
+ 
+     /**
+      * Tries to activate an entity.
 @@ -189,15 +_,19 @@
       * @param entity
       */

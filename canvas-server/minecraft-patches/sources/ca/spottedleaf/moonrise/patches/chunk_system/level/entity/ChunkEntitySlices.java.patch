@@ -29,7 +29,7 @@
  
          this.status = status;
          this.chunkData = chunkData;
-@@ -376,27 +_,57 @@
+@@ -376,27 +_,63 @@
          return ret;
      }
  
@@ -94,6 +94,12 @@
 +        this.canvas$byClass(classIndex, clazz).canvas$getMergeCandidates(item, box, into, predicate);
 +    }
 +    // Canvas end - optimize item merging
++
++    // Canvas start - optimize entity activation
++    public EntityList canvas$getEntities() {
++        return this.entities;
++    }
++    // Canvas end - optimize entity activation
 +
 +    // Canvas start - optimize pushing
 +    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
