@@ -19118,7 +19118,7 @@ index 43345f18a6bd806c39c1547b0e3d3573839e1946..daf9bf680dcdf1cfa10b3529d0c7acff
      }
  }
 diff --git a/net/minecraft/server/commands/SpreadPlayersCommand.java b/net/minecraft/server/commands/SpreadPlayersCommand.java
-index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f58bab22d 100644
+index 401421cb67544bbb31bf50cd71471bed6321dd3b..95f56d2e3c30a1ff3bed7c18ad46e2325794dd46 100644
 --- a/net/minecraft/server/commands/SpreadPlayersCommand.java
 +++ b/net/minecraft/server/commands/SpreadPlayersCommand.java
 @@ -33,6 +33,45 @@ import net.minecraft.world.phys.Vec2;
@@ -19167,7 +19167,7 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
      private static final int MAX_ITERATION_COUNT = 10000;
      private static final Dynamic4CommandExceptionType ERROR_FAILED_TO_SPREAD_TEAMS = new Dynamic4CommandExceptionType(
          (count, x, z, recommended) -> Component.translatableEscape("commands.spreadplayers.failed.teams", count, x, z, recommended)
-@@ -120,33 +159,216 @@ public class SpreadPlayersCommand {
+@@ -120,24 +159,206 @@ public class SpreadPlayersCommand {
          double minZ = center.y - maxRange;
          double maxX = center.x + maxRange;
          double maxZ = center.y + maxRange;
@@ -19209,22 +19209,23 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
 +                );
 +            } catch (final CommandSyntaxException cse) {
 +                source.sendFailure(Component.literal(cse.getMessage()));
++                return;
 +            } catch (final Throwable thrown) {
 +                net.minecraft.server.MinecraftServer.LOGGER.error("An error occurred while spreading players asynchronously", thrown);
 +                source.sendFailure(Component.literal("An error occurred while trying to spread players. Check console"));
-+            } finally {
-+                double distance = canvas$teleportEntities(entities, level, positions, maxHeight, respectTeams);
-+                source.sendSuccess(
-+                    () -> Component.translatable(
-+                        "commands.spreadplayers.success." + (respectTeams ? "teams" : "entities"),
-+                        positions.length,
-+                        center.x,
-+                        center.y,
-+                        String.format(Locale.ROOT, "%.2f", distance)
-+                    ),
-+                    true
-+                );
++                return;
 +            }
++            double distance = canvas$teleportEntities(entities, level, positions, maxHeight, respectTeams);
++            source.sendSuccess(
++                () -> Component.translatable(
++                    "commands.spreadplayers.success." + (respectTeams ? "teams" : "entities"),
++                    positions.length,
++                    center.x,
++                    center.y,
++                    String.format(Locale.ROOT, "%.2f", distance)
++                ),
++                true
++            );
 +        });
 +        return entities.size(); // original is 'positions.length'
 +        // Canvas end - region threading
@@ -19293,18 +19294,18 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
 +                java.util.List<java.util.concurrent.CompletableFuture<Void>> futures = new java.util.ArrayList<>(positions.length);
 +                java.util.concurrent.atomic.AtomicBoolean invalidPositionFound = new java.util.concurrent.atomic.AtomicBoolean(false);
 +                for (SpreadPlayersCommand.Position pileToCheck : positions) {
-+                    final java.util.concurrent.CompletableFuture<Void> future = new java.util.concurrent.CompletableFuture<>();
-+                    // TODO - can we optimize this?
-+                    io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueChunkTask(
-+                        level, Mth.floor(pileToCheck.x) >> 4, Mth.floor(pileToCheck.z) >> 4, () -> {
-+                            if (!pileToCheck.isSafe(level, maxY)) {
-+                                pileToCheck.randomize(RandomSource.createThreadLocalInstance(), minX, minZ, maxX, maxZ);
-+                                invalidPositionFound.set(true);
-+                            }
-+                            future.complete(null);
-+                        }, ca.spottedleaf.concurrentutil.util.Priority.BLOCKING
++                    final java.util.concurrent.CompletableFuture<net.minecraft.world.level.chunk.ChunkAccess> chunkLoad = new java.util.concurrent.CompletableFuture<>();
++                    // attached before the load is scheduled, so it always runs on the region that owns the chunk
++                    futures.add(chunkLoad.thenAccept((_) -> {
++                        if (!pileToCheck.isSafe(level, maxY)) {
++                            pileToCheck.randomize(RandomSource.createThreadLocalInstance(), minX, minZ, maxX, maxZ);
++                            invalidPositionFound.set(true);
++                        }
++                    }));
++                    level.moonrise$getChunkTaskScheduler().scheduleChunkLoad(
++                        Mth.floor(pileToCheck.x) >> 4, Mth.floor(pileToCheck.z) >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true,
++                        ca.spottedleaf.concurrentutil.util.Priority.HIGHER, chunkLoad::complete
 +                    );
-+                    futures.add(future);
 +                }
 +                java.util.concurrent.CompletableFuture.allOf(futures.toArray(java.util.concurrent.CompletableFuture[]::new)).join();
 +                needsAnotherPass = invalidPositionFound.get();
@@ -19329,8 +19330,8 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
 +                );
 +            }
 +        }
-     }
- 
++    }
++
 +    private static double canvas$teleportEntities(
 +        Collection<? extends Entity> entities, ServerLevel world, SpreadPlayersCommand.Position[] positions, int maxY, boolean respectTeams
 +    ) {
@@ -19340,17 +19341,15 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
 +        Map<Team, SpreadPlayersCommand.Position> teamAssignments = new java.util.HashMap<>();
 +        for (Entity entity : entities) {
 +            if (!entity.isAlive()) continue;
-+            SpreadPlayersCommand.Position position = null;
++            SpreadPlayersCommand.Position position;
 +            if (respectTeams) {
 +                Team playerTeam = entity instanceof Player player ? player.getTeam() : null;
-+                if (playerTeam != null && !teamAssignments.containsKey(playerTeam)) {
-+                    teamAssignments.put(playerTeam, positions[pileIndex++]);
++                if (!teamAssignments.containsKey(playerTeam)) {
++                    // teams can change while positions are searched for
++                    teamAssignments.put(playerTeam, positions[pileIndex++ % positions.length]);
 +                }
 +                position = teamAssignments.get(playerTeam);
-+            }
-+
-+            // if we don't respect teams or there was no team assignment, we do this
-+            if (position == null) {
++            } else {
 +                position = positions[pileIndex++];
 +            }
 +
@@ -19359,11 +19358,12 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
 +            );
 +            final SpreadPlayersCommand.Position finalPosition = position;
 +
-+            io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(
-+                world, blockPos.getX() >> 4, blockPos.getZ() >> 4, () -> {
++            world.moonrise$getChunkTaskScheduler().scheduleChunkLoad(
++                blockPos.getX() >> 4, blockPos.getZ() >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true,
++                ca.spottedleaf.concurrentutil.util.Priority.HIGHER, (_) -> {
 +                    blockPos.setY(finalPosition.getSpawnY(world, maxY));
 +                    entity.getBukkitEntity().taskScheduler.schedule((entityAt) -> entityAt.teleportAsync(
-+                        world, net.minecraft.world.phys.Vec3.atCenterOf(blockPos),
++                        world, net.minecraft.world.phys.Vec3.atBottomCenterOf(blockPos),
 +                        entityAt.getYRot(), entityAt.getXRot(), entityAt.getDeltaMovement(),
 +                        org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND,
 +                        net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK, null
@@ -19384,26 +19384,12 @@ index 401421cb67544bbb31bf50cd71471bed6321dd3b..3dfeb99b53995cbcdbde1d04588f850f
 +        }
 +
 +        return entities.size() < 2 ? 0.0 : totalMinDistance / entities.size();
-+    }
-+
+     }
+ 
 +    // Canvas end - region threading
      private static int getNumberOfTeams(final Collection<? extends Entity> players) {
          Set<Team> teams = new HashSet<>();
  
-         for (Entity player : players) {
--            if (player instanceof Player) {
--                teams.add(player.getTeam());
--            } else {
--                teams.add(null);
-+            // Canvas start - region threading
-+            if (player instanceof Player entityPlayer) {
-+                final Team playerTeam = entityPlayer.getTeam();
-+                if (playerTeam != null) teams.add(playerTeam);
-             }
-+            // Canvas end - region threading
-         }
- 
-         return teams.size();
 diff --git a/net/minecraft/server/commands/StopSoundCommand.java b/net/minecraft/server/commands/StopSoundCommand.java
 index bfc2e71baf8c79b493449d298a4b982fd31740e4..c982aac922912eccdeb4cb4f7423c9d6940d8103 100644
 --- a/net/minecraft/server/commands/StopSoundCommand.java
