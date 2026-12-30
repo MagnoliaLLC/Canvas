@@ -1,0 +1,25 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -324,6 +_,7 @@
+         private final Long idBoxed = Long.valueOf(this.id);
+ 
+         private static final long MAX_RATE = 10_000L;
++        private static final long MAX_UNSENT_BYTES = 512L * 1024L; // Canvas - chunk send backpressure
+ 
+         private final ServerPlayer player;
+         private final ServerLevel world;
+@@ -832,7 +_,13 @@
+ 
+             // try to pull sending chunks
+             final long maxSends = Math.max(0L, Math.min(MAX_RATE, Math.min(this.sendQueue.size(), Integer.MAX_VALUE))); // note: no logic to track concurrent sends
+-            final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(maxSends);
++            // Canvas start - chunk send backpressure
++            final io.netty.channel.Channel channel = this.player.connection.connection.channel;
++            final io.netty.channel.Channel.Unsafe unsafe = channel == null ? null : channel.unsafe();
++            final io.netty.channel.ChannelOutboundBuffer unsent = unsafe == null ? null : unsafe.outboundBuffer();
++            final boolean canSend = unsent == null || unsent.totalPendingWriteBytes() < MAX_UNSENT_BYTES;
++            final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(canSend ? maxSends : 0L);
++            // Canvas end - chunk send backpressure
+             // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
+             for (long i = 0; i < maxSendsThisTick; ++i) {
+                 final long pendingSend = this.sendQueue.firstLong();
