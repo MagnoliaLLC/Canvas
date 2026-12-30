@@ -1,9 +1,18 @@
 --- a/net/minecraft/world/entity/ai/memory/MemorySlot.java
 +++ b/net/minecraft/world/entity/ai/memory/MemorySlot.java
-@@ -30,6 +_,11 @@
+@@ -7,6 +_,7 @@
+     private static final long NEVER_EXPIRE = Long.MAX_VALUE;
+     private @Nullable T value;
+     private long timeToLive;
++    public int canvas$modCount; // Canvas - optimize job site lookup
+ 
+     private MemorySlot(final @Nullable T value, final long timeToLive) {
+         this.value = value;
+@@ -30,6 +_,12 @@
      public void set(final T value, final long timeToLive) {
          this.value = value;
          this.timeToLive = timeToLive;
++        this.canvas$modCount++; // Canvas - optimize job site lookup
 +        // Canvas start - optimize brain
 +        if (value == null && timeToLive != Long.MAX_VALUE) {
 +            this.timeToLive = Long.MAX_VALUE;

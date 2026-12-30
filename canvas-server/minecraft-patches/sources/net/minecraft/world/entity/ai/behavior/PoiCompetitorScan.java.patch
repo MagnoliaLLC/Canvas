@@ -1,11 +1,34 @@
 --- a/net/minecraft/world/entity/ai/behavior/PoiCompetitorScan.java
 +++ b/net/minecraft/world/entity/ai/behavior/PoiCompetitorScan.java
-@@ -25,6 +_,11 @@
+@@ -13,11 +_,20 @@
+ 
+ public class PoiCompetitorScan {
+     public static BehaviorControl<Villager> create() {
++        final long[] unclaimed = {-1L, -1L}; // Canvas - optimize job site lookup
+         return BehaviorBuilder.create(
+             i -> i.group(i.present(MemoryModuleType.JOB_SITE), i.present(MemoryModuleType.NEAREST_LIVING_ENTITIES))
+                 .apply(
+                     i,
+                     (jobSite, nearestEntities) -> (level, body, timestamp) -> {
++                        // Canvas start - optimize job site lookup
++                        // nobody nearby can start competing until a job site is set or the sensor looks again
++                        final long jobSiteModCount = net.minecraft.world.entity.ai.Brain.canvas$jobSiteModCount.get();
++                        final int sensedModCount = body.getBrain().canvas$memorySlots()[MemoryModuleType.NEAREST_LIVING_ENTITIES.canvas$index].canvas$modCount;
++                        if (unclaimed[0] == jobSiteModCount && unclaimed[1] == sensedModCount) {
++                            return true;
++                        }
++                        // Canvas end - optimize job site lookup
+                         GlobalPos pos = i.get(jobSite);
+                         // Folia start - region threading
+                         if (pos.dimension() != level.dimension() || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, pos.pos())) {
+@@ -25,6 +_,13 @@
                          }
                          // Folia end - region threading
                          if (level.moonrise$getChunkTaskScheduler().chunkHolderManager.getPoiChunkIfLoaded(pos.pos().getX() >> 4, pos.pos().getZ() >> 4, true) == null) return true; // Canvas - region threading
 +                        // Canvas start - optimize job site lookup
 +                        if (!claimedByAnother(pos, body, i.get(nearestEntities))) {
++                            unclaimed[0] = jobSiteModCount;
++                            unclaimed[1] = sensedModCount;
 +                            return true;
 +                        }
 +                        // Canvas end - optimize job site lookup

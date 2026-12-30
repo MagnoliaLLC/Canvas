@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/Brain.java
 +++ b/net/minecraft/world/entity/ai/Brain.java
-@@ -40,16 +_,59 @@
+@@ -40,16 +_,60 @@
  
  public class Brain<E extends LivingEntity> {
      private static final int SCHEDULE_UPDATE_DELAY = 20;
@@ -28,6 +28,7 @@
 +    // Leaf end - Replace brain maps with optimized collection
      private Activity defaultActivity = Activity.IDLE;
      private long lastScheduleUpdate = -9999L;
++    public static final java.util.concurrent.atomic.AtomicLong canvas$jobSiteModCount = new java.util.concurrent.atomic.AtomicLong(); // Canvas - optimize job site lookup
 +    // Canvas start - optimize brain
 +    private long memoryModCount = 1;
 +
@@ -107,7 +108,7 @@
              slot.clear();
          }
      }
-@@ -194,8 +_,18 @@
+@@ -194,9 +_,20 @@
              }
  
              if (value == null) {
@@ -124,9 +125,11 @@
 +                }
 +                // Canvas end - optimize brain
                  slot.set(value, tileToLive);
++                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteModCount.incrementAndGet(); // Canvas - optimize job site lookup
              }
          }
-@@ -209,8 +_,18 @@
+     }
+@@ -209,9 +_,20 @@
              }
  
              if (value == null) {
@@ -143,8 +146,10 @@
 +                }
 +                // Canvas end - optimize brain
                  slot.set(value);
++                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteModCount.incrementAndGet(); // Canvas - optimize job site lookup
              }
          }
+     }
 @@ -370,15 +_,20 @@
              }
  
