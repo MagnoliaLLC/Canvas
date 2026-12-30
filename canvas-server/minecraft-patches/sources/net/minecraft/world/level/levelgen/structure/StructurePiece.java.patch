@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/level/levelgen/structure/StructurePiece.java
++++ b/net/minecraft/world/level/levelgen/structure/StructurePiece.java
+@@ -319,8 +_,15 @@
+             for (int x = x0; x <= x1; x++) {
+                 for (int z = z0; z <= z1; z++) {
+                     if (!skipAir || !this.getBlock(level, x, y, z, chunkBB).isAir()) {
+-                        selector.next(random, x, y, z, y == y0 || y == y1 || x == x0 || x == x1 || z == z0 || z == z1);
+-                        this.placeBlock(level, selector.getNext(), x, y, z, chunkBB);
++                        // Canvas start - Synchronize structure generation
++                        // pieces placed by other workers share the selector
++                        final BlockState next;
++                        synchronized (selector) {
++                            selector.next(random, x, y, z, y == y0 || y == y1 || x == x0 || x == x1 || z == z0 || z == z1);
++                            next = selector.getNext();
++                        }
++                        this.placeBlock(level, next, x, y, z, chunkBB);
++                        // Canvas end - Synchronize structure generation
+                     }
+                 }
+             }
