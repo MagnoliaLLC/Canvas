@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/Brain.java
 +++ b/net/minecraft/world/entity/ai/Brain.java
-@@ -40,16 +_,60 @@
+@@ -40,16 +_,72 @@
  
  public class Brain<E extends LivingEntity> {
      private static final int SCHEDULE_UPDATE_DELAY = 20;
@@ -28,7 +28,19 @@
 +    // Leaf end - Replace brain maps with optimized collection
      private Activity defaultActivity = Activity.IDLE;
      private long lastScheduleUpdate = -9999L;
-+    public static final java.util.concurrent.atomic.AtomicLong canvas$jobSiteModCount = new java.util.concurrent.atomic.AtomicLong(); // Canvas - optimize job site lookup
++    // Canvas start - optimize job site lookup
++    private static final java.util.concurrent.atomic.AtomicIntegerArray canvas$jobSiteChanges = new java.util.concurrent.atomic.AtomicIntegerArray(1 << 8);
++
++    private static int canvas$jobSiteIndex(final Object jobSite) {
++        return it.unimi.dsi.fastutil.HashCommon.mix(jobSite.hashCode()) & (1 << 8) - 1;
++    }
++
++    // differs from an earlier answer once anyone was given the job site since, or it is another job site
++    public static long canvas$jobSiteVersion(final net.minecraft.core.GlobalPos jobSite) {
++        final int index = canvas$jobSiteIndex(jobSite);
++        return (long) index << 32 | canvas$jobSiteChanges.get(index) & 0xFFFFFFFFL;
++    }
++    // Canvas end - optimize job site lookup
 +    // Canvas start - optimize brain
 +    private long memoryModCount = 1;
 +
@@ -125,7 +137,7 @@
 +                }
 +                // Canvas end - optimize brain
                  slot.set(value, tileToLive);
-+                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteModCount.incrementAndGet(); // Canvas - optimize job site lookup
++                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteChanges.getAndIncrement(canvas$jobSiteIndex(value)); // Canvas - optimize job site lookup
              }
          }
      }
@@ -146,7 +158,7 @@
 +                }
 +                // Canvas end - optimize brain
                  slot.set(value);
-+                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteModCount.incrementAndGet(); // Canvas - optimize job site lookup
++                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteChanges.getAndIncrement(canvas$jobSiteIndex(value)); // Canvas - optimize job site lookup
              }
          }
      }
