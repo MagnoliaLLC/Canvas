@@ -1,0 +1,44 @@
+--- a/net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos.java
++++ b/net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos.java
+@@ -38,6 +_,7 @@
+     protected final int maxLongJumpWidth;
+     protected final float maxJumpVelocityMultiplier;
+     protected List<LongJumpToRandomPos.PossibleJump> jumpCandidates = new ArrayList<>();
++    private int canvas$candidateWeight; // Canvas - optimize long jumps
+     protected Optional<Vec3> initialPosition = Optional.empty();
+     protected @Nullable Vec3 chosenJump;
+     protected int findJumpTries;
+@@ -140,6 +_,7 @@
+             .filter(pos -> !pos.equals(mobPos))
+             .map(pos -> new LongJumpToRandomPos.PossibleJump(pos.immutable(), Mth.ceil(mobPos.distSqr(pos))))
+             .collect(Collectors.toCollection(ArrayList::new));
++        this.canvas$candidateWeight = WeightedRandom.getTotalWeight(this.jumpCandidates, LongJumpToRandomPos.PossibleJump::weight); // Canvas - optimize long jumps
+     }
+ 
+     @Override
+@@ -185,11 +_,20 @@
+     }
+ 
+     protected Optional<LongJumpToRandomPos.PossibleJump> getJumpCandidate(final ServerLevel level) {
+-        Optional<LongJumpToRandomPos.PossibleJump> randomItem = WeightedRandom.getRandomItem(
+-            level.getRandom(), this.jumpCandidates, LongJumpToRandomPos.PossibleJump::weight
+-        );
+-        randomItem.ifPresent(this.jumpCandidates::remove);
+-        return randomItem;
++        // Canvas start - optimize long jumps
++        if (this.canvas$candidateWeight == 0) {
++            return Optional.empty();
++        }
++
++        int selection = level.getRandom().nextInt(this.canvas$candidateWeight);
++        int index = 0;
++        while ((selection -= this.jumpCandidates.get(index).weight()) >= 0) {
++            ++index;
++        }
++        final LongJumpToRandomPos.PossibleJump candidate = this.jumpCandidates.remove(index);
++        this.canvas$candidateWeight -= candidate.weight();
++        return Optional.of(candidate);
++        // Canvas end - optimize long jumps
+     }
+ 
+     private boolean isAcceptableLandingPosition(final ServerLevel level, final E body, final BlockPos targetPos) {
