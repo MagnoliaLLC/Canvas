@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/projectile/arrow/AbstractArrow.java
++++ b/net/minecraft/world/entity/projectile/arrow/AbstractArrow.java
+@@ -300,7 +_,7 @@
+         while (this.isAlive()) {
+             Vec3 initialPosition = this.position();
+             ArrayList<EntityHitResult> entitiesHit = new ArrayList<>(this.findHitEntities(initialPosition, blockHitResult.getLocation()));
+-            entitiesHit.sort(Comparator.comparingDouble(c -> initialPosition.distanceToSqr(c.getEntity().position())));
++            entitiesHit.sort(Comparator.comparingDouble(c -> initialPosition.distanceToSqr(io.canvasmc.canvas.GlobalConfiguration.getInstance().vanillaFixes.pierceInHitOrder ? c.getLocation() : c.getEntity().position()))); // Leaf - Use hit location for piercing arrow sorting order
+             EntityHitResult firstEntityHit = entitiesHit.isEmpty() ? null : entitiesHit.getFirst();
+             Vec3 nextLocation = Objects.requireNonNullElse(firstEntityHit, blockHitResult).getLocation();
+             this.setPos(nextLocation);

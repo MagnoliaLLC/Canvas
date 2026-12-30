@@ -480,6 +480,7 @@ public class GlobalConfiguration extends Part {
             option("mc183990").docs("Fixes group AI of some mobs breaking when their target dies");
             option("mc136249").docs("Fixes wearing enchanted boots with depth strider decreasing the strength of the riptide enchantment");
             option("mc157589").docs("Fixes villagers without a hiding place never calming down after a bell is rung");
+            option("pierceInHitOrder").docs("Fixes piercing arrows hitting a large entity after a smaller one standing behind its edge");
         }
 
         public boolean mc261810 = true;
@@ -499,6 +500,7 @@ public class GlobalConfiguration extends Part {
         public boolean mc183990 = true;
         public boolean mc136249 = true;
         public boolean mc157589 = true;
+        public boolean pierceInHitOrder = true;
     }
 
     public Networking networking = new Networking();
