@@ -23,6 +23,28 @@
      @Override
      protected void encode(final ChannelHandlerContext ctx, final ByteBuf uncompressed, final ByteBuf out) throws Exception { // Paper - Use crumple cipher
          int uncompressedLength = uncompressed.readableBytes();
+@@ -39,6 +_,21 @@
+             VarInt.write(out, 0);
+             out.writeBytes(uncompressed);
+         } else {
++            // Canvas start - compress repeated packets once
++            final long[] digest = io.canvasmc.canvas.network.CompressedPackets.digest(uncompressed);
++            if (io.canvasmc.canvas.network.CompressedPackets.write(digest, out)) {
++                uncompressed.skipBytes(uncompressedLength);
++                return;
++            }
++            final int start = out.writerIndex();
++            this.canvas$compress(ctx, uncompressed, out, uncompressedLength);
++            io.canvasmc.canvas.network.CompressedPackets.offer(digest, out, start);
++        }
++    }
++
++    private void canvas$compress(final ChannelHandlerContext ctx, final ByteBuf uncompressed, final ByteBuf out, final int uncompressedLength) throws Exception {
++        {
++            // Canvas end - compress repeated packets once
+             if (this.deflater != null) { // Paper - Use crumple cipher
+             byte[] input = new byte[uncompressedLength];
+             uncompressed.readBytes(input);
 @@ -88,10 +_,10 @@
              // - Uncompressed
              //    This is fairly obvious - we will then have one more than the uncompressed size.
