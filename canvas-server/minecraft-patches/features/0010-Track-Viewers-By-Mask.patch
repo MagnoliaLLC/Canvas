@@ -1,0 +1,490 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: RootBeer <rootb33rman@gmail.com>
+Date: Wed, 30 Dec 2026 16:31:51 -0500
+Subject: [PATCH] Track Viewers By Mask
+
+
+diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
+index 0dae2ed7dd0e677aedd98936de283b04649633a2..d1c80482f11bc35045a7a3cd0d24d93ece5a1022 100644
+--- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
++++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
+@@ -68,6 +68,36 @@ public final class NearbyPlayers {
+         this.world = world;
+     }
+ 
++    // Canvas start - track viewers by mask
++    private final io.canvasmc.canvas.world.entities.ViewerSlots canvas$viewerSlots = new io.canvasmc.canvas.world.entities.ViewerSlots();
++
++    public io.canvasmc.canvas.world.entities.ViewerSlots canvas$viewerSlots() {
++        return this.canvas$viewerSlots;
++    }
++
++    private static boolean canvas$hasChunk(final ServerPlayer player, final long chunkKey) {
++        final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
++        return loader != null && loader.getSentChunksRaw().contains(chunkKey);
++    }
++
++    public void canvas$chunkSent(final ServerPlayer player, final long chunkKey) {
++        final TrackedChunk chunk = this.byChunk.get(chunkKey);
++        if (chunk == null) {
++            return;
++        }
++
++        ++chunk.canvas$wakes;
++        final ReferenceList<ServerPlayer> players = chunk.getPlayers(NearbyMapType.VIEW_DISTANCE);
++        if (players != null && players.contains(player)) {
++            chunk.canvas$viewers.sent(player.canvas$viewerSlot, canvas$hasChunk(player, chunkKey));
++        }
++    }
++
++    public void canvas$readSentChunks(final ServerPlayer player) {
++        this.canvas$forViewArea(player, chunk -> chunk.canvas$viewers.sent(player.canvas$viewerSlot, canvas$hasChunk(player, chunk.chunkKey)));
++    }
++    // Canvas end - track viewers by mask
++
+     // Canvas start - rest unchanged tracked entities
+     private long canvas$wakes;
+     private long canvas$createdChunks;
+@@ -97,14 +127,11 @@ public final class NearbyPlayers {
+         }
+     }
+ 
+-    public void canvas$wakeChunk(final int chunkX, final int chunkZ) {
+-        final TrackedChunk chunk = this.byChunk.get(CoordinateUtils.getChunkKey(chunkX, chunkZ));
+-        if (chunk != null) {
+-            ++chunk.canvas$wakes;
+-        }
++    public void canvas$wakeViewArea(final ServerPlayer player) {
++        this.canvas$forViewArea(player, chunk -> ++chunk.canvas$wakes);
+     }
+ 
+-    public void canvas$wakeViewArea(final ServerPlayer player) {
++    private void canvas$forViewArea(final ServerPlayer player, final java.util.function.Consumer<TrackedChunk> action) {
+         final TrackedPlayer[] trackers = this.players.get(player);
+         if (trackers == null) {
+             return;
+@@ -120,7 +147,10 @@ public final class NearbyPlayers {
+         final int centerZ = view.getLastChunkZ();
+         for (int chunkX = centerX - distance; chunkX <= centerX + distance; ++chunkX) {
+             for (int chunkZ = centerZ - distance; chunkZ <= centerZ + distance; ++chunkZ) {
+-                this.canvas$wakeChunk(chunkX, chunkZ);
++                final TrackedChunk chunk = this.byChunk.get(CoordinateUtils.getChunkKey(chunkX, chunkZ));
++                if (chunk != null) {
++                    action.accept(chunk);
++                }
+             }
+         }
+     }
+@@ -131,6 +161,10 @@ public final class NearbyPlayers {
+         if (this.players.putIfAbsent(player, newTrackers) != null) {
+             throw new IllegalStateException("Already have player " + player);
+         }
++        // Canvas start - track viewers by mask
++        player.canvas$viewerSlot = this.canvas$viewerSlots.add(player);
++        player.canvas$viewerSlots = this.canvas$viewerSlots;
++        // Canvas end - track viewers by mask
+ 
+         final ChunkPos chunk = player.chunkPosition();
+ 
+@@ -152,6 +186,10 @@ public final class NearbyPlayers {
+         for (final TrackedPlayer tracker : players) {
+             tracker.remove();
+         }
++        // Canvas start - track viewers by mask
++        this.canvas$viewerSlots.remove(player.canvas$viewerSlot);
++        player.canvas$viewerSlots = null;
++        // Canvas end - track viewers by mask
+     }
+ 
+     public void clear() {
+@@ -219,10 +257,12 @@ public final class NearbyPlayers {
+         private long updateCount;
+         private boolean canvas$removed; // Canvas - optimize entity tracker
+         private long canvas$wakes; // Canvas - rest unchanged tracked entities
++        public final io.canvasmc.canvas.world.entities.ChunkViewers canvas$viewers; // Canvas - track viewers by mask
+ 
+         public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
+             this.chunkKey = chunkKey;
+             this.nearbyPlayers = nearbyPlayers;
++            this.canvas$viewers = new io.canvasmc.canvas.world.entities.ChunkViewers(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey)); // Canvas - track viewers by mask
+         }
+ 
+         public boolean isEmpty() {
+@@ -251,6 +291,11 @@ public final class NearbyPlayers {
+ 
+         public void addPlayer(final ServerPlayer player, final NearbyMapType type) {
+             ++this.updateCount;
++            // Canvas start - track viewers by mask
++            if (type == NearbyMapType.VIEW_DISTANCE) {
++                this.canvas$viewers.sent(player.canvas$viewerSlot, canvas$hasChunk(player, this.chunkKey));
++            }
++            // Canvas end - track viewers by mask
+ 
+             final int idx = type.ordinal();
+             final ReferenceList<ServerPlayer> list = this.players[idx];
+@@ -270,6 +315,11 @@ public final class NearbyPlayers {
+ 
+         public void removePlayer(final ServerPlayer player, final NearbyMapType type) {
+             ++this.updateCount;
++            // Canvas start - track viewers by mask
++            if (type == NearbyMapType.VIEW_DISTANCE) {
++                this.canvas$viewers.sent(player.canvas$viewerSlot, false);
++            }
++            // Canvas end - track viewers by mask
+ 
+             final int idx = type.ordinal();
+             final ReferenceList<ServerPlayer> list = this.players[idx];
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index d85a4d4bc7d8e26f4b791969cde1bb2eaa51af4d..4088a7e94964ecd0990f0556efc2cfca8addf754 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -427,8 +427,8 @@ public final class RegionizedPlayerChunkLoader {
+ 
+         private void canvas$wakeChunk(final long chunkKey) {
+             final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
+-            if (worldData != null && worldData.world == this.world) {
+-                worldData.getNearbyPlayers().canvas$wakeChunk(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey));
++            if (worldData != null && worldData.world == this.world && worldData.getNearbyPlayers().canvas$viewerSlots().holds(this.player.canvas$viewerSlot, this.player)) { // Canvas - track viewers by mask
++                worldData.getNearbyPlayers().canvas$chunkSent(this.player, chunkKey); // Canvas - track viewers by mask
+             } else {
+                 this.canvas$viewer.wakeLater();
+             }
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index b17d1066a99f4fb2987d83bf1375e5a4e71a6e55..bade9c1ac7712abf7d93c5db35b18a9b49a190ec 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1061,7 +1061,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         // Folia & Canvas end - region threading
+         final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner heldSends = net.minecraft.network.Connection.canvas$holdSends(); // Canvas - coalesce tracker sends
+         try {
+-            this.canvas$checkViewers(worldData, nearbyPlayers); // Canvas - rest unchanged tracked entities
++            this.canvas$checkViewers(nearbyPlayers); // Canvas - rest unchanged tracked entities // Canvas - track viewers by mask
+             final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
+             final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
+             for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+@@ -1123,15 +1123,29 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+ 
+     // Canvas start - rest unchanged tracked entities
+-    private void canvas$checkViewers(final io.papermc.paper.threadedregions.RegionizedWorldData worldData, final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers) {
++    private void canvas$checkViewers(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers) { // Canvas - track viewers by mask
+         final io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY trackingRangeY = this.level.paperConfig().entities.trackingRangeY;
+         nearbyPlayers.canvas$trackingSettings(trackingRangeY.enabled, trackingRangeY.misc.or(-1), trackingRangeY.display.or(-1), trackingRangeY.other.or(-1), this.level.getServer().getScaledTrackingDistance(100));
+-        for (final ServerPlayer player : worldData.getLocalPlayers()) {
++        // Canvas start - track viewers by mask
++        final io.canvasmc.canvas.world.entities.ViewerSlots slots = nearbyPlayers.canvas$viewerSlots();
++        slots.begin();
++        for (int slot = 0; slot < slots.size(); ++slot) {
++            final ServerPlayer player = slots.player(slot);
++            if (player == null) {
++                continue;
++            }
++            final int viewDistance = this.getPlayerViewDistance(player);
++            slots.place(slot, viewDistance * 16, ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player));
+             final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
+-            if (loader != null && loader.canvas$viewer.move(player.getX(), player.getY(), player.getZ(), trackingRangeY.enabled, this.getPlayerViewDistance(player), player.entityInteractionRange())) {
++            if (slots.source(slot, loader) || loader != null && loader.canvas$viewer.wokeUnplaced()) {
++                nearbyPlayers.canvas$readSentChunks(player);
++            }
++            if (loader != null && loader.canvas$viewer.move(player.getX(), player.getY(), player.getZ(), trackingRangeY.enabled, viewDistance, player.entityInteractionRange())) {
+                 nearbyPlayers.canvas$wakeViewArea(player);
+             }
+         }
++        slots.end();
++        // Canvas end - track viewers by mask
+     }
+     // Canvas end - rest unchanged tracked entities
+     // Paper end - optimise entity tracker
+@@ -1275,7 +1289,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         private int canvas$viewerChanges;
+         private int canvas$tickViewerChanges;
+         private int canvas$restViewerChanges;
+-        private double canvas$range;
+         private long canvas$chunkUpdates;
+         private long canvas$chunkWakes;
+         private long canvas$regionWakes;
+@@ -1292,10 +1305,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         private @Nullable FullChunkStatus canvas$chunkStatus;
+         private boolean canvas$visibleByDefault;
+         // Canvas end - rest unchanged tracked entities
++        // Canvas start - track viewers by mask
++        private static final long[] canvas$NONE_SEEN = new long[0];
++        private final boolean canvas$checksEveryViewer; // a plugin's entity may decide who sees it from anything
++        private long[] canvas$seen = canvas$NONE_SEEN; // who seenBy and refusedBy hold, by slot
++        private @Nullable Object canvas$seenEra;
++        private int canvas$seenChanges;
++        private volatile boolean canvas$visibilityChanged;
++        // Canvas end - track viewers by mask
+ 
+         // Paper start - optimise entity tracker
+-        private long lastChunkUpdate = -1L;
+-        private ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk;
++        // Canvas - track viewers by mask
+         // Canvas start - optimize entity tracker
+         private ca.spottedleaf.moonrise.common.misc.@Nullable NearbyPlayers canvas$trackedChunkOwner;
+         private long canvas$trackedChunkKey;
+@@ -1333,53 +1353,130 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 return;
+             }
+ 
+-            final long lastChunkUpdate = this.lastChunkUpdate;
+-            final long currChunkUpdate = chunk.getUpdateCount();
+-            final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
+-            this.lastChunkUpdate = currChunkUpdate;
+-            this.lastTrackedChunk = chunk;
+-
+-            final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
++            // Canvas start - track viewers by mask
++            final int effectiveRange = this.getEffectiveRange();
++            this.canvas$updateViewers(chunk, this.canvas$trackedChunkOwner.canvas$viewerSlots(), effectiveRange);
++            this.canvas$settled = this.canvas$mayRest && this.canvas$settles(chunk, players, effectiveRange); // Canvas - rest unchanged tracked entities
++        }
+ 
+-            boolean settled = this.canvas$mayRest; // Canvas - rest unchanged tracked entities
+-            for (int i = 0, len = players.size(); i < len; ++i) {
+-                final ServerPlayer player = playersRaw[i];
+-                this.updatePlayer(player);
+-                settled = settled && this.canvas$settles(player); // Canvas - rest unchanged tracked entities
++        // only players whose sight of the entity changed since the last pass are looked at one by one
++        private void canvas$updateViewers(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk, final io.canvasmc.canvas.world.entities.ViewerSlots slots, final int effectiveRange) {
++            boolean checksEveryViewer = this.canvas$checksEveryViewer;
++            if (this.canvas$visibilityChanged) {
++                this.canvas$visibilityChanged = false;
++                checksEveryViewer = true;
+             }
+ 
+-            if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
+-                // need to purge any players possible not in the chunk list
+-                // Canvas start - only copy seenBy when purging
++            final Entity entity = this.entity;
++            final double rangeY = this.canvas$rangeY();
++            final net.minecraft.world.entity.@Nullable Interaction interaction = entity instanceof net.minecraft.world.entity.Interaction i && i.getPassengers().isEmpty() ? i : null;
++            final int range = interaction == null ? effectiveRange : Math.min(effectiveRange, Mth.ceil(slots.maxReach() + interaction.getBbWidth() + INTERACTION_TRACKING_MARGIN));
++            final @Nullable ServerPlayer self = entity instanceof ServerPlayer player ? player : null;
++            final boolean hidden = self != null && (self.broadcastedDeath || ChunkMap.this.level.canvasConfig().visuals.dontTrackPlayersInEntityTracking);
++            final io.canvasmc.canvas.world.entities.ChunkViewers viewers = chunk.canvas$viewers;
++            final io.canvasmc.canvas.world.entities.ChunkViewers.Range inRange = viewers.range(slots, range);
++            final long[] seen = this.canvas$readSeen(slots);
++            for (int word = 0, words = slots.words(); word < words; ++word) {
++                final long seenBefore = word < seen.length ? seen[word] : 0L;
++                final long candidates = hidden ? 0L : viewers.sent(word) & slots.present(word);
++                if ((candidates | seenBefore) == 0L) {
++                    continue;
++                }
++
++                long visible = candidates & inRange.always(word);
++                long unsure = candidates & inRange.sometimes(word);
++                if (interaction != null || rangeY != Double.POSITIVE_INFINITY) {
++                    unsure |= visible;
++                    visible = 0L;
++                }
++                if (interaction == null) {
++                    visible |= unsure == 0L ? 0L : slots.inRange(word, unsure, entity.getX(), entity.getY(), entity.getZ(), range, rangeY);
++                    unsure = 0L;
++                }
++                for (; unsure != 0L; unsure &= unsure - 1L) {
++                    final int slot = (word << 6) + Long.numberOfTrailingZeros(unsure);
++                    if (slots.inRange(slot, entity.getX(), entity.getY(), entity.getZ(), Math.min(range, slots.interactionRange(slot, interaction.getBbWidth(), INTERACTION_TRACKING_MARGIN)), rangeY)) {
++                        visible |= 1L << slot;
++                    }
++                }
++                if (self != null) {
++                    final long spectators = slots.spectators(word);
++                    visible &= (self.getCamera() == self ? spectators : 0L) | (self.isSpectator() ? 0L : ~spectators);
++                    if (self.canvas$viewerSlot >> 6 == word) {
++                        visible &= ~(1L << self.canvas$viewerSlot);
++                    }
++                }
+ 
+-                // we should only copy and remove players that actually left, instead
+-                // of copying the whole seenBy list
++                for (long changed = checksEveryViewer ? visible | seenBefore : visible ^ seenBefore; changed != 0L; changed &= changed - 1L) {
++                    final ServerPlayer player = slots.player((word << 6) + Long.numberOfTrailingZeros(changed));
++                    if (player == null) {
++                        continue;
++                    }
+ 
+-                List<ServerPlayer> toRemove = null;
+-                for (final ServerPlayerConnection conn : this.seenBy) {
+-                    final ServerPlayer player = conn.getPlayer();
+-                    if (!players.contains(player)) {
+-                        if (toRemove == null) {
+-                            toRemove = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+-                        }
+-                        toRemove.add(player);
++                    final int changesBefore = this.canvas$viewerChanges;
++                    final boolean seenIsCurrent = this.canvas$seenChanges == changesBefore;
++                    this.updatePlayer(player);
++                    if (seenIsCurrent && this.canvas$viewerChanges == changesBefore + 1) {
++                        // only the player itself came or went
++                        this.canvas$seen[word] ^= Long.lowestOneBit(changed);
++                        this.canvas$seenChanges = changesBefore + 1;
+                     }
+                 }
++            }
++        }
++
++        private long[] canvas$readSeen(final io.canvasmc.canvas.world.entities.ViewerSlots slots) {
++            if (this.canvas$seenEra == slots.era() && this.canvas$seenChanges == this.canvas$viewerChanges && this.canvas$seen.length == slots.words()) {
++                return this.canvas$seen;
++            }
+ 
+-                // if not null, we have people to remove, lets remove them
+-                if (toRemove != null) {
+-                    for (final ServerPlayer player : toRemove) {
+-                        this.removePlayer(player);
++            List<ServerPlayer> left = null;
++            final long[] seen = this.canvas$seen.length == slots.words() ? this.canvas$seen : new long[slots.words()];
++            java.util.Arrays.fill(seen, 0L);
++            for (final ServerPlayerConnection connection : this.seenBy) {
++                final ServerPlayer player = connection.getPlayer();
++                if (slots.holds(player.canvas$viewerSlot, player)) {
++                    seen[player.canvas$viewerSlot >> 6] |= 1L << player.canvas$viewerSlot;
++                } else {
++                    if (left == null) {
++                        left = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+                     }
++                    left.add(player);
+                 }
+-                // Canvas end - only copy seenBy when purging
+-                if (!this.canvas$refusedBy.isEmpty() && this.canvas$refusedBy.removeIf(conn -> !players.contains(conn.getPlayer()))) { // Canvas - fix canceled entity tracking // Canvas - rest unchanged tracked entities
+-                    ++this.canvas$viewerChanges; // Canvas - rest unchanged tracked entities
++            }
++            if (left != null) {
++                for (final ServerPlayer player : left) {
++                    this.removePlayer(player);
+                 }
+             }
+-            this.canvas$settled = settled; // Canvas - rest unchanged tracked entities
++
++            if (!this.canvas$refusedBy.isEmpty()) {
++                if (this.canvas$refusedBy.removeIf(connection -> !slots.holds(connection.getPlayer().canvas$viewerSlot, connection.getPlayer()))) {
++                    ++this.canvas$viewerChanges;
++                }
++                for (final ServerPlayerConnection connection : this.canvas$refusedBy) {
++                    final int slot = connection.getPlayer().canvas$viewerSlot;
++                    seen[slot >> 6] |= 1L << slot;
++                }
++            }
++
++            this.canvas$seen = seen;
++            this.canvas$seenEra = slots.era();
++            this.canvas$seenChanges = this.canvas$viewerChanges;
++            return seen;
++        }
++
++        private double canvas$rangeY() {
++            final io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY trackingRangeY = ChunkMap.this.level.paperConfig().entities.trackingRangeY;
++            final double rangeY = trackingRangeY.enabled ? trackingRangeY.get(this.entity, -1) : -1.0;
++            return rangeY == -1.0 ? Double.POSITIVE_INFINITY : rangeY;
+         }
+ 
++        public void canvas$changedVisibility() {
++            this.canvas$visibilityChanged = true;
++        }
++        // Canvas end - track viewers by mask
++
+         @Override
+         public final void moonrise$removeNonTickThreadPlayers() {
+             if (!this.canvas$refusedBy.isEmpty() && this.canvas$refusedBy.removeIf(conn -> !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer()))) { // Canvas - fix canceled entity tracking // Canvas - rest unchanged tracked entities
+@@ -1407,8 +1504,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public final void moonrise$clearPlayers() {
+-            this.lastChunkUpdate = -1;
+-            this.lastTrackedChunk = null;
++            // Canvas - track viewers by mask
+             // Canvas start - rest unchanged tracked entities
+             if (!this.canvas$refusedBy.isEmpty()) {
+                 this.canvas$refusedBy.clear(); // Canvas - fix canceled entity tracking
+@@ -1441,6 +1537,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 || entity instanceof net.minecraft.world.entity.item.ItemEntity
+                 || entity instanceof net.minecraft.world.entity.decoration.BlockAttachedEntity;
+             // Canvas end - rest unchanged tracked entities
++            this.canvas$checksEveryViewer = !io.canvasmc.canvas.util.ServerClasses.owns(entity.getClass()); // Canvas - track viewers by mask
+         }
+ 
+         // Canvas start - rest unchanged tracked entities
+@@ -1460,7 +1557,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         }
+ 
+         public boolean canvas$unchangedSinceRest(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers) {
+-            return this.canvas$viewerChanges == this.canvas$restViewerChanges && this.canvas$unchangedSincePairing(nearbyPlayers);
++            return this.canvas$viewerChanges == this.canvas$restViewerChanges && !this.canvas$visibilityChanged && this.canvas$unchangedSincePairing(nearbyPlayers); // Canvas - track viewers by mask
+         }
+ 
+         public void canvas$wake() {
+@@ -1545,16 +1642,31 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             this.canvas$resting = true;
+         }
+ 
+-        private boolean canvas$settles(final ServerPlayer player) {
+-            final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
+-            if (loader == null) {
++        // Canvas start - track viewers by mask
++        // where the last pass already found the chunk woken, somebody is walking about and nothing gets to rest
++        private boolean canvas$settles(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk, final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players, final int effectiveRange) {
++            if (chunk.canvas$wakes() != this.canvas$chunkWakes || chunk.getUpdateCount() != this.canvas$chunkUpdates) {
+                 return false;
+             }
+ 
+-            final io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY trackingRangeY = ChunkMap.this.level.paperConfig().entities.trackingRangeY;
+-            final double rangeY = trackingRangeY.enabled ? trackingRangeY.get(this.entity, -1) : -1.0;
+-            return loader.canvas$viewer.settles(this.entity.getX(), this.entity.getY(), this.entity.getZ(), this.canvas$range, rangeY);
++            final double rangeY = this.canvas$rangeY();
++            final net.minecraft.world.entity.@Nullable Interaction interaction = this.entity instanceof net.minecraft.world.entity.Interaction i && i.getPassengers().isEmpty() ? i : null;
++            final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
++            for (int i = 0, len = players.size(); i < len; ++i) {
++                final ServerPlayer player = playersRaw[i];
++                final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
++                double range = Math.min(effectiveRange, ChunkMap.this.getPlayerViewDistance(player) * 16);
++                if (interaction != null) {
++                    range = Math.min(range, player.entityInteractionRange() + interaction.getBbWidth() + INTERACTION_TRACKING_MARGIN);
++                }
++                if (loader == null || !loader.canvas$viewer.settles(this.entity.getX(), this.entity.getY(), this.entity.getZ(), range, rangeY == Double.POSITIVE_INFINITY ? -1.0 : rangeY)) {
++                    return false;
++                }
++            }
++
++            return true;
+         }
++        // Canvas end - track viewers by mask
+         // Canvas end - rest unchanged tracked entities
+ 
+         @Override
+@@ -1626,7 +1738,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                     visibleRange = Math.min(visibleRange, player.entityInteractionRange() + interaction.getBbWidth() + INTERACTION_TRACKING_MARGIN);
+                 }
+                 // Canvas end - optimize interaction tracking
+-                this.canvas$range = visibleRange; // Canvas - rest unchanged tracked entities
+                 double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
+                 double rangeSquared = visibleRange * visibleRange;
+                 // Paper start - Configurable entity tracking range by Y
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index f37e50b9b08ab982430b5f9a7f176f497fdce368..0930e371364ef94463cb9c0077bebff57b284e4b 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -519,6 +519,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         return this.isRealPlayer;
+     }
+ 
++    // Canvas start - track viewers by mask
++    public int canvas$viewerSlot = -1;
++    public io.canvasmc.canvas.world.entities.@Nullable ViewerSlots canvas$viewerSlots;
++    // Canvas end - track viewers by mask
++
+     @Override
+     public final void moonrise$setRealPlayer(final boolean real) {
+         this.isRealPlayer = real;
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 70a9b618cfcef8c6da661e92798c9d3e686cd859..eee580b34fbc353422463365a190ff8ee4ec0db5 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -7241,6 +7241,7 @@ public abstract class Entity
+         if (posChanged) {
+         // Folia end - region threading
+             this.position = new Vec3(x, y, z);
++            if (this instanceof ServerPlayer player && player.canvas$viewerSlots != null) player.canvas$viewerSlots.move(player.canvas$viewerSlot, x, y, z); // Canvas - track viewers by mask
+             int fx = Mth.floor(x);
+             int fy = Mth.floor(y);
+             int fz = Mth.floor(z);

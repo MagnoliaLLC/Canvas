@@ -28,6 +28,10 @@ public final class TrackerViewer {
         ++this.unplacedWakes;
     }
 
+    public boolean wokeUnplaced() {
+        return this.unplacedWakes != this.unplacedWakesSeen;
+    }
+
     public boolean move(final double x, final double y, final double z, final boolean followsY, final int viewDistance, final double reach) {
         if (!this.anchored
             || followsY != this.followsY

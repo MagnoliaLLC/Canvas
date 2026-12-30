@@ -27,7 +27,19 @@
          unregisterEntity(other);
  
          server.getPluginManager().callEvent(new PlayerHideEntityEvent(this, entity));
-@@ -2082,7 +_,7 @@
+@@ -2040,7 +_,11 @@
+         ChunkMap.TrackedEntity entry = other.moonrise$getTrackedEntity(); // Folia - region threading
+         if (entry != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(other)) { // Canvas - fix folia visibility api
+             entry.removePlayer(this.getHandle());
++        // Canvas start - track viewers by mask
++        } else if (entry != null) {
++            entry.canvas$changedVisibility();
+         }
++        // Canvas end - track viewers by mask
+     }
+ 
+     void resetAndHideEntity(org.bukkit.entity.Entity entity) {
+@@ -2082,12 +_,16 @@
  
      private void trackAndShowEntity(org.bukkit.entity.Entity entity) {
          ChunkMap tracker = this.getHandle().level().getChunkSource().chunkMap;
@@ -36,6 +48,15 @@
  
          ChunkMap.TrackedEntity entry = other.moonrise$getTrackedEntity(); // Folia - region threading
          if (entry != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(other) && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.getHandle()) && !entry.seenBy.contains(this.getHandle().connection)) { // Canvas - fix folia visibility api
+             entry.updatePlayer(this.getHandle());
++        // Canvas start - track viewers by mask
++        } else if (entry != null) {
++            entry.canvas$changedVisibility();
+         }
++        // Canvas end - track viewers by mask
+ 
+         this.server.getPluginManager().callEvent(new PlayerShowEntityEvent(this, entity));
+     }
 @@ -2167,6 +_,7 @@
      // Paper end
  
