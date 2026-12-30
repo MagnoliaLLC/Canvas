@@ -5,7 +5,7 @@ Subject: [PATCH] Multithreaded Entity Tracker
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index d4457482b39f09df6747ef3f628c239940d460b4..21b3e4d7456b7523f65165b5a1bbf411cf722896 100644
+index b17d1066a99f4fb2987d83bf1375e5a4e71a6e55..3539990e4a4542fb484b47ac923f0e5860cd534c 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1064,6 +1064,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -150,7 +150,7 @@ index d4457482b39f09df6747ef3f628c239940d460b4..21b3e4d7456b7523f65165b5a1bbf411
                  settled = settled && this.canvas$settles(player); // Canvas - rest unchanged tracked entities
              }
  
-@@ -1552,6 +1655,144 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1557,6 +1660,144 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          }
          // Canvas end - rest unchanged tracked entities
  
@@ -295,7 +295,7 @@ index d4457482b39f09df6747ef3f628c239940d460b4..21b3e4d7456b7523f65165b5a1bbf411
          @Override
          public boolean equals(final Object obj) {
              return obj instanceof ChunkMap.TrackedEntity trackedEntity && trackedEntity.entity.getId() == this.entity.getId();
-@@ -1609,67 +1850,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1614,67 +1855,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          public void updatePlayer(final ServerPlayer player) {
              org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // Spigot
              if (player != this.entity) {

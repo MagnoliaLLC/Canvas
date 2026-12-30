@@ -5,10 +5,10 @@ Subject: [PATCH] Rest Unchanged Tracked Entities
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e1369ad2f 100644
+index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..0dae2ed7dd0e677aedd98936de283b04649633a2 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -68,6 +68,62 @@ public final class NearbyPlayers {
+@@ -68,6 +68,64 @@ public final class NearbyPlayers {
          this.world = world;
      }
  
@@ -16,6 +16,7 @@ index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e
 +    private long canvas$wakes;
 +    private long canvas$createdChunks;
 +    private boolean canvas$trackingRangeY;
++    private int canvas$miscRangeY = Integer.MIN_VALUE;
 +    private int canvas$displayRangeY = Integer.MIN_VALUE;
 +    private int canvas$otherRangeY = Integer.MIN_VALUE;
 +    private int canvas$broadcastPercentage = Integer.MIN_VALUE;
@@ -28,10 +29,11 @@ index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e
 +        return this.canvas$createdChunks;
 +    }
 +
-+    public void canvas$trackingSettings(final boolean trackingRangeY, final int displayRangeY, final int otherRangeY, final int broadcastPercentage) {
-+        if (this.canvas$trackingRangeY != trackingRangeY || this.canvas$displayRangeY != displayRangeY
++    public void canvas$trackingSettings(final boolean trackingRangeY, final int miscRangeY, final int displayRangeY, final int otherRangeY, final int broadcastPercentage) {
++        if (this.canvas$trackingRangeY != trackingRangeY || this.canvas$miscRangeY != miscRangeY || this.canvas$displayRangeY != displayRangeY
 +            || this.canvas$otherRangeY != otherRangeY || this.canvas$broadcastPercentage != broadcastPercentage) {
 +            this.canvas$trackingRangeY = trackingRangeY;
++            this.canvas$miscRangeY = miscRangeY;
 +            this.canvas$displayRangeY = displayRangeY;
 +            this.canvas$otherRangeY = otherRangeY;
 +            this.canvas$broadcastPercentage = broadcastPercentage;
@@ -71,7 +73,7 @@ index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e
      public void addPlayer(final ServerPlayer player) {
          final TrackedPlayer[] newTrackers = new TrackedPlayer[TOTAL_MAP_TYPES];
          if (this.players.putIfAbsent(player, newTrackers) != null) {
-@@ -160,6 +216,7 @@ public final class NearbyPlayers {
+@@ -160,6 +218,7 @@ public final class NearbyPlayers {
          private int nonEmptyLists;
          private long updateCount;
          private boolean canvas$removed; // Canvas - optimize entity tracker
@@ -79,7 +81,7 @@ index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e
  
          public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
              this.chunkKey = chunkKey;
-@@ -180,6 +237,12 @@ public final class NearbyPlayers {
+@@ -180,6 +239,12 @@ public final class NearbyPlayers {
          }
          // Canvas end - optimize entity tracker
  
@@ -92,7 +94,7 @@ index 5ce1c8a0c4ec5af3182b967c76b417c72c81af39..5d5bc85f096eeab8bdb022ccb8f39f4e
          public ReferenceList<ServerPlayer> getPlayers(final NearbyMapType type) {
              return this.players[type.ordinal()];
          }
-@@ -245,6 +308,7 @@ public final class NearbyPlayers {
+@@ -245,6 +310,7 @@ public final class NearbyPlayers {
              } else {
                  final TrackedChunk created = new TrackedChunk(chunkKey, NearbyPlayers.this);
                  NearbyPlayers.this.byChunk.put(chunkKey, created);
@@ -144,7 +146,7 @@ index 64e97d20f82ef5ff8c4e4c2da49f304fbfaf0460..d85a4d4bc7d8e26f4b791969cde1bb2e
          private final LongOpenHashSet fakeChunks = new LongOpenHashSet();
          // Canvas end - extended view distance
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c239940d460b4 100644
+index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..b17d1066a99f4fb2987d83bf1375e5a4e71a6e55 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1061,6 +1061,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -208,7 +210,7 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
 +    // Canvas start - rest unchanged tracked entities
 +    private void canvas$checkViewers(final io.papermc.paper.threadedregions.RegionizedWorldData worldData, final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers) {
 +        final io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY trackingRangeY = this.level.paperConfig().entities.trackingRangeY;
-+        nearbyPlayers.canvas$trackingSettings(trackingRangeY.enabled, trackingRangeY.display.or(-1), trackingRangeY.other.or(-1), this.level.getServer().getScaledTrackingDistance(100));
++        nearbyPlayers.canvas$trackingSettings(trackingRangeY.enabled, trackingRangeY.misc.or(-1), trackingRangeY.display.or(-1), trackingRangeY.other.or(-1), this.level.getServer().getScaledTrackingDistance(100));
 +        for (final ServerPlayer player : worldData.getLocalPlayers()) {
 +            final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
 +            if (loader != null && loader.canvas$viewer.move(player.getX(), player.getY(), player.getZ(), trackingRangeY.enabled, this.getPlayerViewDistance(player), player.entityInteractionRange())) {
@@ -317,11 +319,16 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
              if (this.seenBy.isEmpty()) {
                  return;
              }
-@@ -1364,7 +1435,122 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1364,7 +1435,127 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              this.entity = entity;
              this.range = range;
              this.lastSectionPos = SectionPos.of(entity);
-+            this.canvas$mayRest = entity instanceof net.minecraft.world.entity.Interaction || entity instanceof net.minecraft.world.entity.Display; // Canvas - rest unchanged tracked entities
++            // Canvas start - rest unchanged tracked entities
++            this.canvas$mayRest = entity instanceof net.minecraft.world.entity.Interaction
++                || entity instanceof net.minecraft.world.entity.Display
++                || entity instanceof net.minecraft.world.entity.item.ItemEntity
++                || entity instanceof net.minecraft.world.entity.decoration.BlockAttachedEntity;
++            // Canvas end - rest unchanged tracked entities
 +        }
 +
 +        // Canvas start - rest unchanged tracked entities
@@ -440,7 +447,7 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
  
          @Override
          public boolean equals(final Object obj) {
-@@ -1410,12 +1596,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1410,12 +1601,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              if (this.seenBy.isEmpty() && this.canvas$refusedBy.isEmpty()) return; // Canvas - optimize entity tracker
              org.spigotmc.AsyncCatcher.catchOp("player tracker clear"); // Spigot
              if (this.seenBy.remove(player.connection)) {
@@ -456,7 +463,7 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
              }
          }
  
-@@ -1434,6 +1621,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1434,6 +1626,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                      visibleRange = Math.min(visibleRange, player.entityInteractionRange() + interaction.getBbWidth() + INTERACTION_TRACKING_MARGIN);
                  }
                  // Canvas end - optimize interaction tracking
@@ -464,7 +471,7 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
                  double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
-@@ -1464,6 +1652,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1464,6 +1657,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                          // Paper start - entity tracking events
                          if (io.papermc.paper.event.player.PlayerTrackEntityEvent.getHandlerList().getRegisteredListeners().length == 0 || new io.papermc.paper.event.player.PlayerTrackEntityEvent(player.getBukkitEntity(), this.entity.getBukkitEntity()).callEvent()) {
                          this.seenBy.add(player.connection); // Canvas - fix canceled entity tracking
@@ -472,7 +479,7 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
                          this.serverEntity.addPairing(player);
                          if (this.seenBy.size() == 1) {
                              ChunkMap.this.level.debugSynchronizers().registerEntity(this.entity);
-@@ -1473,6 +1662,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1473,6 +1667,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                          // Canvas start - fix canceled entity tracking
                          } else {
                              this.canvas$refusedBy.add(player.connection); // Canvas - fix canceled entity tracking
@@ -481,10 +488,10 @@ index f1aaa7bd0f088bae540f791fd1b3e3d75bb259ce..d4457482b39f09df6747ef3f628c2399
                          // Canvas end - fix canceled entity tracking
                          // Paper end - entity tracking events
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index aa589c40b55d534bee559c69f5fbe227711630b2..e39c25a8385c9b594ad530a79b644849681b860a 100644
+index aa589c40b55d534bee559c69f5fbe227711630b2..7fd53b68b8d408257fffa23d51d2ca1680effe32 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -346,6 +346,76 @@ public class ServerEntity {
+@@ -346,6 +346,85 @@ public class ServerEntity {
      }
      // Canvas end - optimize movement packets
  
@@ -493,14 +500,13 @@ index aa589c40b55d534bee559c69f5fbe227711630b2..e39c25a8385c9b594ad530a79b644849
 +        final Entity entity = this.entity;
 +        if (this.interpolationTracker != InterpolationTracker.NO_OP
 +            || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$isHardColliding()
-+            || entity instanceof ItemFrame
++            || entity instanceof ItemFrame frame && (this.viewedMapId != null || frame.getItem().getItem() instanceof MapItem)
 +            || entity instanceof AbstractArrow
 +            || entity instanceof AbstractMinecart
 +            || entity instanceof LivingEntity
 +            || this.wasRiding
 +            || this.wasOnGround != entity.onGround()
 +            || this.canvas$settledUpdates < SETTLED_UPDATES
-+            || entity.getMoveSimulationType() != net.minecraft.world.entity.MoveSimulationType.AUTHORITATIVE_SIDE
 +            || !entity.getPassengers().isEmpty()
 +            || !this.lastPassengers.isEmpty()
 +            || this.teleportDelay > FORCED_TELEPORT_PERIOD) {
@@ -531,6 +537,11 @@ index aa589c40b55d534bee559c69f5fbe227711630b2..e39c25a8385c9b594ad530a79b644849
 +        if (period != 0L) {
 +            final long firstUpdate = Math.floorDiv(tick + period - 1L, period) * period;
 +            budget = Math.min(budget, firstUpdate + (FORCED_TELEPORT_PERIOD - this.teleportDelay) * period - tick);
++            // a client moving the entity itself is corrected by every heartbeat
++            if (entity.getMoveSimulationType() != net.minecraft.world.entity.MoveSimulationType.AUTHORITATIVE_SIDE) {
++                final long heartbeat = canvas$heartbeat(period);
++                budget = Math.min(budget, Math.ceilDiv(tick, heartbeat) * heartbeat - tick);
++            }
 +        }
 +        return (int)Math.clamp(budget, 0L, Integer.MAX_VALUE);
 +    }
@@ -541,10 +552,7 @@ index aa589c40b55d534bee559c69f5fbe227711630b2..e39c25a8385c9b594ad530a79b644849
 +        if (period != 0L) {
 +            final long last = first + calls - 1L;
 +            this.teleportDelay += (int)(Math.floorDiv(last, period) - Math.floorDiv(first - 1L, period));
-+            long heartbeat = period;
-+            while (heartbeat % FORCED_POS_UPDATE_PERIOD != 0L) {
-+                heartbeat += period;
-+            }
++            final long heartbeat = canvas$heartbeat(period);
 +            if (Math.floorDiv(last, heartbeat) != Math.floorDiv(first - 1L, heartbeat)) {
 +                this.positionCodec.setBase(restingPosition);
 +            }
@@ -555,6 +563,14 @@ index aa589c40b55d534bee559c69f5fbe227711630b2..e39c25a8385c9b594ad530a79b644849
 +
 +    private long canvas$period() {
 +        return this.updateInterval == UpdateInterval.NEVER ? 0L : this.updateInterval.nextInterval(0);
++    }
++
++    private static long canvas$heartbeat(final long period) {
++        long heartbeat = period;
++        while (heartbeat % FORCED_POS_UPDATE_PERIOD != 0L) {
++            heartbeat += period;
++        }
++        return heartbeat;
 +    }
 +    // Canvas end - rest unchanged tracked entities
 +
