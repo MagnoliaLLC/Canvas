@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/entity/ai/behavior/SetHiddenState.java
++++ b/net/minecraft/world/entity/ai/behavior/SetHiddenState.java
+@@ -13,12 +_,14 @@
+         int stayHiddenTicks = seconds * 20;
+         MutableInt ticksHidden = new MutableInt(0);
+         return BehaviorBuilder.create(
+-            i -> i.group(i.present(MemoryModuleType.HIDING_PLACE), i.present(MemoryModuleType.HEARD_BELL_TIME))
++            i -> i.group(i.registered(MemoryModuleType.HIDING_PLACE), i.present(MemoryModuleType.HEARD_BELL_TIME)) // Canvas - MC-157589
+                 .apply(i, (hidingPlace, heardBellTime) -> (level, body, timestamp) -> {
++                    if (!io.canvasmc.canvas.GlobalConfiguration.getInstance().vanillaFixes.mc157589 && i.tryGet(hidingPlace).isEmpty()) return false; // Canvas - MC-157589
+                     long timeTriggered = i.<Long>get(heardBellTime);
+                     boolean timedOutTryingToHide = timeTriggered + HIDE_TIMEOUT <= timestamp;
+                     if (ticksHidden.intValue() <= stayHiddenTicks && !timedOutTryingToHide) {
+-                        BlockPos hidePos = i.get(hidingPlace).pos();
++                        BlockPos hidePos = i.tryGet(hidingPlace).map(net.minecraft.core.GlobalPos::pos).orElse(null); // Canvas - MC-157589
++                        if (hidePos == null) return false; // Canvas - MC-157589
+                         if (hidePos.closerThan(body.blockPosition(), closeEnoughDist)) {
+                             ticksHidden.increment();
+                         }

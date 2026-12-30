@@ -479,6 +479,7 @@ public class GlobalConfiguration extends Part {
             option("mc30391").docs("Fixes chickens, blazes and withers emitting particles during landing despite falling slowly");
             option("mc183990").docs("Fixes group AI of some mobs breaking when their target dies");
             option("mc136249").docs("Fixes wearing enchanted boots with depth strider decreasing the strength of the riptide enchantment");
+            option("mc157589").docs("Fixes villagers without a hiding place never calming down after a bell is rung");
         }
 
         public boolean mc261810 = true;
@@ -497,6 +498,7 @@ public class GlobalConfiguration extends Part {
         public boolean mc30391 = true;
         public boolean mc183990 = true;
         public boolean mc136249 = true;
+        public boolean mc157589 = true;
     }
 
     public Networking networking = new Networking();
