@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/entity/ai/behavior/ValidateNearbyPoi.java
++++ b/net/minecraft/world/entity/ai/behavior/ValidateNearbyPoi.java
+@@ -43,6 +_,7 @@
+     }
+ 
+     private static boolean bedIsOccupied(final ServerLevel poiLevel, final BlockPos poiPos, final LivingEntity body) {
++        if (body.isSleeping()) return false; // Canvas - optimize brain
+         BlockState blockState = poiLevel.getBlockState(poiPos);
+         return blockState.is(BlockTags.VILLAGERS_CAN_SLEEP_ON_BED) && blockState.getValueOrElse(BedBlock.OCCUPIED, false) && !body.isSleeping();
+     }

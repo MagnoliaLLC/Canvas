@@ -8,7 +8,7 @@
 -        livingEntities.sort(Comparator.comparingDouble(body::distanceToSqr));
 +        // Canvas start - faster sorting
 +        it.unimi.dsi.fastutil.objects.ObjectArrayList<LivingEntity> livingEntities = (it.unimi.dsi.fastutil.objects.ObjectArrayList<LivingEntity>) level.getEntitiesOfClass(LivingEntity.class, boundingBox, mob -> mob != body && mob.isAlive());
-+        livingEntities.unstableSort(Comparator.comparingDouble(body::distanceToSqr));
++        io.canvasmc.canvas.util.DistanceSort.sort(livingEntities, body);
 +        // Canvas end - faster sorting
          Brain<?> brain = body.getBrain();
          brain.setMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES, livingEntities);

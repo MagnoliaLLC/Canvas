@@ -37,3 +37,11 @@
                          return true;
                      }
                  )
+@@ -72,6 +_,7 @@
+     }
+ 
+     private static boolean nearbyWantsJobsite(final Holder<PoiType> type, final Villager nearbyVillager, final BlockPos poiPos) {
++        if (!nearbyVillager.getVillagerData().profession().value().heldJobSite().test(type)) return false; // Canvas - optimize brain
+         boolean nearbyHasPotentialJobSite = nearbyVillager.getBrain().getMemory(MemoryModuleType.POTENTIAL_JOB_SITE).isPresent();
+         if (nearbyHasPotentialJobSite) {
+             return false;

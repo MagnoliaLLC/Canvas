@@ -1,5 +1,31 @@
 --- a/net/minecraft/world/entity/ai/memory/NearestVisibleLivingEntities.java
 +++ b/net/minecraft/world/entity/ai/memory/NearestVisibleLivingEntities.java
+@@ -15,6 +_,7 @@
+     private static final NearestVisibleLivingEntities EMPTY = new NearestVisibleLivingEntities();
+     private final List<LivingEntity> nearbyEntities;
+     public final Predicate<LivingEntity> lineOfSightTest;
++    private @org.jspecify.annotations.Nullable Object2BooleanOpenHashMap<LivingEntity> canvas$lineOfSight; // Canvas - optimize brain
+ 
+     private NearestVisibleLivingEntities() {
+         this.nearbyEntities = List.of();
+@@ -23,9 +_,15 @@
+ 
+     public NearestVisibleLivingEntities(final ServerLevel level, final LivingEntity body, final List<LivingEntity> livingEntities) {
+         this.nearbyEntities = livingEntities;
+-        Object2BooleanOpenHashMap<LivingEntity> cache = new Object2BooleanOpenHashMap<>(livingEntities.size());
++        // Canvas start - optimize brain
+         Predicate<LivingEntity> targetTest = targetEntity -> Sensor.isEntityTargetable(level, body, targetEntity);
+-        this.lineOfSightTest = otherEntity -> cache.computeIfAbsent(otherEntity, targetTest);
++        this.lineOfSightTest = otherEntity -> {
++            if (this.canvas$lineOfSight == null) {
++                this.canvas$lineOfSight = new Object2BooleanOpenHashMap<>();
++            }
++            return this.canvas$lineOfSight.computeIfAbsent(otherEntity, targetTest);
++        };
++        // Canvas end - optimize brain
+     }
+ 
+     public static NearestVisibleLivingEntities empty() {
 @@ -38,11 +_,26 @@
      }
  

@@ -1,5 +1,38 @@
 --- a/net/minecraft/world/entity/ai/behavior/GateBehavior.java
 +++ b/net/minecraft/world/entity/ai/behavior/GateBehavior.java
+@@ -21,6 +_,7 @@
+     private final GateBehavior.RunningPolicy runningPolicy;
+     private final ShufflingList<BehaviorControl<? super E>> behaviors = new ShufflingList<>();
+     private Behavior.Status status = Behavior.Status.STOPPED;
++    private final io.canvasmc.canvas.util.MemoryGate canvas$memoryGate; // Canvas - optimize brain
+ 
+     public GateBehavior(
+         final Map<MemoryModuleType<?>, MemoryStatus> entryCondition,
+@@ -30,6 +_,7 @@
+         final List<Pair<? extends BehaviorControl<? super E>, Integer>> behaviors
+     ) {
+         this.entryCondition = entryCondition;
++        this.canvas$memoryGate = io.canvasmc.canvas.util.MemoryGate.of(entryCondition); // Canvas - optimize brain
+         this.exitErasedMemories = exitErasedMemories;
+         this.orderPolicy = orderPolicy;
+         this.runningPolicy = runningPolicy;
+@@ -53,15 +_,7 @@
+     }
+ 
+     private boolean hasRequiredMemories(final E body) {
+-        for (Entry<MemoryModuleType<?>, MemoryStatus> entry : this.entryCondition.entrySet()) {
+-            MemoryModuleType<?> memoryType = entry.getKey();
+-            MemoryStatus requiredStatus = entry.getValue();
+-            if (!body.getBrain().checkMemory(memoryType, requiredStatus)) {
+-                return false;
+-            }
+-        }
+-
+-        return true;
++        return this.canvas$memoryGate.test(body.getBrain()); // Canvas - optimize brain
+     }
+ 
+     @Override
 @@ -85,7 +_,17 @@
              }
          }

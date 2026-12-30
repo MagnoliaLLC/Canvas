@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/Brain.java
 +++ b/net/minecraft/world/entity/ai/Brain.java
-@@ -40,16 +_,39 @@
+@@ -40,16 +_,59 @@
  
  public class Brain<E extends LivingEntity> {
      private static final int SCHEDULE_UPDATE_DELAY = 20;
@@ -42,6 +42,26 @@
 +
 +    public MemorySlot<?>[] canvas$memorySlots() {
 +        return this.canvas$memorySlots;
++    }
++
++    private io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>[] canvas$behaviorSets = EMPTY_BEHAVIOR_ARRAY;
++    private long canvas$runningSets; // a bit may be stale or shared by two sets, but a running set always has its bit
++
++    private void canvas$collectBehaviorSets() {
++        final java.util.List<io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>> sets = new java.util.ArrayList<>();
++        long running = 0L;
++        for (final Map<Activity, Set<BehaviorControl<? super E>>> map : this.availableBehaviorsByPriority.values()) {
++            for (final Set<BehaviorControl<? super E>> behaviors : map.values()) {
++                final var set = (io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>) behaviors;
++                set.index = sets.size();
++                sets.add(set);
++                if (set.running()) {
++                    running |= 1L << set.index;
++                }
++            }
++        }
++        this.canvas$behaviorSets = sets.toArray(EMPTY_BEHAVIOR_ARRAY);
++        this.canvas$runningSets = running;
 +    }
 +    // Canvas end - optimize brain
  
@@ -125,7 +145,7 @@
                  slot.set(value);
              }
          }
-@@ -370,15 +_,18 @@
+@@ -370,15 +_,20 @@
              }
  
              this.availableBehaviorsByPriority
@@ -136,6 +156,7 @@
                  .add(behavior);
          }
 +        if (this.activeBehaviors != EMPTY_BEHAVIOR_ARRAY) this.activeBehaviors = EMPTY_BEHAVIOR_ARRAY; // Leaf - Replace brain maps with optimized collection
++        this.canvas$behaviorSets = EMPTY_BEHAVIOR_ARRAY; // Canvas - optimize brain
      }
  
      @VisibleForTesting
@@ -143,10 +164,11 @@
          this.availableBehaviorsByPriority.clear();
 +        this.availableBehaviorsByPriorityArray = EMPTY_MAP_ARRAY; // Leaf - Replace brain maps with optimized collection
 +        this.activeBehaviors = EMPTY_BEHAVIOR_ARRAY; // Leaf - Replace brain maps with optimized collection
++        this.canvas$behaviorSets = EMPTY_BEHAVIOR_ARRAY; // Canvas - optimize brain
      }
  
      public boolean isActive(final Activity activity) {
-@@ -399,48 +_,118 @@
+@@ -399,48 +_,131 @@
      }
  
      private void forgetOutdatedMemories() {
@@ -254,6 +276,7 @@
 +                if (behaviorControl.getStatus() == Behavior.Status.STOPPED) {
 +                    if (behaviorControl.tryStart(level, body, time)) {
 +                        behaviorControls.inc();
++                        this.canvas$runningSets |= 1L << behaviorControls.index; // Canvas - optimize brain
 +                    }
 +                }
 +            }
@@ -268,13 +291,17 @@
 -            behavior.tickOrStop(level, body, timestamp);
 -        }
 +        // Leaf start - optimize brain
-+        if (this.availableBehaviorsByPriorityArray.length != this.availableBehaviorsByPriority.size()) {
-+            this.availableBehaviorsByPriorityArray = this.availableBehaviorsByPriority.values().toArray(new Map[0]);
++        // Canvas start - optimize brain
++        if (this.canvas$behaviorSets == EMPTY_BEHAVIOR_ARRAY) {
++            this.canvas$collectBehaviorSets();
 +        }
-+        for (Map<Activity, Set<BehaviorControl<? super E>>> map : availableBehaviorsByPriorityArray) {
-+            var map1 = (io.canvasmc.canvas.util.map.ActivityArrayMap<Set<BehaviorControl<? super E>>>) map;
-+            for (int index = 0, size = map1.size(); index < size; index++) {
-+                var behaviorControls = (io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>) map1.v[index];
++        final io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>[] sets = this.canvas$behaviorSets;
++        final long runningSets = this.canvas$runningSets;
++        long stillRunning = 0L;
++        for (int index = 0; runningSets != 0L && index < sets.length; index++) {
++            if ((runningSets & 1L << index) != 0L) {
++                var behaviorControls = sets[index];
++                // Canvas end - optimize brain
 +                if (!behaviorControls.running()) {
 +                    continue;
 +                }
@@ -288,8 +315,16 @@
 +                        }
 +                    }
 +                }
++                // Canvas start - optimize brain
++                if (behaviorControls.running()) {
++                    stillRunning |= 1L << index;
++                }
 +            }
 +        }
++        if (sets == this.canvas$behaviorSets) {
++            this.canvas$runningSets = stillRunning;
++        }
++        // Canvas end - optimize brain
 +        // Leaf end - optimize brain
      }
  

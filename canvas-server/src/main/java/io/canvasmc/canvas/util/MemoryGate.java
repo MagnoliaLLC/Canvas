@@ -1,10 +1,13 @@
 package io.canvasmc.canvas.util;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.declarative.MemoryCondition;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemorySlot;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,6 +56,24 @@ public final class MemoryGate {
                     return null;
                 }
             }
+        }
+        return new MemoryGate(indexes, statuses);
+    }
+
+    /**
+     * The gate for a behavior that names each memory it needs and the state it needs it in.
+     */
+    public static MemoryGate of(final Map<MemoryModuleType<?>, MemoryStatus> conditions) {
+        final int[] indexes = new int[conditions.size()];
+        final byte[] statuses = new byte[conditions.size()];
+        int i = 0;
+        for (final Map.Entry<MemoryModuleType<?>, MemoryStatus> condition : conditions.entrySet()) {
+            indexes[i] = condition.getKey().canvas$index;
+            statuses[i++] = switch (condition.getValue()) {
+                case VALUE_PRESENT -> PRESENT;
+                case VALUE_ABSENT -> ABSENT;
+                case REGISTERED -> REGISTERED;
+            };
         }
         return new MemoryGate(indexes, statuses);
     }
