@@ -18,3 +18,15 @@
      @Override
      protected PoiSection getOrCreate(final long pos) {
          final int chunkX = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkSectionX(pos);
+@@ -411,7 +_,10 @@
+     }
+ 
+     public boolean exists(final BlockPos pos, final Predicate<Holder<PoiType>> predicate) {
+-        return this.getOrLoad(SectionPos.asLong(pos)).map(s -> s.exists(pos, predicate)).orElse(false);
++        // Canvas start - optimize poi searches
++        final PoiSection section = this.getOrLoad(SectionPos.asLong(pos)).orElse(null);
++        return section != null && section.exists(pos, predicate);
++        // Canvas end - optimize poi searches
+     }
+ 
+     public Optional<Holder<PoiType>> getType(final BlockPos pos) {
