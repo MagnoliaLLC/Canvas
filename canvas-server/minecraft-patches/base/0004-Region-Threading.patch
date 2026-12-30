@@ -21144,7 +21144,7 @@ index be6db3be2353a97d66c1cafc4e98032610220d28..33a37d32e5200738b312656811a55fc9
  
      @Override
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index ea5ce443ee28c82e5d9604a55aa0ff08ac3ce907..928cedf49c725cb341252f6b7171df747b80adcb 100644
+index ea5ce443ee28c82e5d9604a55aa0ff08ac3ce907..dcac55050aeefd638e5a79548e78704a574db10a 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -131,8 +131,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -21319,7 +21319,7 @@ index ea5ce443ee28c82e5d9604a55aa0ff08ac3ce907..928cedf49c725cb341252f6b7171df74
  
 -            for (ChunkMap.TrackedEntity trackedEntity : this.entityMap.values()) {
 +            // Folia start - region threading
-+            for (Entity possible : worldData.getLocalEntities()) {
++            for (Entity possible : worldData.trackerEntities) { // Canvas - region threading
 +                ChunkMap.TrackedEntity trackedEntity = possible.moonrise$getTrackedEntity();
 +                if (trackedEntity == null) {
 +                    continue;

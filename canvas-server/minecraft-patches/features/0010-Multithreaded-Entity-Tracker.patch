@@ -5,7 +5,7 @@ Subject: [PATCH] Multithreaded Entity Tracker
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 7bb4a13c8c1861205bb745378e6b6280e921e9e0..a82a5eae00179d6228c036e9c66882858d843657 100644
+index d4457482b39f09df6747ef3f628c239940d460b4..21b3e4d7456b7523f65165b5a1bbf411cf722896 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1064,6 +1064,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -295,7 +295,7 @@ index 7bb4a13c8c1861205bb745378e6b6280e921e9e0..a82a5eae00179d6228c036e9c6688285
          @Override
          public boolean equals(final Object obj) {
              return obj instanceof ChunkMap.TrackedEntity trackedEntity && trackedEntity.entity.getId() == this.entity.getId();
-@@ -1608,67 +1849,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1609,67 +1850,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          public void updatePlayer(final ServerPlayer player) {
              org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // Spigot
              if (player != this.entity) {
