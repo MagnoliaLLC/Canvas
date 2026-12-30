@@ -330,14 +330,13 @@
  
      public static List<MobCategory> getFilteredSpawningCategories(
          final NaturalSpawner.SpawnState state, final boolean spawnFriendlies, final boolean spawnEnemies, final boolean spawnPersistent, final ServerLevel level // CraftBukkit - add level/spawnFriendlies
-@@ -152,6 +_,11 @@
+@@ -152,6 +_,10 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
 +        // Canvas start - optimize natural spawning
 +        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> inRange =
 +            level.moonrise$getNearbyPlayers().getPlayers(chunk.getPos(), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE);
-+        net.minecraft.server.level.ServerPlayer closestPlayer = null;
 +        // Canvas end - optimize natural spawning
          for (MobCategory mobCategory : spawningCategories) {
              // Paper start - Optional per player mob spawns
@@ -357,7 +356,7 @@
 +                        int diff = limit - level.getChunkSource().chunkMap.getMobCountNear(backingSet[k], mobCategory);
 +                        if (diff < minDiff) {
 +                            minDiff = diff;
-+                            closestPlayer = backingSet[k];
++                            if (minDiff <= 0) break;
 +                        }
 +                        // Canvas end - optimize natural spawning
                      }
