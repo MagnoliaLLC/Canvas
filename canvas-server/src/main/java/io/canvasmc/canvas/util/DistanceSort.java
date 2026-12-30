@@ -23,7 +23,7 @@ public final class DistanceSort {
             final Object entity = entities[i];
             final double distance = center.distanceToSqr((Entity) entity);
             int slot = i;
-            for (; insert && slot > 0 && distances[slot - 1] > distance; slot--) {
+            for (; insert && slot > 0 && Double.compare(distances[slot - 1], distance) > 0; slot--) {
                 distances[slot] = distances[slot - 1];
                 entities[slot] = entities[slot - 1];
             }
