@@ -1,0 +1,32 @@
+--- a/net/minecraft/server/level/ServerEntityGetter.java
++++ b/net/minecraft/server/level/ServerEntityGetter.java
+@@ -54,9 +_,11 @@
+         LivingEntity nearestEntity = null;
+ 
+         for (LivingEntity entity : this.getEntitiesOfClass(LivingEntity.class, bb, e -> e.is(tag))) {
+-            if (targetConditions.test(this.getLevel(), source, entity)) {
+-                double distance = entity.distanceToSqr(x, y, z);
+-                if (distance < bestDistance) {
++            // Canvas start - optimize entity lookups
++            double distance = entity.distanceToSqr(x, y, z);
++            if (distance < bestDistance) {
++                if (targetConditions.test(this.getLevel(), source, entity)) {
++                // Canvas end - optimize entity lookups
+                     bestDistance = distance;
+                     nearestEntity = entity;
+                 }
+@@ -93,9 +_,11 @@
+         T result = null;
+ 
+         for (T entity : entities) {
+-            if (targetConditions.test(this.getLevel(), source, entity)) {
+-                double dist = entity.distanceToSqr(x, y, z);
+-                if (best == -1.0 || dist < best) {
++            // Canvas start - optimize entity lookups
++            double dist = entity.distanceToSqr(x, y, z);
++            if (best == -1.0 || dist < best) {
++                if (targetConditions.test(this.getLevel(), source, entity)) {
++                // Canvas end - optimize entity lookups
+                     best = dist;
+                     result = entity;
+                 }

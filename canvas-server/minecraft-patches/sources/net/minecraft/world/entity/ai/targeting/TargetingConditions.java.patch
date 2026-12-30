@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
++++ b/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
+@@ -60,6 +_,14 @@
+         if (targeter == target) {
+             return false;
+         }
++        // Canvas start - optimize entity lookups
++        if (targeter != null && this.range > 0.0 && (!this.testInvisible || !net.minecraft.world.item.component.MobVisibility.canvas$extendsRange)) {
++            final double maxDistance = Math.max(this.range, MIN_VISIBILITY_DISTANCE_FOR_INVISIBLE_TARGET);
++            if (targeter.distanceToSqr(target.getX(), target.getY(), target.getZ()) > maxDistance * maxDistance) {
++                return false;
++            }
++        }
++        // Canvas end - optimize entity lookups
+         // Canvas start - region threading
+ 
+         if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(target)) {

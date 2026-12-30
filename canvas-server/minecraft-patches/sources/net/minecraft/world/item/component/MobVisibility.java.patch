@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/item/component/MobVisibility.java
++++ b/net/minecraft/world/item/component/MobVisibility.java
+@@ -28,4 +_,14 @@
+         MobVisibility::visibility,
+         MobVisibility::new
+     );
++
++    // Canvas start - optimize entity lookups
++    public static volatile boolean canvas$extendsRange; // whether any item can be seen from beyond the targeting range
++
++    public MobVisibility {
++        if (visibility > 1.0F) {
++            canvas$extendsRange = true;
++        }
++    }
++    // Canvas end - optimize entity lookups
+ }

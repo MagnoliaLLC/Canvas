@@ -1,5 +1,20 @@
 --- a/net/minecraft/world/level/EntityGetter.java
 +++ b/net/minecraft/world/level/EntityGetter.java
+@@ -129,9 +_,11 @@
+         Player result = null;
+ 
+         for (Player player : this.getLocalPlayers()) { // Folia - region threading
+-            if (predicate == null || predicate.test(player)) {
+-                double dist = player.distanceToSqr(x, y, z);
+-                if ((range < 0.0 || dist < range * range) && (best == -1.0 || dist < best)) {
++            // Canvas start - optimize entity lookups
++            double dist = player.distanceToSqr(x, y, z);
++            if ((range < 0.0 || dist < range * range) && (best == -1.0 || dist < best)) {
++                if (predicate == null || predicate.test(player)) {
++                // Canvas end - optimize entity lookups
+                     best = dist;
+                     result = player;
+                 }
 @@ -186,6 +_,93 @@
          return false;
      }
