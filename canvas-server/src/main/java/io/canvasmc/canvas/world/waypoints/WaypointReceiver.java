@@ -1,0 +1,447 @@
+package io.canvasmc.canvas.world.waypoints;
+
+import ca.spottedleaf.moonrise.common.PlatformHooks;
+import java.util.Arrays;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.network.protocol.game.ClientboundTrackedWaypointPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.waypoints.Waypoint;
+import net.minecraft.world.waypoints.WaypointTransmitter;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * What one player is shown of the {@link WaypointSlots}. Each time a transmitter is looked at, it is worked out how far it and
+ * the player can move before that could change what is shown, and until they have, it is left alone.
+ *
+ * @implNote What is shown when follows {@link WaypointTransmitter.EntityBlockConnection},
+ *     {@link WaypointTransmitter.EntityChunkConnection} and {@link WaypointTransmitter.EntityAzimuthConnection}, without an
+ *     object for each pair.
+ */
+public final class WaypointReceiver {
+    private static final int MAX_UPDATE_INTERVAL = 20;
+    private static final int RUN = 64;
+    private static final int LONGEST_REST = 1 << 27;
+    private static final float ANGLE_STEP = 0.008726646F;
+    private static final double ANGLE_ERROR = 1.0E-4; // of the arc tangent's lookup table
+    private static final double DISTANCE_ERROR = 2.5E-7; // of the float a distance is compared as
+
+    private static final byte NOTHING = 0;
+    private static final byte BLOCK = 1;
+    private static final byte CHUNK = 2;
+    private static final byte AZIMUTH = 3;
+
+    private final ServerPlayer player;
+    private final WaypointSlots slots;
+    private final double scaleSqr;
+    private Page[] pages = new Page[0];
+    private Vec3 position;
+    private double range;
+    private boolean spectator;
+    private int viewDistance;
+    private @Nullable Entity vehicle;
+    private int travelled;
+    private long nextChange;
+
+    public WaypointReceiver(final ServerPlayer player, final WaypointSlots slots, final double scale) {
+        this.player = player;
+        this.slots = slots;
+        this.scaleSqr = scale * scale;
+        this.position = player.position();
+        this.range = player.waypointReceiveRangeCached;
+        this.spectator = player.isSpectator();
+        this.viewDistance = PlatformHooks.get().getSendViewDistance(player);
+        this.nextChange = slots.nextChange();
+    }
+
+    /**
+     * Whether this follows the slots
+     *
+     * @param slots
+     *     the slots
+     *
+     * @return {@code true} if it does, {@code false} otherwise
+     */
+    public boolean follows(final WaypointSlots slots) {
+        return this.slots == slots;
+    }
+
+    /**
+     * Counts the player's own movement and follows what changed
+     */
+    public void move() {
+        final double moved = this.position.distanceTo(this.player.position());
+        final boolean outdated = WaypointSlots.isJump(moved) || this.range != this.player.waypointReceiveRangeCached || this.spectator != this.player.isSpectator()
+            || this.viewDistance != PlatformHooks.get().getSendViewDistance(this.player) || this.vehicle != this.player.getVehicle();
+        this.position = this.player.position();
+        this.range = this.player.waypointReceiveRangeCached;
+        this.spectator = this.player.isSpectator();
+        this.viewDistance = PlatformHooks.get().getSendViewDistance(this.player);
+        this.vehicle = this.player.getVehicle();
+        if (outdated) {
+            this.recheckAll();
+        } else {
+            this.travelled += WaypointSlots.units(moved);
+        }
+
+        for (Entity vehicle = this.vehicle; vehicle != null; vehicle = vehicle.getVehicle()) {
+            // what carries the player isn't shown to it, whatever else that comes to ride on
+            if (vehicle instanceof LivingEntity living) {
+                this.recheck(living);
+            }
+        }
+        this.followChanges();
+    }
+
+    /**
+     * Brings what the player is shown of one page up to date
+     *
+     * @param page
+     *     the page
+     * @param updates
+     *     what is told to more players than one
+     */
+    public void tick(final int page, final WaypointUpdates updates) {
+        if (page >= this.pages.length) {
+            return;
+        }
+
+        final int[] limits = this.pages[page].limits;
+        final int[] known = this.pages[page].steps;
+        final byte[] shown = this.pages[page].shown;
+        final @Nullable LivingEntity[] sources = this.pages[page].sources;
+        final int[] travelled = this.slots.travelledIn(page);
+        final int[] steps = this.slots.stepsIn(page);
+        final int own = this.travelled;
+        for (int run = 0; run < WaypointSlots.PAGE_SIZE; run += RUN) {
+            int left = 0;
+            int moved = 0;
+            for (int index = run; index < run + RUN; ++index) {
+                left |= limits[index] - own - travelled[index];
+                moved |= known[index] - steps[index];
+            }
+            if (left < 0) {
+                for (int index = run; index < run + RUN; ++index) {
+                    if (limits[index] - own - travelled[index] < 0) {
+                        this.look((page << WaypointSlots.PAGE_BITS) + index, false, false);
+                    }
+                }
+            }
+            if (moved < 0) {
+                long told = 0L;
+                for (int index = 0; index < RUN; ++index) {
+                    final int at = run + index;
+                    told |= (long) ((known[at] - steps[at] & ~(limits[at] - own - travelled[at])) >>> 31) << index;
+                }
+                for (; told != 0L; told &= told - 1L) {
+                    // it came to another block or may have left its chunk, which is all that can have changed
+                    final int index = run + Long.numberOfTrailingZeros(told);
+                    final int slot = (page << WaypointSlots.PAGE_BITS) + index;
+                    if (shown[index] == BLOCK && updates.tell(slot, sources[index], known[index], this.player)) {
+                        known[index] = updates.steps(slot);
+                    } else {
+                        this.look(slot, false, false);
+                    }
+                }
+            }
+        }
+    }
+
+    private void followChanges() {
+        final int known = this.pages.length;
+        final int pages = this.slots.pages();
+        if (known < pages) {
+            this.pages = Arrays.copyOf(this.pages, pages);
+            for (int page = known; page < pages; ++page) {
+                this.pages[page] = new Page();
+            }
+            for (int slot = known << WaypointSlots.PAGE_BITS; slot < pages << WaypointSlots.PAGE_BITS; ++slot) {
+                this.recheck(slot);
+            }
+        }
+
+        while (true) {
+            final int change = this.slots.change(this.nextChange);
+            if (change == -1) {
+                return;
+            }
+            if (change == -2) {
+                this.nextChange = this.slots.nextChange();
+                this.showAllAnew();
+                return;
+            }
+            if (change >>> 1 >= this.pages.length << WaypointSlots.PAGE_BITS) {
+                // in a page that was added since, which starts with everything to be looked at
+                this.followChanges();
+                return;
+            }
+
+            ++this.nextChange;
+            this.look(change >>> 1, (change & 1) != 0, true);
+        }
+    }
+
+    private void showAllAnew() {
+        final int slots = this.pages.length << WaypointSlots.PAGE_BITS;
+        for (int slot = 0; slot < slots; ++slot) {
+            final Page page = this.pages[slot >>> WaypointSlots.PAGE_BITS];
+            final int index = slot & WaypointSlots.PAGE_SIZE - 1;
+            if (page.shown[index] != NOTHING && page.sources[index] != this.slots.transmitter(slot)) {
+                // first, as another may have the same id
+                this.hide(page, index);
+            }
+        }
+        for (int slot = 0; slot < slots; ++slot) {
+            this.look(slot, true, true);
+        }
+    }
+
+    private void recheckAll() {
+        for (int slot = 0, end = this.pages.length << WaypointSlots.PAGE_BITS; slot < end; ++slot) {
+            this.recheck(slot);
+        }
+    }
+
+    /**
+     * Has the transmitters looked at again that are shown at a chunk the player was sent
+     *
+     * @param chunk
+     *     the chunk's key
+     */
+    public void chunkSent(final long chunk) {
+        for (int page = 0; page < this.pages.length; ++page) {
+            final long[] where = this.pages[page].where;
+            for (int index = 0; index < WaypointSlots.PAGE_SIZE; ++index) {
+                if (where[index] == chunk && this.pages[page].shown[index] == CHUNK) {
+                    this.recheck((page << WaypointSlots.PAGE_BITS) + index);
+                }
+            }
+        }
+    }
+
+    private void recheck(final int slot) {
+        this.pages[slot >>> WaypointSlots.PAGE_BITS].limits[slot & WaypointSlots.PAGE_SIZE - 1] = this.slots.travelled(slot) + this.travelled - 1;
+    }
+
+    /**
+     * Has the transmitter looked at again
+     *
+     * @param transmitter
+     *     the transmitter
+     */
+    public void recheck(final LivingEntity transmitter) {
+        final int slot = transmitter.canvas$waypointSlot;
+        if (slot >>> WaypointSlots.PAGE_BITS < this.pages.length && this.slots.holds(slot, transmitter)) {
+            this.recheck(slot);
+        }
+    }
+
+    /**
+     * Hides everything that is shown
+     */
+    public void hideAll() {
+        for (final Page page : this.pages) {
+            for (int index = 0; index < WaypointSlots.PAGE_SIZE; ++index) {
+                if (page.shown[index] != NOTHING) {
+                    this.hide(page, index);
+                }
+            }
+        }
+    }
+
+    private void look(final int slot, final boolean anew, final boolean now) {
+        final Page page = this.pages[slot >>> WaypointSlots.PAGE_BITS];
+        final int index = slot & WaypointSlots.PAGE_SIZE - 1;
+        final int travelled = this.slots.travelled(slot) + this.travelled;
+        final int steps = this.slots.steps(slot);
+        final LivingEntity source = this.slots.transmitter(slot);
+        if (page.shown[index] != NOTHING && page.sources[index] != source) {
+            this.hide(page, index);
+        }
+        if (source == null || source == this.player) {
+            page.limits[index] = travelled + LONGEST_REST;
+            page.steps[index] = steps + LONGEST_REST;
+            return;
+        }
+
+        if (!now) {
+            final double distanceSqr = this.player.distanceToSqr(source);
+            if (distanceSqr > WaypointTransmitter.REALLY_FAR_DISTANCE * WaypointTransmitter.REALLY_FAR_DISTANCE) {
+                final int interval = (int) Math.min(MAX_UPDATE_INTERVAL, 1.0 + distanceSqr / this.scaleSqr);
+                if ((this.player.tickCount + source.getId()) % interval != 0) {
+                    return;
+                }
+            }
+        }
+
+        final boolean ignored = WaypointTransmitter.doesSourceIgnoreReceiver(source, this.player);
+        if (anew || page.shown[index] == NOTHING || !this.update(page, index, source, ignored, steps)) {
+            this.show(page, index, source, ignored);
+        }
+
+        final double rest = Math.min(this.rest(page, index, source, ignored) * WaypointSlots.UNITS_PER_BLOCK, LONGEST_REST);
+        page.limits[index] = travelled + Mth.floor(rest);
+        page.steps[index] = steps + switch (page.shown[index]) {
+            case BLOCK -> 0;
+            case CHUNK -> stepsWithin(page.where[index], source.blockPosition());
+            default -> LONGEST_REST;
+        };
+    }
+
+    /**
+     * Updates what is shown of the source
+     *
+     * @return {@code true} if it still shows the source the right way, {@code false} otherwise
+     */
+    private boolean update(final Page page, final int index, final LivingEntity source, final boolean ignored, final int steps) {
+        if (ignored) {
+            return false;
+        }
+
+        final long last = page.where[index];
+        switch (page.shown[index]) {
+            case BLOCK -> {
+                if (steps - page.steps[index] > 1) {
+                    return false;
+                }
+                if (steps != page.steps[index]) {
+                    this.player.connection.send(positionUpdate(source, source.blockPosition()));
+                }
+                return true;
+            }
+            case CHUNK -> {
+                final ChunkPos position = source.chunkPosition();
+                final int distance = position.getChessboardDistance(ChunkPos.getX(last), ChunkPos.getZ(last));
+                if (distance > 1 || WaypointTransmitter.isChunkVisible(ChunkPos.unpack(last), this.player)) {
+                    return false;
+                }
+                if (distance > 0) {
+                    this.player.connection.send(ClientboundTrackedWaypointPacket.updateWaypointChunk(source.getUUID(), icon(source), position));
+                    page.where[index] = position.pack();
+                }
+                return true;
+            }
+            default -> {
+                if (!WaypointTransmitter.isReallyFar(source, this.player) || WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player)) {
+                    return false;
+                }
+
+                final float angle = this.angleTo(source);
+                if (Mth.abs(angle - Float.intBitsToFloat((int) last)) > ANGLE_STEP) {
+                    this.player.connection.send(ClientboundTrackedWaypointPacket.updateWaypointAzimuth(source.getUUID(), icon(source), angle));
+                    page.where[index] = Float.floatToRawIntBits(angle);
+                }
+                return true;
+            }
+        }
+    }
+
+    private void show(final Page page, final int index, final LivingEntity source, final boolean ignored) {
+        if (ignored || !source.canvas$hasTicked()) {
+            if (page.shown[index] != NOTHING) {
+                this.hide(page, index);
+            }
+            return;
+        }
+
+        final ClientboundTrackedWaypointPacket packet;
+        if (WaypointTransmitter.isReallyFar(source, this.player)) {
+            final float angle = this.angleTo(source);
+            packet = ClientboundTrackedWaypointPacket.addWaypointAzimuth(source.getUUID(), icon(source), angle);
+            page.shown[index] = AZIMUTH;
+            page.where[index] = Float.floatToRawIntBits(angle);
+        } else if (!WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player)) {
+            final ChunkPos position = source.chunkPosition();
+            packet = ClientboundTrackedWaypointPacket.addWaypointChunk(source.getUUID(), icon(source), position);
+            page.shown[index] = CHUNK;
+            page.where[index] = position.pack();
+        } else {
+            packet = ClientboundTrackedWaypointPacket.addWaypointPosition(source.getUUID(), icon(source), source.blockPosition());
+            page.shown[index] = BLOCK;
+        }
+
+        page.sources[index] = source;
+        this.player.connection.send(packet);
+    }
+
+    private void hide(final Page page, final int index) {
+        this.player.connection.send(ClientboundTrackedWaypointPacket.removeWaypoint(page.sources[index].getUUID()));
+        page.shown[index] = NOTHING;
+        page.sources[index] = null;
+    }
+
+    static ClientboundTrackedWaypointPacket positionUpdate(final LivingEntity source, final BlockPos position) {
+        return ClientboundTrackedWaypointPacket.updateWaypointPosition(source.getUUID(), icon(source), position);
+    }
+
+    private static Waypoint.Icon icon(final LivingEntity source) {
+        return source.waypointIcon().cloneAndAssignStyle(source);
+    }
+
+    private float angleTo(final LivingEntity source) {
+        return (float) Mth.atan2(this.player.getX() - source.getX(), -(this.player.getZ() - source.getZ()));
+    }
+
+    /**
+     * Gets how many blocks the source and the player can move, both counted, before the source has to be looked at again
+     */
+    private double rest(final Page page, final int index, final LivingEntity source, final boolean ignored) {
+        final double distance = source.distanceTo(this.player);
+        final double minRange = Math.min(source.waypointTransmitRangeCached, this.range);
+        final byte shown = page.shown[index];
+        if (shown == NOTHING) {
+            if (!ignored) {
+                return -1.0; // it hasn't ticked
+            }
+            return Math.max(0.0, distance - minRange - distance * DISTANCE_ERROR);
+        }
+        final double inRange = this.spectator ? Double.MAX_VALUE : minRange - distance - distance * DISTANCE_ERROR;
+        if (shown == BLOCK) {
+            final double near = WaypointTransmitter.REALLY_FAR_DISTANCE - distance - distance * DISTANCE_ERROR;
+            return near <= 0.0 ? -1.0 : Math.max(0.0, Math.min(inRange, near));
+        }
+
+        double rest = inRange;
+        if (shown == CHUNK) {
+            if (WaypointTransmitter.isChunkVisible(ChunkPos.unpack(page.where[index]), this.player)) {
+                return -1.0; // it is shown at its block from the next tick on
+            }
+        } else {
+            final int chunks = source.chunkPosition().getChessboardDistance(this.player.chunkPosition());
+            if (chunks <= this.viewDistance + 1) {
+                return -1.0; // the player may be sent the chunk any time
+            }
+
+            final float last = Float.intBitsToFloat((int) page.where[index]);
+            final float angle = this.angleTo(source);
+            // the angle also jumps where it goes from half a turn to minus half a turn
+            final double turn = Math.min(ANGLE_STEP - Mth.abs(angle - last), Math.PI - Mth.abs(angle)) - ANGLE_ERROR;
+            rest = Math.min(rest, SectionPos.sectionToBlockCoord(chunks - this.viewDistance - 2));
+            rest = Math.min(rest, distance - WaypointTransmitter.REALLY_FAR_DISTANCE - distance * DISTANCE_ERROR);
+            rest = Math.min(rest, Math.sqrt(source.distanceToSqr(this.player.getX(), source.getY(), this.player.getZ())) * Math.sin(turn));
+        }
+        return Math.max(0.0, rest);
+    }
+
+    /**
+     * Gets how many blocks can be walked from the position without leaving the chunk
+     */
+    private static int stepsWithin(final long chunk, final BlockPos position) {
+        final int x = position.getX() - SectionPos.sectionToBlockCoord(ChunkPos.getX(chunk));
+        final int z = position.getZ() - SectionPos.sectionToBlockCoord(ChunkPos.getZ(chunk));
+        return Math.max(0, Math.min(Math.min(x, 15 - x), Math.min(z, 15 - z)));
+    }
+
+    private static final class Page {
+        private final int[] limits = new int[WaypointSlots.PAGE_SIZE]; // of the source's and the player's movement, added up
+        private final int[] steps = new int[WaypointSlots.PAGE_SIZE]; // of the source, up to where what is shown stays right
+        private final byte[] shown = new byte[WaypointSlots.PAGE_SIZE];
+        private final long[] where = new long[WaypointSlots.PAGE_SIZE]; // the chunk or angle last sent
+        private final @Nullable LivingEntity[] sources = new LivingEntity[WaypointSlots.PAGE_SIZE];
+    }
+}

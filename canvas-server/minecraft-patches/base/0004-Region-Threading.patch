@@ -4860,40 +4860,41 @@ index 0000000000000000000000000000000000000000..6895b52f9cf84cd29355dfd1abb348f7
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..91ee0e1186812d05516429d50ee87000b1c7af3e
+index 0000000000000000000000000000000000000000..e239e482e0987e3cbe831f9861f13162d435c5ca
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,193 @@
 +package io.canvasmc.canvas.threadedregions.world.waypoints;
 +
 +import ca.spottedleaf.moonrise.common.util.TickThread;
-+import com.google.common.collect.Sets;
 +import io.canvasmc.canvas.GlobalConfiguration;
++import io.canvasmc.canvas.world.waypoints.WaypointReceiver;
++import io.canvasmc.canvas.world.waypoints.WaypointSlots;
++import io.canvasmc.canvas.world.waypoints.WaypointUpdates;
 +import io.papermc.paper.threadedregions.RegionizedWorldData;
-+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
-+import java.util.HashSet;
++import java.util.ArrayList;
++import java.util.List;
 +import java.util.Set;
-+import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
++import net.minecraft.core.BlockPos;
 +import net.minecraft.server.level.ServerLevel;
 +import net.minecraft.server.level.ServerPlayer;
 +import net.minecraft.server.waypoints.ServerWaypointManager;
 +import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.phys.Vec3;
 +import net.minecraft.world.waypoints.WaypointTransmitter;
 +import org.jspecify.annotations.NullMarked;
-+import org.jspecify.annotations.Nullable;
 +
 +/**
 + * A region-threading-safe implementation of the {@link ServerWaypointManager}.
 + * <br></br>
-+ * <b>Note:</b> With Folia's region threading implementation, most players will be spread out
-+ * very far. As a result, the {@link net.minecraft.world.waypoints.WaypointTransmitter.EntityAzimuthConnection} will be
-+ * the most used. This is optimized enough for region-threading, but this may be revisited in the future for even faster
-+ * handling of this.
++ * Every transmitter of the level counts its own movement in a {@link WaypointSlots slot}, on its own thread. The region of a
++ * player that receives waypoints brings that player's {@link WaypointReceiver} up to date each tick, so nothing about a
++ * waypoint is ever scheduled to another region.
 + *
 + * @author dueris
 + */
 +// TODO - PR to Paper
-+@SuppressWarnings("CodeBlock2Expr")
 +@NullMarked
 +public class RegionizedWaypointManager extends ServerWaypointManager {
 +
@@ -4903,12 +4904,12 @@ index 0000000000000000000000000000000000000000..91ee0e1186812d05516429d50ee87000
 +     * The idea here is simple enough: as players get farther apart, updates become less frequent. This system works
 +     * great for region threading, where players are usually scattered across huge distances.
 +     * <br><br>
-+     * In practice, it's used by {@link #updateConnections(ServerPlayer)} like this:
++     * In practice, it's used by {@link WaypointReceiver} like this:
 +     * <pre>{@code
 +     * ticks between updates = 1 + (distance / SCALE)^2
 +     * }</pre>
-+     * That means a player next to you is looked at every tick, while someone thousands of blocks away is only looked
-+     * at once in a while, but never less than once every {@value #MAX_UPDATE_INTERVAL} ticks.
++     * That means a player next to you is looked at every tick it could make a difference, while someone thousands of
++     * blocks away is only looked at once in a while, but never less than once every 20 ticks.
 +     * <br><br>
 +     * A value of {@code 4000.0} is a decent middle ground. It avoids constant update spam across regions, but still
 +     * keeps nearby players synced up. The ideal value probably depends on your server’s density and how forgiving you
@@ -4916,11 +4917,8 @@ index 0000000000000000000000000000000000000000..91ee0e1186812d05516429d50ee87000
 +     */
 +    private final double scale;
 +
-+    private static final int MAX_UPDATE_INTERVAL = 20;
-+    private static final long MOVE_GRACE = TimeUnit.MILLISECONDS.toNanos(50L);
-+
-+    private final Set<WaypointTransmitter> waypoints = Sets.newConcurrentHashSet();
-+    private final Set<ServerPlayer> players = Sets.newConcurrentHashSet();
++    private final WaypointSlots slots = new WaypointSlots();
++    private final AtomicInteger receivers = new AtomicInteger();
 +    private final ServerLevel level;
 +
 +    public RegionizedWaypointManager(final ServerLevel level) {
@@ -4935,208 +4933,128 @@ index 0000000000000000000000000000000000000000..91ee0e1186812d05516429d50ee87000
 +
 +    @Override
 +    public void trackWaypoint(final WaypointTransmitter waypoint) {
-+        if (!waypoints.contains(waypoint)) waypoints.add(waypoint);
-+        if (isLocatorBarDisabled()) return;
-+
-+        for (final ServerPlayer trackedPlayer : players) {
-+            trackedPlayer.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer entityPlayer) -> {
-+                createConnection(entityPlayer, waypoint);
-+            });
-+        }
++        this.slots.add((LivingEntity) waypoint);
 +    }
 +
++    // note: called for anything but movement, which comes in through #moveWaypoint
 +    @Override
 +    public void updateWaypoint(final WaypointTransmitter waypoint) {
-+        if (isLocatorBarDisabled()) return;
++        this.slots.changed((LivingEntity) waypoint, false);
++    }
 +
-+        // the living entity class is what implements the transmitter interface,
-+        // so we can safely cast to that
++    /**
++     * Counts a move of a waypoint
++     *
++     * @param waypoint
++     *     the waypoint, already at its new position
++     * @param from
++     *     the position it moved from
++     */
++    public void moveWaypoint(final LivingEntity waypoint, final Vec3 from) {
++        if (this.isLocatorBarDisabled() && this.receivers.get() == 0) return;
++        this.slots.moved(waypoint, from.distanceTo(waypoint.position()), waypoint.blockPosition().distManhattan(BlockPos.containing(from)));
++    }
 +
-+        ((LivingEntity) waypoint).waypointMoveTime = System.nanoTime();
++    /**
++     * Has a player look at a waypoint again that a plugin hid from it or showed to it
++     *
++     * @param player
++     *     the player
++     * @param waypoint
++     *     the waypoint
++     */
++    public void changeVisibility(final ServerPlayer player, final LivingEntity waypoint) {
++        if (this.receivers.get() == 0) return;
++        if (!TickThread.isTickThreadFor(player)) {
++            this.slots.changed(waypoint, false);
++        } else if (player.canvas$waypoints != null) {
++            player.canvas$waypoints.recheck(waypoint);
++        }
 +    }
 +
 +    @Override
 +    public void untrackWaypoint(final WaypointTransmitter waypoint) {
-+        if (!waypoints.remove(waypoint) && !(waypoint instanceof ServerPlayer)) {
-+            return;
-+        }
-+        for (final ServerPlayer trackedPlayer : players) {
-+            trackedPlayer.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer entityPlayer) -> {
-+                disconnectWaypoint(waypoint, entityPlayer);
-+            });
-+        }
++        this.slots.remove((LivingEntity) waypoint);
 +    }
 +
-+    // note: this should be called on the "player" param
++    // note: the player starts to receive when its region ticks
 +    @Override
 +    public void addPlayer(final ServerPlayer player) {
-+        if (!players.contains(player)) players.add(player);
-+
-+        if (isLocatorBarDisabled()) return;
-+        for (WaypointTransmitter waypoint : waypoints) {
-+            createConnection(player, waypoint);
-+        }
-+
 +        if (player.isTransmittingWaypoint()) {
-+            trackWaypoint(player);
++            this.trackWaypoint(player);
 +        }
 +    }
 +
 +    @Override
 +    public void updatePlayer(final ServerPlayer player) {
-+        if (isLocatorBarDisabled()) return;
-+        player.waypointsOutdated = true;
++        // the player's own movement is looked at when its region ticks
 +    }
 +
 +    // note: this only updates the players in the current region
 +    public void tick(final RegionizedWorldData worldData) {
-+        if (isLocatorBarDisabled()) return;
++        final boolean disabled = this.isLocatorBarDisabled();
++        if (disabled && this.receivers.get() == 0) return;
++
++        final List<WaypointReceiver> receiving = new ArrayList<>();
 +        for (final ServerPlayer player : worldData.getLocalPlayers()) {
-+            if (players.contains(player)) updateConnections(player);
++            if (disabled || !(player.waypointReceiveRangeCached > 0.0)) {
++                this.stopReceiving(player);
++                continue;
++            }
++
++            WaypointReceiver receiver = player.canvas$waypoints;
++            if (receiver == null) {
++                this.receivers.getAndIncrement();
++                player.canvas$waypoints = receiver = new WaypointReceiver(player, this.slots, this.scale);
++            }
++            receiver.move();
++            receiving.add(receiver);
++        }
++        if (receiving.isEmpty()) return;
++
++        final WaypointUpdates updates = new WaypointUpdates(this.slots, worldData.getNearbyPlayers());
++        for (int page = 0, pages = this.slots.pages(); page < pages; ++page) {
++            for (final WaypointReceiver receiver : receiving) {
++                receiver.tick(page, updates);
++            }
++            updates.send();
 +        }
 +    }
 +
-+    private void updateConnections(final ServerPlayer player) {
-+        final boolean outdated = player.waypointsOutdated;
-+        if (outdated) player.waypointsOutdated = false;
-+        // a move writes its position before its time, so look a bit further back than the last update
-+        final long lastUpdate = player.waypointUpdateTime - MOVE_GRACE;
-+        player.waypointUpdateTime = System.nanoTime();
-+
-+        for (final WaypointTransmitter waypoint : waypoints) {
-+            final LivingEntity source = (LivingEntity) waypoint;
-+            final double distanceSqr = player.distanceToSqr(source);
-+
-+            final boolean far = distanceSqr > WaypointTransmitter.REALLY_FAR_DISTANCE * WaypointTransmitter.REALLY_FAR_DISTANCE;
-+            final int interval = far ? (int) Math.min(MAX_UPDATE_INTERVAL, 1.0 + distanceSqr / (scale * scale)) : 1;
-+
-+            if (interval > 1) {
-+                if ((player.tickCount + source.getId()) % interval != 0) continue;
-+            } else if (!outdated && source.waypointMoveTime - lastUpdate < 0L) continue;
-+
-+            updateWaypoint(waypoint, player);
++    private void stopReceiving(final ServerPlayer player) {
++        final WaypointReceiver receiver = player.canvas$waypoints;
++        if (receiver != null && receiver.follows(this.slots)) {
++            player.canvas$waypoints = null;
++            this.receivers.getAndDecrement();
++            receiver.hideAll();
 +        }
 +    }
 +
 +    // note: this should be called on the "player" param
 +    @Override
 +    public void removePlayer(final ServerPlayer player) {
-+        breakConnection(player);
-+
-+        untrackWaypoint(player);
-+        players.remove(player);
++        TickThread.ensureTickThread(player, "Cannot remove waypoint receiver async");
++        this.stopReceiving(player);
++        this.untrackWaypoint(player);
 +    }
 +
 +    @Override
 +    public void breakAllConnections() {
-+        for (final ServerPlayer trackedPlayer : players) {
-+            trackedPlayer.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer entityPlayer) -> {
-+                breakConnection(entityPlayer);
-+            });
-+        }
++        // each region does so for its own players when it ticks and the locator bar is disabled
 +    }
 +
 +    @Override
 +    public void remakeConnections(final WaypointTransmitter waypoint) {
-+        if (isLocatorBarDisabled()) return;
-+        for (final ServerPlayer trackedPlayer : players) {
-+            trackedPlayer.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer entityPlayer) -> {
-+                createConnection(entityPlayer, waypoint);
-+            });
-+        }
++        this.slots.changed((LivingEntity) waypoint, true);
 +    }
 +
 +    @Override
 +    public Set<WaypointTransmitter> transmitters() {
-+        return new HashSet<>(waypoints);
-+    }
-+
-+    // note: this should be scheduled on the "player" param
-+    private void updateWaypoint(final WaypointTransmitter waypoint, final ServerPlayer player) {
-+        final Object2ObjectMap<WaypointTransmitter, WaypointTransmitter.Connection> map = player.canvas$activeWaypoints;
-+        final WaypointTransmitter.Connection conn = map.get(waypoint);
-+
-+        if (conn != null) {
-+            final Runnable callback = updateConnection(player, waypoint, conn);
-+            if (callback != null) {
-+                callback.run();
-+            }
-+        }
-+        else createConnection(player, waypoint);
-+    }
-+
-+    // note: this should be scheduled on the "player" param
-+    private void disconnectWaypoint(final WaypointTransmitter waypoint, final ServerPlayer player) {
-+        TickThread.ensureTickThread(player, "Cannot disconnect waypoint async");
-+        final Object2ObjectMap<WaypointTransmitter, WaypointTransmitter.Connection> map = player.canvas$activeWaypoints;
-+        final WaypointTransmitter.Connection conn = map.remove(waypoint);
-+        if (conn != null) {
-+            conn.disconnect();
-+        }
-+    }
-+
-+    // note: this should be scheduled on "player" param
-+    private void createConnection(final ServerPlayer player, final WaypointTransmitter waypoint) {
-+        if (player == waypoint) return;
-+        TickThread.ensureTickThread(player, "Cannot create waypoint connection async");
-+        // may have left this world between scheduling and running
-+        if (!players.contains(player)) return;
-+
-+        final Object2ObjectMap<WaypointTransmitter, WaypointTransmitter.Connection> map = player.canvas$activeWaypoints;
-+
-+        waypoint.makeWaypointConnectionWith(player).ifPresentOrElse(connection -> {
-+            map.put(waypoint, connection);
-+            connection.connect();
-+        }, () -> {
-+            final WaypointTransmitter.Connection existing = map.remove(waypoint);
-+            if (existing != null) {
-+                existing.disconnect();
-+            }
-+        });
-+    }
-+
-+    // note: this should be scheduled on the "player" param
-+    @Nullable
-+    private Runnable updateConnection(
-+        final ServerPlayer player, final WaypointTransmitter waypoint, final WaypointTransmitter.Connection connection
-+    ) {
-+        if (player == waypoint) return null;
-+        TickThread.ensureTickThread(player, "Cannot update waypoint connection async");
-+
-+        final Object2ObjectMap<WaypointTransmitter, WaypointTransmitter.Connection> map = player.canvas$activeWaypoints;
-+
-+        if (!connection.isBroken()) {
-+            connection.update();
-+        }
-+        else {
-+            var ref = new Object() {
-+                @Nullable
-+                Runnable returnRef;
-+            };
-+            waypoint.makeWaypointConnectionWith(player).ifPresentOrElse(newConn -> ref.returnRef = () -> {
-+                newConn.connect();
-+                map.put(waypoint, newConn);
-+            }, () -> ref.returnRef = () -> {
-+                connection.disconnect();
-+                map.remove(waypoint);
-+            });
-+            return ref.returnRef;
-+        }
-+        return null;
++        return this.slots.transmitters();
 +    }
 +
 +    public ServerLevel getLevel() {
 +        return level;
-+    }
-+
-+    // note: this should be scheduled on the "player" param
-+    private static void breakConnection(final ServerPlayer player) {
-+        TickThread.ensureTickThread(player, "Cannot update break connection async");
-+        final Object2ObjectMap<WaypointTransmitter, WaypointTransmitter.Connection> map = player.canvas$activeWaypoints;
-+        for (final WaypointTransmitter.Connection conn : map.values()) {
-+            conn.disconnect();
-+        }
-+        map.clear();
 +    }
 +}
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
@@ -21937,7 +21855,18 @@ index c733f7721bda831819bf5c1c4ad567b5b7cf5ffb..674484a765fcb2938f316ba91ec23f24
      }
  
      public boolean hasActiveTickets() {
-@@ -770,7 +783,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -695,9 +708,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     public void move(final ServerPlayer player) {
+         if (!player.isRemoved()) {
+             this.chunkMap.move(player);
+-            if (player.isReceivingWaypoints()) {
+-                this.level.getWaypointManager().updatePlayer(player);
+-            }
++            // Canvas - region threading - the waypoint manager looks at the player's movement itself
+         }
+     }
+ 
+@@ -770,7 +781,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
      @VisibleForDebug
      public NaturalSpawner.@Nullable SpawnState getLastSpawnState() {
@@ -21947,7 +21876,7 @@ index c733f7721bda831819bf5c1c4ad567b5b7cf5ffb..674484a765fcb2938f316ba91ec23f24
      }
  
      public void deactivateTicketsOnClosing() {
-@@ -779,7 +793,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -779,7 +791,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
      public void onChunkReadyToSend(final ChunkHolder chunk) {
          if (chunk.hasChangesToBroadcast()) {
@@ -21956,7 +21885,7 @@ index c733f7721bda831819bf5c1c4ad567b5b7cf5ffb..674484a765fcb2938f316ba91ec23f24
          }
      }
  
-@@ -808,19 +822,74 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -808,19 +820,74 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
              return ServerChunkCache.this.mainThread;
          }
  
@@ -22071,7 +22000,7 @@ diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/
 index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6ff693e7f 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -191,11 +191,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -191,12 +191,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      private static final int EMPTY_TIME_NO_TICK = 300;
      private static final int MAX_SCHEDULED_TICKS_PER_TICK = 65536;
      private static final AtomicInteger ENTITY_COUNTER = new AtomicInteger();
@@ -22081,10 +22010,12 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6
      private final MinecraftServer server;
      public final io.papermc.paper.world.saveddata.PaperLevelOverrides serverLevelData; // Paper - type
 -    private final EntityTickList entityTickList = new EntityTickList();
+-    private final ServerWaypointManager waypointManager;
 +    // private final EntityTickList entityTickList = new EntityTickList(); // Folia - region threading
-     private final ServerWaypointManager waypointManager;
++    private final io.canvasmc.canvas.threadedregions.world.waypoints.RegionizedWaypointManager waypointManager; // Canvas - region threading
      private EnvironmentAttributeSystem environmentAttributes;
      // Paper - rewrite chunk system
+     private final GameEventDispatcher gameEventDispatcher;
 @@ -204,23 +204,29 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      private final SleepStatus sleepStatus;
      private int emptyTime;
@@ -22595,7 +22526,7 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6
 -        if (this.debugSynchronizers.hasAnySubscriberFor(DebugSubscriptions.NEIGHBOR_UPDATES)) {
 -            this.neighborUpdater
 -                .setDebugListener(blockPos -> this.debugSynchronizers.broadcastEventToTracking(blockPos, DebugSubscriptions.NEIGHBOR_UPDATES, blockPos));
-+        ((io.canvasmc.canvas.threadedregions.world.waypoints.RegionizedWaypointManager) this.waypointManager).tick(regionizedWorldData); // Canvas - region threading
++        this.waypointManager.tick(regionizedWorldData); // Canvas - region threading
 +        // Folia & Canvas start - region threading
 +        if (regionizedWorldData.debugSynchronizers.hasAnySubscriberFor(DebugSubscriptions.NEIGHBOR_UPDATES)) {
 +            regionizedWorldData.neighborUpdater
@@ -22726,6 +22657,15 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6
          if (!this.players.isEmpty() && this.sleepStatus.update(this.players)) {
              this.announceSleepStatus();
          }
+@@ -1152,7 +1318,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         return this.server.getScoreboard();
+     }
+ 
+-    public ServerWaypointManager getWaypointManager() {
++    public io.canvasmc.canvas.threadedregions.world.waypoints.RegionizedWaypointManager getWaypointManager() { // Canvas - region threading
+         return this.waypointManager;
+     }
+ 
 @@ -1184,6 +1350,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
  
@@ -23378,7 +23318,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_XZ = 32;
      private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_Y = 10;
      private static final int FLY_STAT_RECORDING_SPEED = 25;
-@@ -281,7 +281,83 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -281,7 +281,79 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      private @Nullable BlockPos raidOmenPosition;
      private Vec3 lastKnownClientMovement = Vec3.ZERO;
      private Input lastClientInput = Input.EMPTY;
@@ -23394,14 +23334,10 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
 +    private static final int RESPAWN_LOAD_RADIUS = 16; // in blocks
 +    private static final int SPAWN_RADIUS_SELECTION_SEARCH = 5; // in blocks
 +
-+    public final it.unimi.dsi.fastutil.objects.Object2ObjectMap<net.minecraft.world.waypoints.WaypointTransmitter, net.minecraft.world.waypoints.WaypointTransmitter.Connection>
-+        canvas$activeWaypoints = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>();
-+
 +    private final Set<ThrownEnderpearl> enderPearls = com.google.common.collect.Sets.newConcurrentHashSet();
 +
++    public io.canvasmc.canvas.world.waypoints.@Nullable WaypointReceiver canvas$waypoints;
 +    public volatile double waypointReceiveRangeCached = this.getAttributeValue(Attributes.WAYPOINT_RECEIVE_RANGE);
-+    public boolean waypointsOutdated;
-+    public long waypointUpdateTime;
 +
 +    @Nullable
 +    private volatile Runnable delayedRespawnCompletion;
@@ -23463,7 +23399,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      private boolean postEffectsDirty = true;
      private long timeEntitySatOnShoulder;
      private CompoundTag shoulderEntityLeft = new CompoundTag();
-@@ -455,7 +531,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -455,7 +527,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public boolean keepLevel = false;
      public double maxHealthCache;
      public boolean joining = true;
@@ -23472,7 +23408,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      public boolean suppressTrackerForLogin = false; // Paper - Fire PlayerJoinEvent when Player is actually ready
      // CraftBukkit end
      public boolean isRealPlayer; // Paper
-@@ -511,6 +587,197 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -511,6 +583,197 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          // CraftBukkit end
      }
  
@@ -23670,7 +23606,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      @Override
      public void updateFallDistanceAndCheckFallDamageForClientControlledEntity(final Vec3 movement, final boolean onGround) {
          if (movement.y < 0.0) {
-@@ -552,6 +819,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -552,6 +815,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public BlockPos adjustSpawnLocation(final ServerLevel level, final BlockPos spawnSuggestion) {
@@ -23682,7 +23618,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          CompletableFuture<Vec3> future = PlayerSpawnFinder.findSpawn(level, spawnSuggestion);
          level.getChunkSource().mainThreadProcessor.managedBlock(future::isDone); // Paper - rewrite chunk system
          return BlockPos.containing(future.join());
-@@ -568,7 +840,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -568,7 +836,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              .ifPresent(p -> this.recipeBook.loadUntrusted(p, id -> this.server.getRecipeManager().byKey(id).isPresent()));
          this.getBukkitEntity().readExtraData(input); // CraftBukkit
          if (this.isSleeping()) {
@@ -23691,7 +23627,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
  
          this.respawnConfig = input.read("respawn", ServerPlayer.RespawnConfig.CODEC).orElse(null);
-@@ -646,8 +918,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -646,8 +914,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          Optional<ValueInput> rootTag = playerInput.child("RootVehicle");
          if (!rootTag.isEmpty()) {
              ServerLevel serverLevel = this.level();
@@ -23709,7 +23645,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              );
              if (vehicle != null) {
                  UUID attachTo = rootTag.get().read("Attach", UUIDUtil.CODEC).orElse(null);
-@@ -675,6 +955,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -675,6 +951,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      private void saveEnderPearls(final ValueOutput playerOutput) {
@@ -23717,7 +23653,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (!this.enderPearls.isEmpty()) {
              ValueOutput.ValueOutputList pearlsOutput = playerOutput.childrenList("ender_pearls");
  
-@@ -690,9 +971,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -690,9 +967,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              }
          }
      }
@@ -23748,7 +23684,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      }
  
      private void loadAndSpawnEnderPearl(final ValueInput pearlInput) {
-@@ -701,10 +1003,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -701,10 +999,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              ServerLevel pearlLevel = this.level().getServer().getLevel(pearlLevelKey.get());
              if (pearlLevel != null) {
                  Entity pearl = EntityType.loadEntityRecursive(
@@ -23768,7 +23704,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
                  } else {
                      LOGGER.warn("Failed to spawn player ender pearl in level ({}), skipping", pearlLevelKey.get());
                  }
-@@ -746,6 +1054,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -746,6 +1050,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public void initMenu(final AbstractContainerMenu container) {
@@ -23776,7 +23712,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          container.addSlotListener(this.containerListener);
          container.setSynchronizer(this.containerSynchronizer);
      }
-@@ -811,12 +1120,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -811,12 +1116,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
          Entity camera = this.getCamera();
          if (camera != this) {
@@ -23802,7 +23738,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              } else {
                  this.setCamera(this);
              }
-@@ -959,9 +1280,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -959,9 +1276,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  this.oldLevel = this.experienceLevel;
              }
  
@@ -23813,7 +23749,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              // CraftBukkit end
          } catch (Throwable t) {
              CrashReport report = CrashReport.forThrowable(t, "Ticking player");
-@@ -1485,7 +1804,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1485,7 +1800,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      protected void onAttributeUpdated(final Holder<Attribute> attribute) {
          if (attribute.is(Attributes.WAYPOINT_RECEIVE_RANGE)) {
              ServerWaypointManager waypointManager = this.level().getWaypointManager();
@@ -23825,7 +23761,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
                  waypointManager.addPlayer(this);
              } else {
                  waypointManager.removePlayer(this);
-@@ -1502,6 +1824,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1502,6 +1820,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      // Paper start - Post effects API
      public boolean setPostEffects(final Collection<Identifier> postEffects) {
@@ -23833,7 +23769,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (com.google.common.collect.Iterables.elementsEqual(this.postEffects, postEffects)) {
              return false;
          }
-@@ -1514,6 +1837,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1514,6 +1833,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      // Paper end - Post effects API
  
      public boolean addPostEffect(final Identifier postEffect) {
@@ -23841,7 +23777,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.postEffects.contains(postEffect)) {
              return false;
          }
-@@ -1524,6 +1848,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1524,6 +1844,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public boolean clearPostEffects() {
@@ -23849,7 +23785,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.postEffects.isEmpty()) {
              return false;
          }
-@@ -1538,6 +1863,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1538,6 +1859,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public boolean removePostEffect(final Identifier postEffect) {
@@ -23857,7 +23793,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.postEffects.remove(postEffect)) {
              this.postEffectsDirty = true;
              return true;
-@@ -1562,7 +1888,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1562,7 +1884,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              Runnable consumeAnchorCharge = null; // Paper - Fix SPIGOT-5989 (don't use charge until after respawn event)
              Optional<Vec3> standUpPosition = RespawnAnchorBlock.findStandUpPosition(EntityTypes.PLAYER, level, pos);
              if (!forced && consumeSpawnBlock && standUpPosition.isPresent()) {
@@ -23874,7 +23810,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              }
              final Runnable finalConsumeAnchorCharge = consumeAnchorCharge; // Paper - Fix SPIGOT-5989
  
-@@ -1585,6 +1919,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1585,6 +1915,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public void showEndCredits() {
@@ -23886,7 +23822,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          this.unRide();
          this.level().removePlayerImmediately(this, Entity.RemovalReason.CHANGED_DIMENSION);
          if (!this.wonGame) {
-@@ -1594,8 +1933,539 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1594,8 +1929,539 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
      }
  
@@ -24426,7 +24362,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.isSleeping()) return null; // CraftBukkit - SPIGOT-3154
          if (this.isRemoved()) {
              return null;
-@@ -1691,7 +2561,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1691,7 +2557,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.connection.send(new ClientboundPlayerRotationPacket(yRot, relativeY, xRot, relativeX));
      }
  
@@ -24435,7 +24371,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          ResourceKey<Level> oldKey = oldLevel.dimension();
          ResourceKey<Level> newKey = this.level().dimension();
          // CraftBukkit start
-@@ -1710,7 +2580,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1710,7 +2576,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
          if (oldMainDimensionKey == Level.NETHER && newMainDimensionKey == Level.OVERWORLD && this.enteredNetherPosition != null) {
              // CraftBukkit end
@@ -24444,7 +24380,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
  
          if (newMainDimensionKey != Level.NETHER) { // CraftBukkit
-@@ -1719,6 +2589,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1719,6 +2585,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.gameMode.hasDelayedDestroy = false; // Paper
      }
  
@@ -24457,7 +24393,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      @Override
      public boolean broadcastToPlayer(final ServerPlayer player) {
          return player.isSpectator() ? this.getCamera() == this : !this.isSpectator() && super.broadcastToPlayer(player);
-@@ -1902,7 +2778,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1902,7 +2774,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      protected void pushEntities() {
@@ -24466,7 +24402,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              super.pushEntities();
          }
      }
-@@ -1925,6 +2801,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1925,6 +2797,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public OptionalInt openMenu(final @Nullable MenuProvider provider) {
@@ -24474,7 +24410,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (provider == null) {
              return OptionalInt.empty();
          }
-@@ -2064,6 +2941,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2064,6 +2937,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
      @Override
      public void closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
@@ -24482,7 +24418,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
          // Paper end - Inventory close reason
          this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
-@@ -2266,14 +3144,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2266,14 +3140,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              this.levitationStartPos = this.position();
          }
  
@@ -24499,7 +24435,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      }
  
      @Override
-@@ -2588,7 +3466,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2588,7 +3462,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.camera == null ? this : this.camera;
      }
  
@@ -24530,7 +24466,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          Entity oldCamera = this.getCamera();
          this.camera = newCamera == null ? this : newCamera;
          if (oldCamera != this.camera) {
-@@ -2683,16 +3584,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2683,16 +3580,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  }
              }
              // Paper end - Add PlayerStartSpectatingEntityEvent and PlayerStopSpectatingEntity
@@ -24559,7 +24495,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
      }
  
-@@ -2837,7 +3743,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2837,7 +3739,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public void onItemPickup(final ItemEntity entity) {
          super.onItemPickup(entity);
          Entity thrower = entity.getOwner();
@@ -24568,7 +24504,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              CriteriaTriggers.THROWN_ITEM_PICKED_UP_BY_PLAYER.trigger(this, entity.getItem(), thrower);
          }
      }
-@@ -3162,7 +4068,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -3162,7 +4064,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.experienceLevel = this.newLevel;
          this.totalExperience = this.newTotalExp;
          this.experienceProgress = 0;
@@ -24599,7 +24535,19 @@ index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..a7598578eca8f94325a40f12cad98a2d
          this.level.updateSleepingPlayerList();
          if (gameModeForPlayer == GameType.CREATIVE) {
              this.player.resetCurrentImpulseContext();
-@@ -135,7 +135,7 @@ public class ServerPlayerGameMode {
+@@ -108,6 +108,11 @@ public class ServerPlayerGameMode {
+         this.gameModeForPlayer = gameModeForPlayer;
+         Abilities abilities = this.player.getAbilities();
+         gameModeForPlayer.updatePlayerAbilities(abilities);
++        // Canvas start - region threading
++        if (gameModeForPlayer != previousGameModeForPlayer && this.player.canvas$waypointSlot >= 0) {
++            this.level.getWaypointManager().updateWaypoint(this.player);
++        }
++        // Canvas end - region threading
+     }
+ 
+     private boolean isInRangeOfGround() {
+@@ -135,7 +140,7 @@ public class ServerPlayerGameMode {
          // this.gameTicks = net.minecraft.server.MinecraftServer.currentTick; // CraftBukkit
          this.gameTicks = (int) this.level.getLagCompensationTick(); // Paper - lag compensate eating
          if (this.hasDelayedDestroy) {
@@ -24608,7 +24556,7 @@ index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..a7598578eca8f94325a40f12cad98a2d
              if (blockState == null || blockState.isAir()) { // Paper - Don't allow digging into unloaded chunks
                  this.hasDelayedDestroy = false;
              } else {
-@@ -147,7 +147,7 @@ public class ServerPlayerGameMode {
+@@ -147,7 +152,7 @@ public class ServerPlayerGameMode {
              }
          } else if (this.isDestroyingBlock) {
              // Paper start - Don't allow digging into unloaded chunks; don't want to do same logic as above, return instead
@@ -24617,7 +24565,7 @@ index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..a7598578eca8f94325a40f12cad98a2d
              if (blockState == null) {
                  this.isDestroyingBlock = false;
                  return;
-@@ -424,7 +424,10 @@ public class ServerPlayerGameMode {
+@@ -424,7 +429,10 @@ public class ServerPlayerGameMode {
  
          // CraftBukkit start
          org.bukkit.block.BlockState bState = bblock.getState();
@@ -24629,7 +24577,7 @@ index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..a7598578eca8f94325a40f12cad98a2d
          // CraftBukkit end
          BlockState adjustedState = block.playerWillDestroy(this.level, pos, state, this.player);
          boolean changed = this.level.removeBlock(pos, false);
-@@ -450,8 +453,8 @@ public class ServerPlayerGameMode {
+@@ -450,8 +458,8 @@ public class ServerPlayerGameMode {
          } // CraftBukkit
  
          // CraftBukkit start
@@ -24640,7 +24588,7 @@ index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..a7598578eca8f94325a40f12cad98a2d
          if (event.isDropItems()) {
              org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDropItemEvent(bblock, bState, this.player, itemsToDrop); // Paper - capture all item additions to the world
          }
-@@ -581,16 +584,33 @@ public class ServerPlayerGameMode {
+@@ -581,16 +589,33 @@ public class ServerPlayerGameMode {
  
              ServerLevel serverLevel = player.level();
              if (state.getBlock() instanceof Portal portal) {
@@ -29997,7 +29945,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
      }
  
      public float rotate(final Rotation rotation) {
-@@ -5169,7 +6945,10 @@ public abstract class Entity
+@@ -5169,7 +6945,11 @@ public abstract class Entity
              return;
          }
          // Paper end - Block invalid positions and bounding box
@@ -30006,10 +29954,29 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
 +        boolean posChanged = this.position.x != x || this.position.y != y || this.position.z != z;
 +        if (posChanged) {
 +        // Folia end - region threading
++            final Vec3 oldPosition = this.position; // Canvas - region threading
              this.position = new Vec3(x, y, z);
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
-@@ -5200,7 +6979,7 @@ public abstract class Entity
+@@ -5184,13 +6964,11 @@ public abstract class Entity
+ 
+             this.levelCallback.onMove();
+             if (!this.firstTick && this.level instanceof ServerLevel serverLevel && !this.isRemoved()) {
+-                if (this instanceof WaypointTransmitter waypoint && waypoint.isTransmittingWaypoint()) {
+-                    serverLevel.getWaypointManager().updateWaypoint(waypoint);
+-                }
+-
+-                if (this instanceof ServerPlayer player && player.isReceivingWaypoints() && player.connection != null) {
+-                    serverLevel.getWaypointManager().updatePlayer(player);
++                // Canvas start - region threading
++                if (this instanceof LivingEntity waypoint && waypoint.canvas$waypointSlot >= 0) {
++                    serverLevel.getWaypointManager().moveWaypoint(waypoint, oldPosition);
+                 }
++                // Canvas end - region threading
+             }
+             // Paper start - Fix MC-44654
+             if (!this.getType().hasUpdateInterval()) {
+@@ -5200,7 +6978,7 @@ public abstract class Entity
          }
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
@@ -30018,7 +29985,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
              this.setBoundingBox(this.makeBoundingBox());
          }
          // Paper end - Block invalid positions and bounding box
-@@ -5275,6 +7054,7 @@ public abstract class Entity
+@@ -5275,6 +7053,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
          } else {
              this.yRot = yRot;
@@ -30026,7 +29993,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
          }
      }
  
-@@ -5287,6 +7067,7 @@ public abstract class Entity
+@@ -5287,6 +7066,7 @@ public abstract class Entity
              DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
          } else {
              this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
@@ -30034,7 +30001,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
          }
      }
  
-@@ -5319,6 +7100,12 @@ public abstract class Entity
+@@ -5319,6 +7099,12 @@ public abstract class Entity
          return this.removalReason != null;
      }
  
@@ -30047,7 +30014,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
      public Entity.@Nullable RemovalReason getRemovalReason() {
          return this.removalReason;
      }
-@@ -5333,6 +7120,7 @@ public abstract class Entity
+@@ -5333,6 +7119,7 @@ public abstract class Entity
          // Paper end - rewrite chunk system
          org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
          final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
@@ -30055,7 +30022,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
          if (this.removalReason == null) {
              this.removalReason = reason;
              this.removeEventCause = cause; // Paper
-@@ -5361,6 +7149,10 @@ public abstract class Entity
+@@ -5361,6 +7148,10 @@ public abstract class Entity
          // Paper end
      }
  
@@ -30066,7 +30033,7 @@ index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172
      // Paper start - Folia schedulers
      /**
       * Invoked only when the entity is truly removed from the server, never to be added to any world.
-@@ -5372,7 +7164,7 @@ public abstract class Entity
+@@ -5372,7 +7163,7 @@ public abstract class Entity
      // Paper end - Folia schedulers
      // Paper start - optimise Folia entity scheduler
      public final void registerScheduler() {
@@ -30217,7 +30184,7 @@ index b24e9519e7f6a59ec00d091ad3022a711cba0dd2..6f16aece4db8b502c31359f2248eecdf
                  }
              }
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2d740be21 100644
+index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95cfa2198c 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
 @@ -275,7 +275,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
@@ -30229,20 +30196,24 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
      protected int autoSpinAttackTicks;
      protected float autoSpinAttackDmg;
      protected @Nullable ItemStack autoSpinAttackItemStack;
-@@ -301,10 +301,43 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -301,10 +301,47 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      public net.kyori.adventure.util.TriState frictionState = net.kyori.adventure.util.TriState.NOT_SET; // Paper - Friction API
      public int invulnerableDuration = LivingEntity.DAMAGE_COOLDOWN_DURATION; // Paper - configurable invulnerable duration
      // CraftBukkit end
 +    // Folia start - region threading
 +    // Canvas start - region threading
 +    public volatile double waypointTransmitRangeCached;
-+    public volatile long waypointMoveTime;
++    public volatile int canvas$waypointSlot = -1;
 +    public int canvas$witherSkullHitTick = -1;
 +
 +    public void updateWaypointCache() {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot update waypoint cache async");
 +
 +        waypointTransmitRangeCached = attributes.getValue(Attributes.WAYPOINT_TRANSMIT_RANGE);
++    }
++
++    public boolean canvas$hasTicked() {
++        return !this.firstTick;
 +    }
 +
 +    // Canvas end - region threading
@@ -30273,7 +30244,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          this.craftAttributes = new org.bukkit.craftbukkit.attribute.CraftAttributeMap(this.attributes); // CraftBukkit
          // CraftBukkit - this.setHealth(this.getMaxHealth()) inlined and simplified to skip the instanceof check for Player, as getBukkitEntity() is not initialized in constructor
          this.entityData.set(LivingEntity.DATA_HEALTH_ID, this.getMaxHealth());
-@@ -498,7 +531,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -498,7 +535,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
          if (this.isDeadOrDying() && this.level().shouldTickDeath(this)) {
              this.tickDeath();
@@ -30282,7 +30253,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
  
          if (this.lastHurtByPlayerMemoryTime > 0) {
              this.lastHurtByPlayerMemoryTime--;
-@@ -578,11 +611,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -578,11 +615,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return true;
      }
  
@@ -30298,7 +30269,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          }
      }
  
-@@ -897,7 +932,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -897,7 +936,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          // CraftBukkit end
          this.setHealth(input.getFloatOr("Health", this.getMaxHealth()), false); // Paper - Fix MC-17876
          this.hurtTime = input.getShortOr("HurtTime", (short)0);
@@ -30307,7 +30278,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          this.setSharedFlag(Entity.FLAG_FALL_FLYING, input.getBooleanOr("FallFlying", false));
          input.read("sleeping_pos", BlockPos.CODEC).ifPresentOrElse(sleepingPos -> {
              if (this.position().distanceToSqr(sleepingPos.getX(), sleepingPos.getY(), sleepingPos.getZ()) < Mth.square(16)) { // Paper - The sleeping pos will always also set the actual pos, so a desync suggests something is wrong
-@@ -1045,6 +1080,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1045,6 +1084,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public boolean canAttack(final LivingEntity target) {
@@ -30315,7 +30286,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          return (!(target instanceof Player) || this.level().getDifficulty() != Difficulty.PEACEFUL) && target.canBeSeenAsEnemy();
      }
  
-@@ -1144,6 +1180,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1144,6 +1184,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      public boolean addEffect(final MobEffectInstance newEffect, final @Nullable Entity source, final EntityPotionEffectEvent.Cause cause, final boolean fireEvent) {
          // Paper end - Don't fire sync event during generation
@@ -30323,7 +30294,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          if (this.tickingEffects) {
              this.deferredEffectUpdates.offer(() -> this.addEffect(newEffect, source, cause, fireEvent));
              return true;
-@@ -1337,7 +1374,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1337,7 +1378,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              this.refreshDimensions();
          } else if (attribute.is(Attributes.WAYPOINT_TRANSMIT_RANGE) && this.level() instanceof ServerLevel serverLevel) {
              ServerWaypointManager waypointManager = serverLevel.getWaypointManager();
@@ -30335,7 +30306,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
                  waypointManager.trackWaypoint(this);
              } else {
                  waypointManager.untrackWaypoint(this);
-@@ -1580,7 +1620,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1580,7 +1624,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              }
          }
  
@@ -30344,7 +30315,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
              CriteriaTriggers.PLAYER_HURT_ENTITY.trigger(sourcePlayer, this, source, originalDamage, damage, blocked);
          }
  
-@@ -1832,7 +1872,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1832,7 +1876,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      public final void setLastDamageSource(final DamageSource source) {
          this.lastDamageSource = source;
@@ -30353,7 +30324,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
      }
  
      public @Nullable DamageSource getLastDamageSource() {
-@@ -1840,7 +1880,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1840,7 +1884,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public @Nullable DamageSource getLastDamageSource(final int damageSourceTimeout) {
@@ -30362,7 +30333,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
      }
  
      protected void playHurtSound(final DamageSource source) {
-@@ -1880,6 +1920,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1880,6 +1924,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      public List<Runnable> postDeathEventTasks = new java.util.ArrayList<>(); // Paper - after death event and death (no revive as converted entity in killedEntity)
  
      public void die(final DamageSource source) {
@@ -30370,7 +30341,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          if (!this.isRemoved() && !this.dead) {
              Entity sourceEntity = source.getEntity();
              LivingEntity killer = this.getKillCredit();
-@@ -1939,7 +1980,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1939,7 +1984,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      protected void createWitherRose(final @Nullable LivingEntity killer) {
          if (this.level() instanceof ServerLevel serverLevel) {
              boolean var6 = false;
@@ -30379,7 +30350,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
                  if (serverLevel.getGameRules().get(GameRules.MOB_GRIEFING)) {
                      BlockPos pos = this.blockPosition();
                      BlockState state = Blocks.WITHER_ROSE.defaultBlockState();
-@@ -2036,9 +2077,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2036,9 +2081,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, source.getEntity())
              .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, source.getDirectEntity());
          Player killerPlayer = this.getLastHurtByPlayer();
@@ -30395,7 +30366,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
  
          LootParams params = builder.create(LootContextParamSets.ENTITY);
          table.getRandomItems(params, this.getLootTableSeed(), itemStackConsumer);
-@@ -2614,7 +2660,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2614,7 +2664,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                          }
                      }
  
@@ -30404,7 +30375,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
                          CriteriaTriggers.PLAYER_HURT_ENTITY.trigger(sourcePlayer, this, source, originalDamage, dmg, true); // Paper - fix taken/dealt param order
                      }
  
-@@ -2633,10 +2679,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2633,10 +2683,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public @Nullable LivingEntity getKillCredit() {
@@ -30417,7 +30388,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          }
      }
  
-@@ -3811,7 +3857,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3811,7 +3861,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
          this.pushEntities();
          // Paper start - Add EntityMoveEvent
@@ -30426,7 +30397,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
              if (this.xo != this.getX() || this.yo != this.getY() || this.zo != this.getZ() || this.yRotO != this.getYRot() || this.xRotO != this.getXRot()) {
                  Location from = new Location(this.level().getWorld(), this.xo, this.yo, this.zo, this.yRotO, this.xRotO);
                  Location to = new Location(this.level().getWorld(), this.getX(), this.getY(), this.getZ(), this.getYRot(), this.getXRot());
-@@ -4014,7 +4060,16 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4014,7 +4064,16 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      public void onItemPickup(final ItemEntity entity) {
          if (EntityReference.getEntity(entity.thrower, this.level()::getGlobalPlayerByUUID, Entity.class) instanceof ServerPlayer serverPlayer) { // Paper - check global player list where appropriate
@@ -30444,7 +30415,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          }
      }
  
-@@ -4504,6 +4559,150 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4504,6 +4563,150 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.fallFlyTicks;
      }
  
@@ -30595,7 +30566,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
      public boolean randomTeleport(final double xx, final double yy, final double zz, final boolean showParticles, final TagKey<Block> avoidanceTag) {
          // Paper start - teleport cause API
          return this.randomTeleport(xx, yy, zz, showParticles, avoidanceTag, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN).isSuccess();
-@@ -4527,6 +4726,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4527,6 +4730,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.randomTeleport(xx, yy, zz, showParticles, isInvalidPosition, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN).isSuccess();
      }
      public RandomTeleportResult randomTeleport(final double xx, final double yy, final double zz, final boolean showParticles, final Predicate<BlockState> isInvalidPosition, final org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause) {
@@ -30607,7 +30578,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          // Paper end - teleport cause API
          double y = yy;
          Level level = this.level();
-@@ -4558,6 +4762,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4558,6 +4766,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          final Level level
          , final org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause // Paper - teleport cause API
      ) {
@@ -30619,7 +30590,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          if (isInvalidPosition.test(state)) {
              return RandomTeleportResult.FAILURE; // Paper - teleport event
          }
-@@ -4668,6 +4877,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4668,6 +4881,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public boolean startSleeping(final BlockPos bedPosition) {
@@ -30631,7 +30602,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..6184dcd09cc26cb1f5fe4358bbd203d2
          BlockState blockState = this.level().getBlockState(bedPosition);
          if (blockState.getBlock() instanceof AbstractBedBlock bedBlock) {
              OptionalDouble sleepHeight = bedBlock.getSleepHeight(blockState, this.level(), bedPosition);
-@@ -4736,6 +4950,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4736,6 +4954,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                  this.setXRot(0.0F);
              }
          });

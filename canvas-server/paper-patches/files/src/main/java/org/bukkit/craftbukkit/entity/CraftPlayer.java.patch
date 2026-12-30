@@ -27,7 +27,11 @@
          unregisterEntity(other);
  
          server.getPluginManager().callEvent(new PlayerHideEntityEvent(this, entity));
-@@ -2040,7 +_,11 @@
+@@ -2037,10 +_,15 @@
+     private void unregisterEntity(Entity other) {
+         // Paper end
+         ChunkMap tracker = ((ServerLevel) this.getHandle().level()).getChunkSource().chunkMap;
++        if (other instanceof net.minecraft.world.entity.LivingEntity waypoint) this.getHandle().level().getWaypointManager().changeVisibility(this.getHandle(), waypoint); // Canvas - region threading
          ChunkMap.TrackedEntity entry = other.moonrise$getTrackedEntity(); // Folia - region threading
          if (entry != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(other)) { // Canvas - fix folia visibility api
              entry.removePlayer(this.getHandle());
@@ -39,12 +43,13 @@
      }
  
      void resetAndHideEntity(org.bukkit.entity.Entity entity) {
-@@ -2082,12 +_,16 @@
+@@ -2082,12 +_,17 @@
  
      private void trackAndShowEntity(org.bukkit.entity.Entity entity) {
          ChunkMap tracker = this.getHandle().level().getChunkSource().chunkMap;
 -        Entity other = ((CraftEntity) entity).getHandle();
 +        Entity other = ((CraftEntity) entity).getHandleRaw(); // Canvas - fix folia visibility api
++        if (other instanceof net.minecraft.world.entity.LivingEntity waypoint) this.getHandle().level().getWaypointManager().changeVisibility(this.getHandle(), waypoint); // Canvas - region threading
  
          ChunkMap.TrackedEntity entry = other.moonrise$getTrackedEntity(); // Folia - region threading
          if (entry != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(other) && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.getHandle()) && !entry.seenBy.contains(this.getHandle().connection)) { // Canvas - fix folia visibility api

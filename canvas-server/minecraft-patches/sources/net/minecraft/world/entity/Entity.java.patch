@@ -703,7 +703,7 @@
      }
  
      public @Nullable Component belowNameDisplay() {
-@@ -7289,6 +_,19 @@
+@@ -7288,6 +_,19 @@
  
          return box;
      }

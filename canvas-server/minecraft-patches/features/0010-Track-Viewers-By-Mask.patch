@@ -135,12 +135,18 @@ index 0dae2ed7dd0e677aedd98936de283b04649633a2..d1c80482f11bc35045a7a3cd0d24d93e
              final int idx = type.ordinal();
              final ReferenceList<ServerPlayer> list = this.players[idx];
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index d85a4d4bc7d8e26f4b791969cde1bb2eaa51af4d..4088a7e94964ecd0990f0556efc2cfca8addf754 100644
+index d85a4d4bc7d8e26f4b791969cde1bb2eaa51af4d..445852c86d3e868ae33408dd2c408c16aebd0ef0 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -427,8 +427,8 @@ public final class RegionizedPlayerChunkLoader {
+@@ -426,9 +426,14 @@ public final class RegionizedPlayerChunkLoader {
+         };
  
          private void canvas$wakeChunk(final long chunkKey) {
++            // Canvas start - optimize waypoints
++            if (this.player.canvas$waypoints != null) {
++                this.player.canvas$waypoints.chunkSent(chunkKey);
++            }
++            // Canvas end - optimize waypoints
              final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
 -            if (worldData != null && worldData.world == this.world) {
 -                worldData.getNearbyPlayers().canvas$wakeChunk(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey));
@@ -461,10 +467,10 @@ index b17d1066a99f4fb2987d83bf1375e5a4e71a6e55..bade9c1ac7712abf7d93c5db35b18a9b
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index f37e50b9b08ab982430b5f9a7f176f497fdce368..0930e371364ef94463cb9c0077bebff57b284e4b 100644
+index 5a217a63d2d2674f8b441ae2d16c7207246ddcb2..9ca367f30f075e62269cb9661d5b2b8c4f234409 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -519,6 +519,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -516,6 +516,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.isRealPlayer;
      }
  
@@ -477,12 +483,12 @@ index f37e50b9b08ab982430b5f9a7f176f497fdce368..0930e371364ef94463cb9c0077bebff5
      public final void moonrise$setRealPlayer(final boolean real) {
          this.isRealPlayer = real;
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 70a9b618cfcef8c6da661e92798c9d3e686cd859..eee580b34fbc353422463365a190ff8ee4ec0db5 100644
+index 800c202ed7bc9a5010cebf820691c1bb8371c762..ef051f5291dcd574c87548a11246637f44de398e 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -7241,6 +7241,7 @@ public abstract class Entity
-         if (posChanged) {
+@@ -7242,6 +7242,7 @@ public abstract class Entity
          // Folia end - region threading
+             final Vec3 oldPosition = this.position; // Canvas - region threading
              this.position = new Vec3(x, y, z);
 +            if (this instanceof ServerPlayer player && player.canvas$viewerSlots != null) player.canvas$viewerSlots.move(player.canvas$viewerSlot, x, y, z); // Canvas - track viewers by mask
              int fx = Mth.floor(x);

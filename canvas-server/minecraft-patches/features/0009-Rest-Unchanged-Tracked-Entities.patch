@@ -578,7 +578,7 @@ index aa589c40b55d534bee559c69f5fbe227711630b2..7fd53b68b8d408257fffa23d51d2ca16
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
      ) {
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index fc79c9736dbc6763ab122506638b61cf0ad236b9..70a9b618cfcef8c6da661e92798c9d3e686cd859 100644
+index 28c20b247dcbe396d6d3f4b9dbe977add557df18..800c202ed7bc9a5010cebf820691c1bb8371c762 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
 @@ -6395,6 +6395,8 @@ public abstract class Entity
