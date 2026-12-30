@@ -102,15 +102,15 @@
 +    // Canvas end - optimize entity activation
 +
 +    // Canvas start - optimize pushing
-+    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
++    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into,
 +                                              final int maxCramming, final int maxCollisions) {
-+        return this.allEntities.canvas$getPushableEntities(except, box, into, predicate, maxCramming, maxCollisions);
++        return this.allEntities.canvas$getPushableEntities(except, box, into, maxCramming, maxCollisions);
 +    }
 +    // Canvas end - optimize pushing
  
      private static final class BasicEntityList<E extends Entity> {
  
-@@ -516,6 +_,127 @@
+@@ -516,6 +_,132 @@
                  this.entitiesBySection[sectionIndex] = null;
              }
          }
@@ -178,7 +178,7 @@
 +        // Canvas end - optimize item merging
 +
 +        // Canvas start - optimize pushing
-+        public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
++        public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into,
 +                                                  final int maxCramming, final int maxCollisions) {
 +            if (this.count == 0) {
 +                return false;
@@ -199,6 +199,7 @@
 +            final int max = Math.clamp(Mth.floor(box.maxY + 0.0) >> 4, minSection, maxSection);
 +
 +            final BasicEntityList<Entity>[] entitiesBySection = this.entitiesBySection;
++            Predicate<Entity> predicate = null;
 +
 +            for (int section = min; section <= max; ++section) {
 +                final BasicEntityList<Entity> list = entitiesBySection[section - minSection];
@@ -216,7 +217,11 @@
 +                        continue;
 +                    }
 +
-+                    if (predicate != null && !predicate.test(entity)) {
++                    if (predicate == null) {
++                        predicate = net.minecraft.world.entity.EntitySelector.pushableBy(except);
++                    }
++
++                    if (!predicate.test(entity)) {
 +                        continue;
 +                    }
 +

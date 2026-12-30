@@ -128,7 +128,7 @@
 +    // Canvas end - optimize item merging
 +
 +    // Canvas start - optimize pushing
-+    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate,
++    public boolean canvas$getPushableEntities(final Entity except, final AABB box, final List<Entity> into,
 +                                              final int maxCramming, final int maxCollisions) {
 +        final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
 +        final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
@@ -161,7 +161,7 @@
 +                            continue;
 +                        }
 +
-+                        if (chunk.canvas$getPushableEntities(except, box, into, predicate, maxCramming, maxCollisions)) {
++                        if (chunk.canvas$getPushableEntities(except, box, into, maxCramming, maxCollisions)) {
 +                            return true;
 +                        }
 +                    }
