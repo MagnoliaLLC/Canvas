@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/material/FlowingFluid.java
 +++ b/net/minecraft/world/level/material/FlowingFluid.java
-@@ -337,30 +_,142 @@
+@@ -337,30 +_,136 @@
          final LevelReader level, final BlockPos pos, final int pass, final Direction from, final BlockState state, final FlowingFluid.SpreadContext context
      ) {
          int lowest = 1000;
@@ -42,8 +42,7 @@
 +            if (!this.canPassThrough(level, pos, state, direction, testPos, testState, testFluidState)) {
 +                continue;
 +            }
-+            long visitKey = encodeSlopeNode(testPos, direction.getOpposite());
-+            if (visited.add(visitKey)) {
++            if (visited.add(testPos.asLong())) { // Canvas - optimize fluid
 +                queue.add(testPos.asLong(), pass, direction.getOpposite(), testState);
 +            }
 +        }
@@ -76,8 +75,7 @@
 +                    continue;
                  }
 +
-+                long visitKey = encodeSlopeNode(testPos, direction.getOpposite());
-+                if (visited.add(visitKey)) {
++                if (visited.add(testPos.asLong())) { // Canvas - optimize fluid - a later visit is never nearer
 +                    queue.add(testPos.asLong(), currentPass + 1, direction.getOpposite(), nextTestState);
 +                } // Leaf end - optimize fluid spread
              }
@@ -86,10 +84,6 @@
          return lowest;
      }
 +    // Leaf start - optimize fluid spread
-+
-+    private static long encodeSlopeNode(final BlockPos pos, final Direction from) {
-+        return ((pos.getX() & 67108863L) << 38) | ((pos.getZ() & 67108863L) << 12) | (from.ordinal() & 0x0F);
-+    }
 +
 +    public static class SlopeDistanceNodeDeque {
 +        private long[] positions;
