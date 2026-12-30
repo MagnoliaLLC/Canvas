@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
-@@ -27,22 +_,19 @@
+@@ -27,22 +_,22 @@
  public class WalkNodeEvaluator extends NodeEvaluator {
      public static final double SPACE_BETWEEN_WALL_POSTS = 0.5;
      private static final double DEFAULT_MOB_JUMP_HEIGHT = 1.125;
@@ -11,7 +11,10 @@
      @Override
      public void prepare(final PathNavigationRegion level, final Mob entity) {
          super.prepare(level, entity);
-+        this.canvas$mobJumpHeight = Math.max(1.125, entity.maxUpStep()); // Canvas - optimize pathfinding
++        // Canvas start - optimize pathfinding
++        this.canvas$mobMaxUpStep = entity.maxUpStep();
++        this.canvas$mobJumpHeight = Math.max(1.125, this.canvas$mobMaxUpStep);
++        // Canvas end - optimize pathfinding
          entity.onPathfindingStart();
      }
  
@@ -25,10 +28,43 @@
      }
  
      @Override
-@@ -265,8 +_,10 @@
+@@ -117,7 +_,7 @@
+         PathType blockPathTypeAbove = this.getCachedPathType(pos.x, pos.y + 1, pos.z);
+         PathType blockPathTypeCurrent = this.getCachedPathType(pos.x, pos.y, pos.z);
+         if (this.mob.getPathfindingMalus(blockPathTypeAbove) >= 0.0F && blockPathTypeCurrent != PathType.STICKY) {
+-            jumpSize = Mth.floor(Math.max(1.0F, this.mob.maxUpStep()));
++            jumpSize = Mth.floor(Math.max(1.0F, this.canvas$mobMaxUpStep)); // Canvas - optimize pathfinding
+         }
+ 
+         double posHeight = this.getFloorLevel(new BlockPos(pos.x, pos.y, pos.z));
+@@ -201,10 +_,21 @@
+     }
+ 
+     protected double getFloorLevel(final BlockPos pos) {
++        // Canvas start - optimize pathfinding
++        final long key = pos.asLong();
++        final double known = this.canvas$scratch.floorLevels.get(key);
++        if (!Double.isNaN(known)) {
++            return known;
++        }
++        // Canvas end - optimize pathfinding
+         BlockGetter level = this.currentContext.level();
+-        return (this.canFloat() || this.isAmphibious()) && level.getFluidState(pos).is(FluidTags.ENTITY_FLOATABLE)
++        final double floorLevel = (this.canFloat() || this.isAmphibious()) && level.getFluidState(pos).is(FluidTags.ENTITY_FLOATABLE) // Canvas - optimize pathfinding
+             ? pos.getY() + 0.5
+             : getFloorLevel(level, pos);
++        // Canvas start - optimize pathfinding
++        this.canvas$scratch.floorLevels.put(key, floorLevel);
++        return floorLevel;
++        // Canvas end - optimize pathfinding
+     }
+ 
+     public static double getFloorLevel(final BlockGetter level, final BlockPos pos) {
+@@ -265,8 +_,11 @@
          }
      }
  
++    private float canvas$mobMaxUpStep; // Canvas - optimize pathfinding
 +    private double canvas$mobJumpHeight; // Canvas - optimize pathfinding
 +
      private double getMobJumpHeight() {

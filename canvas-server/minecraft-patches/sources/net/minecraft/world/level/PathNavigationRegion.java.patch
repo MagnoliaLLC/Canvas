@@ -1,0 +1,68 @@
+--- a/net/minecraft/world/level/PathNavigationRegion.java
++++ b/net/minecraft/world/level/PathNavigationRegion.java
+@@ -27,7 +_,7 @@
+     protected final int centerX;
+     protected final int centerZ;
+     protected final ChunkAccess[][] chunks;
+-    protected boolean allEmpty;
++    // Canvas - optimize pathfinding
+     protected final Level level;
+     private final Supplier<Holder<Biome>> plains;
+ 
+@@ -39,25 +_,19 @@
+         int xc2 = SectionPos.blockToSectionCoord(end.getX());
+         int zc2 = SectionPos.blockToSectionCoord(end.getZ());
+         this.chunks = new ChunkAccess[xc2 - this.centerX + 1][zc2 - this.centerZ + 1];
+-        ChunkSource chunkSource = level.getChunkSource();
+-        this.allEmpty = true;
+-
+-        for (int xc = this.centerX; xc <= xc2; xc++) {
+-            for (int zc = this.centerZ; zc <= zc2; zc++) {
+-                this.chunks[xc - this.centerX][zc - this.centerZ] = chunkSource.getChunkNow(xc, zc);
+-            }
+-        }
+-
+-        for (int xc = SectionPos.blockToSectionCoord(start.getX()); xc <= SectionPos.blockToSectionCoord(end.getX()); xc++) {
+-            for (int zc = SectionPos.blockToSectionCoord(start.getZ()); zc <= SectionPos.blockToSectionCoord(end.getZ()); zc++) {
+-                ChunkAccess chunk = this.chunks[xc - this.centerX][zc - this.centerZ];
+-                if (chunk != null && !chunk.isYSpaceEmpty(start.getY(), end.getY())) {
+-                    this.allEmpty = false;
+-                    return;
+-                }
+-            }
+-        }
+-    }
++        // Canvas - optimize pathfinding - chunks are looked up as the search reaches them
++    }
++
++    // Canvas start - optimize pathfinding
++    private @Nullable ChunkAccess canvas$chunkAt(final int xc, final int zc) {
++        ChunkAccess chunk = this.chunks[xc][zc];
++        if (chunk == null) {
++            chunk = this.level.getChunkSource().getChunkNow(this.centerX + xc, this.centerZ + zc);
++            this.chunks[xc][zc] = chunk;
++        }
++        return chunk;
++    }
++    // Canvas end - optimize pathfinding
+ 
+     private ChunkAccess getChunk(final BlockPos pos) {
+         return this.getChunk(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
+@@ -67,7 +_,7 @@
+         int xc = chunkX - this.centerX;
+         int zc = chunkZ - this.centerZ;
+         if (xc >= 0 && xc < this.chunks.length && zc >= 0 && zc < this.chunks[xc].length) { // Paper - if this changes, update getChunkIfLoaded below
+-            ChunkAccess chunk = this.chunks[xc][zc];
++            ChunkAccess chunk = this.canvas$chunkAt(xc, zc); // Canvas - optimize pathfinding
+             return chunk != null ? chunk : new EmptyLevelChunk(this.level, new ChunkPos(chunkX, chunkZ), this.plains.get());
+         } else {
+             return new EmptyLevelChunk(this.level, new ChunkPos(chunkX, chunkZ), this.plains.get());
+@@ -82,7 +_,7 @@
+         int zz = z - this.centerZ;
+ 
+         if (xx >= 0 && xx < this.chunks.length && zz >= 0 && zz < this.chunks[xx].length) {
+-            return this.chunks[xx][zz];
++            return this.canvas$chunkAt(xx, zz); // Canvas - optimize pathfinding
+         }
+         return null;
+     }

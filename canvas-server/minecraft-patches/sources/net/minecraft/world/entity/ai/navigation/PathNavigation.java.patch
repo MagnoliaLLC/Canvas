@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -177,6 +_,7 @@
+                 !this.mob.level().getWorldBorder().isWithinBounds(possibleTarget) || // Paper - don't path out of world border
+                 // thread check before event call as to not pass out of region targets to the event
+                 !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.mob.level(), possibleTarget) ||
++                com.destroystokyo.paper.event.entity.EntityPathfindEvent.getHandlerList().getRegisteredListeners().length != 0 && // Canvas - skip event if no listeners
+                 !new com.destroystokyo.paper.event.entity.EntityPathfindEvent(this.mob.getBukkitEntity(), org.bukkit.craftbukkit.util.CraftLocation.toBukkit(possibleTarget, this.mob.level()), target == null ? null : target.getBukkitEntity()).callEvent()
+             ) {
+             // Canvas end - region threading
