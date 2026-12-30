@@ -5,7 +5,7 @@ Subject: [PATCH] Extended View Distance
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index e7ec691153e119742c418827299eb7b8d7f42bd7..e939ce26467400fdce4626d6e1b27cdffbd75045 100644
+index e934c67145c46496c6da48a5ec5f7870b3c8dd76..9e6ac882b26934b19b43bce3ffe870cbdda5358b 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 @@ -3376,6 +3376,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa

@@ -1,0 +1,11 @@
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
+@@ -821,7 +_,7 @@
+ 
+     @Override
+     public boolean isVisibleByDefault() {
+-        return this.getHandle().visibleByDefault;
++        return this.getHandleRaw().visibleByDefault; // Canvas - fix folia visibility api
+     }
+ 
+     @Override

@@ -9,6 +9,24 @@
      }
  
      private boolean resetVisibility(org.bukkit.entity.Entity entity, boolean visible) {
+@@ -2029,7 +_,7 @@
+     private void untrackAndHideEntity(org.bukkit.entity.Entity entity) {
+         // Remove this entity from the hidden player's EntityTrackerEntry
+         // Paper start
+-        Entity other = ((CraftEntity) entity).getHandle();
++        Entity other = ((CraftEntity) entity).getHandleRaw(); // Canvas - fix folia visibility api
+         unregisterEntity(other);
+ 
+         server.getPluginManager().callEvent(new PlayerHideEntityEvent(this, entity));
+@@ -2082,7 +_,7 @@
+ 
+     private void trackAndShowEntity(org.bukkit.entity.Entity entity) {
+         ChunkMap tracker = this.getHandle().level().getChunkSource().chunkMap;
+-        Entity other = ((CraftEntity) entity).getHandle();
++        Entity other = ((CraftEntity) entity).getHandleRaw(); // Canvas - fix folia visibility api
+ 
+         ChunkMap.TrackedEntity entry = other.moonrise$getTrackedEntity(); // Folia - region threading
+         if (entry != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(other) && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.getHandle()) && !entry.seenBy.contains(this.getHandle().connection)) { // Canvas - fix folia visibility api
 @@ -2167,6 +_,7 @@
      // Paper end
  
