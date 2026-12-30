@@ -190,7 +190,7 @@
  
      // CraftBukkit start - add a world/entity limited version
      public void broadcastAll(Packet packet, net.minecraft.world.entity.player.Player entityhuman) {
-@@ -1036,6 +_,44 @@
+@@ -1036,6 +_,54 @@
          return this.playersByName.get(name.toLowerCase(java.util.Locale.ROOT)); // Spigot
      }
  
@@ -209,9 +209,19 @@
 +        final ServerLevel world,
 +        final Packet<?> packet
 +    ) {
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world == world && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4);
++        final Iterable<ServerPlayer> players = local ? worldData.getNearbyPlayers().getPlayersByBlock(
++            net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(z),
++            range <= 32.0 ? ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_REALLY_REALLY_SMALL : ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
++        ) : world.players();
++        if (players == null) {
++            return;
++        }
++
 +        final double rangeSq = range * range;
 +        final org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
-+        for (final ServerPlayer player : world.players()) {
++        for (final ServerPlayer player : players) {
 +            if (player == except) {
 +                continue;
 +            }
