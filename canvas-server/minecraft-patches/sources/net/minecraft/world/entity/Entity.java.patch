@@ -78,11 +78,20 @@
                  this.clearFire();
              }
  
-@@ -1632,13 +_,14 @@
+@@ -1632,13 +_,23 @@
      }
  
      protected BlockPos getOnPos(final float offset) {
 -        if (this.mainSupportingBlockPos.isPresent() && this.level().getChunkIfLoadedImmediately(this.mainSupportingBlockPos.get()) != null) { // Paper - ensure no loads
++        // Canvas start - reduce chunk lookups
++        final BlockPos supportingPos = this.mainSupportingBlockPos.orElse(null);
++        if (supportingPos != null
++            && supportingPos.getY() == Mth.floor(this.position.y - offset)
++            && supportingPos.getX() == Mth.floor(this.position.x)
++            && supportingPos.getZ() == Mth.floor(this.position.z)) {
++            return supportingPos;
++        }
++        // Canvas end - reduce chunk lookups
 +        net.minecraft.world.level.chunk.LevelChunk chunk; // Canvas - reduce chunk lookups
 +        if (this.mainSupportingBlockPos.isPresent() && (chunk = this.level().getChunkIfLoaded(this.mainSupportingBlockPos.get())) != null) { // Paper - ensure no loads // Canvas - reduce chunk lookups
              BlockPos getOnPos = this.mainSupportingBlockPos.get();
@@ -586,7 +595,7 @@
      }
  
      public boolean isPassenger() {
-@@ -3964,11 +_,11 @@
+@@ -3964,11 +_,12 @@
      }
  
      public boolean getSharedFlag(final @Entity.Flags int flag) {
@@ -597,6 +606,7 @@
      public void setSharedFlag(final @Entity.Flags int flag, final boolean value) {
 -        byte currentValue = this.entityData.get(DATA_SHARED_FLAGS_ID);
 +        byte currentValue = (byte)this.entityData.canvas$getNumber(DATA_SHARED_FLAGS_ID); // Canvas - optimize synced data reads
++        if ((currentValue & 1 << flag) != 0 == value) return; // Canvas - optimize synced data reads
          if (value) {
              this.entityData.set(DATA_SHARED_FLAGS_ID, (byte)(currentValue | 1 << flag));
          } else {
