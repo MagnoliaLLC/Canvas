@@ -197,6 +197,37 @@
      }
  
      public boolean isLookingAtMe(
+@@ -2304,11 +_,7 @@
+         Vec3 look = target.getViewVector(1.0F).normalize();
+ 
+         for (double gazeHeight : gazeHeights) {
+-            Vec3 dir = new Vec3(this.getX() - target.getX(), gazeHeight - target.getEyeY(), this.getZ() - target.getZ());
+-            double dist = dir.length();
+-            dir = dir.normalize();
+-            double dot = look.dot(dir);
+-            if (dot > 1.0 - coneSize / (adjustForDistance ? dist : 1.0)
++            if (this.canvas$isInGaze(target, look, coneSize, adjustForDistance, gazeHeight) // Canvas - optimize entity lookups
+                 && target.hasLineOfSight(
+                     this, seeThroughTransparentBlocks ? ClipContext.Block.VISUAL : ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, gazeHeight
+                 )) {
+@@ -2319,6 +_,17 @@
+         return false;
+     }
+ 
++    // Canvas start - optimize entity lookups
++    // if the target looks this way, whatever is in between
++    protected final boolean canvas$isInGaze(final LivingEntity target, final Vec3 look, final double coneSize, final boolean adjustForDistance, final double gazeHeight) {
++        Vec3 dir = new Vec3(this.getX() - target.getX(), gazeHeight - target.getEyeY(), this.getZ() - target.getZ());
++        double dist = dir.length();
++        dir = dir.normalize();
++        double dot = look.dot(dir);
++        return dot > 1.0 - coneSize / (adjustForDistance ? dist : 1.0);
++    }
++    // Canvas end - optimize entity lookups
++
+     @Override
+     public int getMaxFallDistance() {
+         return this.getComfortableFallDistance(0.0F);
 @@ -2703,7 +_,7 @@
      }
  

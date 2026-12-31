@@ -262,7 +262,7 @@
          }
          // Paper end - Add BlockBreakProgressUpdateEvent
 -        for (ServerPlayer player : this.server.getPlayerList().getPlayers()) {
-+        for (ServerPlayer player : getLocalPlayers()) { // Canvas - use getLocalPlayers - if they are out of region, who the fuck cares
++        for (final ServerPlayer player : this.moonrise$getNearbyPlayers().canvas$within(blockPos.getX(), blockPos.getY(), blockPos.getZ(), 32.0)) { // Canvas - optimize entity lookups
              if (player.level() == this && player.getId() != id) {
                  double xd = blockPos.getX() - player.getX();
                  double yd = blockPos.getY() - player.getY();
@@ -322,6 +322,15 @@
                  new ClientboundLevelEventPacket(type, pos, data, false)
              );
      }
+@@ -2184,7 +_,7 @@
+         Optional<ParticleOptions> explosionParticle = Optional.ofNullable(explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles);
+         Optional<Holder<SoundEvent>> effectiveExplosionSound = source != null && source.isSilent() ? Optional.empty() : Optional.ofNullable(explosionSound);
+ 
+-        for (ServerPlayer player : this.getLocalPlayers()) { // Folia - region threading
++        for (ServerPlayer player : this.moonrise$getNearbyPlayers().canvas$within(center.x, center.y, center.z, 64.0)) { // Folia - region threading // Canvas - optimize entity lookups
+             if (player.distanceToSqr(center) < 4096.0) {
+                 player.connection.send(new ClientboundExplodePacket(center, r, blockCount, explosionParticle, effectiveExplosionSound, blockParticles));
+             }
 @@ -2184,13 +_,13 @@
                  if (this.doBlockEvent(eventData)) {
                      this.server
@@ -338,7 +347,20 @@
                              new ClientboundBlockEventPacket(eventData.pos(), eventData.block(), eventData.paramA(), eventData.paramB())
                          );
                  }
-@@ -2916,6 +_,7 @@
+@@ -2523,7 +_,11 @@
+         final double zSpeed,
+         final ClientboundLevelParticlesPacket.RandomizationType randomizationType
+     ) {
+-        return this.sendParticlesSource(this.getLocalPlayers(), sender, particle, overrideLimiter, alwaysShow, x, y, z, count, xDist, yDist, zDist, xSpeed, ySpeed, zSpeed, randomizationType); // Folia - region threading
++        // Canvas start - optimize entity lookups
++        // the range is measured from the middle of the block the player is in
++        final java.util.List<ServerPlayer> receivers = this.moonrise$getNearbyPlayers().canvas$within(x, y, z, (overrideLimiter ? 512.0 : 32.0) + 1.0);
++        return this.sendParticlesSource(receivers, sender, particle, overrideLimiter, alwaysShow, x, y, z, count, xDist, yDist, zDist, xSpeed, ySpeed, zSpeed, randomizationType); // Folia - region threading
++        // Canvas end - optimize entity lookups
+     }
+ 
+     public <T extends ParticleOptions> int sendParticlesSource(
+@@ -2952,6 +_,7 @@
  
          if (false) { TickingBlockEntity ticker = null; // Folia - region threading
              BlockPos blockPos = ticker.getPos();

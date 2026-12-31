@@ -1,5 +1,28 @@
 --- a/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
 +++ b/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
+@@ -41,6 +_,22 @@
+         return this;
+     }
+ 
++    // Canvas start - optimize entity lookups
++    // nobody this far from the targeter or farther passes, negative if somebody may
++    public double canvas$reach() {
++        if (this.range <= 0.0 || this.testInvisible && net.minecraft.world.item.component.MobVisibility.canvas$extendsRange) {
++            return -1.0;
++        }
++        return Math.max(this.range, MIN_VISIBILITY_DISTANCE_FOR_INVISIBLE_TARGET) + 1.0;
++    }
++
++    // the same for how far somebody is from a position the targeter isn't at, without one anybody may pass
++    public double canvas$reach(final @Nullable LivingEntity targeter, final double x, final double y, final double z) {
++        final double reach = this.canvas$reach();
++        return targeter == null || reach < 0.0 ? -1.0 : reach + Math.sqrt(targeter.distanceToSqr(x, y, z));
++    }
++    // Canvas end - optimize entity lookups
++
+     public TargetingConditions ignoreLineOfSight() {
+         this.checkLineOfSight = false;
+         return this;
 @@ -60,6 +_,14 @@
          if (targeter == target) {
              return false;

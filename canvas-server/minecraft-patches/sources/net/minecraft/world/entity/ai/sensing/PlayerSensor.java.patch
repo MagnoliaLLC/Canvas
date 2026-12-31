@@ -12,7 +12,7 @@
 -            .collect(Collectors.toList());
 +        // Canvas start - remove streams
 +        it.unimi.dsi.fastutil.objects.ObjectArrayList<Player> players = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
-+        for (Player player : level.getLocalPlayers()) { // Folia - region threading
++        for (Player player : level.moonrise$getNearbyPlayers().canvas$within(body.getX(), body.getY(), body.getZ(), this.getFollowDistance(body))) { // Folia - region threading // Canvas - optimize entity lookups
 +            if (EntitySelector.NO_SPECTATORS.test(player) &&
 +                body.closerThan(player, this.getFollowDistance(body))) {
 +                players.add(player);

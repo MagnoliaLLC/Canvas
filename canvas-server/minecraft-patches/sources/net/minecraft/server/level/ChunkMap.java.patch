@@ -87,6 +87,25 @@
                  // Paper end - PlayerNaturallySpawnCreaturesEvent
                  return true;
              }
+@@ -765,13 +_,11 @@
+     public boolean anyPlayerCloseEnoughTo(final BlockPos pos, final int maxDistance) {
+         Vec3 target = new Vec3(pos);
+ 
+-        for (ServerPlayer player : this.level.getLocalPlayers()) { // Folia - region threading
+-            if (this.playerIsCloseEnoughTo(player, target, maxDistance)) {
+-                return true;
+-            }
+-        }
+-
+-        return false;
++        // Canvas start - optimize entity lookups
++        return this.level.moonrise$getNearbyPlayers().canvas$anyWithin(
++            target.x, target.y, target.z, maxDistance + 1.0, player -> this.playerIsCloseEnoughTo(player, target, maxDistance)
++        );
++        // Canvas end - optimize entity lookups
+     }
+ 
+     private boolean anyPlayerCloseEnoughForSpawningInternal(final ChunkPos pos) {
 @@ -783,19 +_,15 @@
          double blockRange; // Paper - use from event
          // Spigot end

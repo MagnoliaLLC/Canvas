@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/ai/goal/target/DefendVillageTargetGoal.java
++++ b/net/minecraft/world/entity/ai/goal/target/DefendVillageTargetGoal.java
+@@ -28,7 +_,7 @@
+         AABB grow = this.golem.getBoundingBox().inflate(10.0, 8.0, 10.0);
+         ServerLevel level = getServerLevel(this.golem);
+         List<? extends LivingEntity> villagers = level.getNearbyEntities(Villager.class, this.attackTargeting, this.golem, grow);
+-        List<Player> players = level.getNearbyPlayers(this.attackTargeting, this.golem, grow);
++        List<Player> players = villagers.isEmpty() ? List.of() : level.getNearbyPlayers(this.attackTargeting, this.golem, grow); // Canvas - optimize entity lookups - nobody to ask about them
+ 
+         for (LivingEntity livingEntity : villagers) {
+             Villager villager = (Villager)livingEntity;

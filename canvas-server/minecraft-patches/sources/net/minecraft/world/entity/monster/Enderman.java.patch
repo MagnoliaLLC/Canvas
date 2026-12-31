@@ -1,0 +1,32 @@
+--- a/net/minecraft/world/entity/monster/Enderman.java
++++ b/net/minecraft/world/entity/monster/Enderman.java
+@@ -225,6 +_,7 @@
+     private boolean isBeingStaredBy(final Player player) {
+         // Paper start - EndermanAttackPlayerEvent
+         final boolean shouldAttack = this.isBeingStaredBy0(player);
++        if (com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent.getHandlerList().getRegisteredListeners().length == 0) return shouldAttack; // Canvas - skip event if no listeners
+         final com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent event = new com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent((org.bukkit.entity.Enderman) getBukkitEntity(), (org.bukkit.entity.Player) player.getBukkitEntity());
+         event.setCancelled(!shouldAttack);
+         return event.callEvent();
+@@ -577,7 +_,20 @@
+ 
+         @Override
+         public boolean canUse() {
+-            this.pendingTarget = getServerLevel(this.enderman).getNearestPlayer(this.startAggroTargetConditions.range(this.getFollowDistance()), this.enderman);
++            // Canvas start - optimize entity lookups
++            final ServerLevel level = getServerLevel(this.enderman);
++            final TargetingConditions conditions = this.startAggroTargetConditions.range(this.getFollowDistance());
++            if (com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent.getHandlerList().getRegisteredListeners().length == 0
++                && this.enderman.getPersistentAngerTarget() == null && !this.enderman.isAngryAtAllPlayers(level)) {
++                // only somebody looking at it can be the one, few do
++                this.pendingTarget = level.moonrise$getNearbyPlayers().canvas$nearest(
++                    this.enderman.getX(), this.enderman.getY(), this.enderman.getZ(), conditions.canvas$reach(),
++                    player -> this.enderman.canvas$isInGaze(player, player.getViewVector(1.0F).normalize(), 0.025, true, this.enderman.getEyeY()) && conditions.test(level, this.enderman, player)
++                );
++                return this.pendingTarget != null;
++            }
++            this.pendingTarget = level.getNearestPlayer(conditions, this.enderman);
++            // Canvas end - optimize entity lookups
+             return this.pendingTarget != null;
+         }
+ 

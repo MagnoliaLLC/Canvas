@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
-@@ -67,57 +_,290 @@
+@@ -67,57 +_,287 @@
          final int spawnableChunkCount, final ServerLevel level, final NaturalSpawner.ChunkGetter chunkGetter, final LocalMobCapCalculator localMobCapCalculator
      ) {
          // Paper start - Optional per player mob spawns
@@ -233,16 +233,13 @@
 +        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = worldData.getNearbyPlayers();
 +        for (final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> byChunk : chunkCounts) {
 +            for (final it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<int[]> entry : byChunk.long2ObjectEntrySet()) {
-+                final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> inRange = nearbyPlayers.getPlayersByChunk(
-+                    ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey()), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
-+                );
-+                if (inRange == null) {
++                final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = nearbyPlayers.getChunk(ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey()));
++                if (near == null) {
 +                    continue;
 +                }
 +                final int[] counts = entry.getValue();
-+                final net.minecraft.server.level.ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
-+                for (int i = 0, len = inRange.size(); i < len; i++) {
-+                    final int[] playerCounts = backingSet[i].mobCounts;
++                for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
++                    final int[] playerCounts = near.canvas$player(slot).mobCounts;
 +                    for (int category = 0; category < counts.length; ++category) {
 +                        playerCounts[category] += counts[category];
 +                    }
@@ -543,36 +540,42 @@
                                  if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
                                      groupData = mob.finalizeSpawn(
                                          level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.NATURAL, groupData
-@@ -346,6 +_,33 @@
+@@ -346,6 +_,39 @@
          }
      }
  
 +    // Canvas start - cheaper nearest player check for spawning
++    // the distance is only compared with 24 blocks and with despawn distances, so nearer than all of those is near enough
++    private static final double canvas$TOO_CLOSE_SQR = 576.0; // see isRightDistanceToPlayerAndSpawnPoint
++    private static final double canvas$NEAR_ENOUGH_SQR = Mth.square((double) java.util.Arrays.stream(MobCategory.values()).mapToInt(MobCategory::getDespawnDistance).min().orElseThrow());
++
 +    private static double canvas$nearestPlayerDistanceSqr(
 +        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, final double x, final double y, final double z
 +    ) {
++        // has everyone within 32 blocks
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType type = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_REALLY_REALLY_SMALL;
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = regionizedWorldData.getNearbyPlayers().getChunk(Mth.floor(x) >> 4, Mth.floor(z) >> 4);
 +        double nearest = -1.0;
-+        for (final net.minecraft.server.level.ServerPlayer player : regionizedWorldData.getLocalPlayers()) {
-+            if (player.isSpectator()) {
-+                continue;
-+            }
-+
-+            final double dx = player.getX() - x;
-+            final double dy = player.getY() - y;
-+            final double dz = player.getZ() - z;
-+            final double distance = dx * dx + dy * dy + dz * dz;
-+            if (nearest == -1.0 || distance < nearest) {
-+                nearest = distance;
-+                if (distance <= 576.0) {
-+                    // see isRightDistanceToPlayerAndSpawnPoint
-+                    break;
-+                }
++        for (int slot = near == null ? -1 : near.canvas$next(type, 0); slot != -1; slot = near.canvas$next(type, slot + 1)) {
++            nearest = canvas$nearerDistanceSqr(near.canvas$player(slot), x, y, z, nearest);
++            if (nearest != -1.0 && nearest <= canvas$TOO_CLOSE_SQR) {
++                return nearest;
 +            }
 +        }
++        if (nearest != -1.0 && nearest <= canvas$NEAR_ENOUGH_SQR) {
++            return nearest;
++        }
 +
++        for (final net.minecraft.server.level.ServerPlayer player : regionizedWorldData.getLocalPlayers()) {
++            nearest = canvas$nearerDistanceSqr(player, x, y, z, nearest);
++        }
 +        return nearest;
 +    }
 +
++    private static double canvas$nearerDistanceSqr(final net.minecraft.server.level.ServerPlayer player, final double x, final double y, final double z, final double nearest) {
++        final double distance = player.distanceToSqr(x, y, z);
++        return (nearest == -1.0 || distance < nearest) && !player.isSpectator() ? distance : nearest;
++    }
 +    // Canvas end - cheaper nearest player check for spawning
      private static boolean isRightDistanceToPlayerAndSpawnPoint(
          final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr

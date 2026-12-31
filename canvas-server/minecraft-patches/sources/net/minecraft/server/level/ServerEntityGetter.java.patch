@@ -1,5 +1,48 @@
 --- a/net/minecraft/server/level/ServerEntityGetter.java
 +++ b/net/minecraft/server/level/ServerEntityGetter.java
+@@ -15,18 +_,39 @@
+ public interface ServerEntityGetter extends EntityGetter {
+     ServerLevel getLevel();
+ 
++    // Canvas start - optimize entity lookups
++    @Override
++    default @Nullable Player getNearestPlayer(final double x, final double y, final double z, final double range, final java.util.function.@Nullable Predicate<Entity> predicate) {
++        return this.getLevel().moonrise$getNearbyPlayers().canvas$nearest(x, y, z, range, predicate);
++    }
++
++    @Override
++    default boolean hasNearbyAlivePlayerThatAffectsSpawning(final double x, final double y, final double z, final double range) {
++        return this.getLevel().moonrise$getNearbyPlayers().canvas$anyWithin(x, y, z, range < 0.0 ? Double.POSITIVE_INFINITY : range, net.minecraft.world.entity.EntitySelector.PLAYER_AFFECTS_SPAWNING);
++    }
++
++    @Override
++    default boolean hasNearbyAlivePlayer(final double x, final double y, final double z, final double range) {
++        return this.getLevel().moonrise$getNearbyPlayers().canvas$anyWithin(x, y, z, range < 0.0 ? Double.POSITIVE_INFINITY : range, player -> !player.isSpectator() && player.isAlive());
++    }
++
++    private @Nullable Player canvas$getNearestPlayer(final TargetingConditions targetConditions, final @Nullable LivingEntity source, final double x, final double y, final double z, final double range) {
++        return this.getLevel().moonrise$getNearbyPlayers().canvas$nearest(x, y, z, range, player -> targetConditions.test(this.getLevel(), source, player));
++    }
++    // Canvas end - optimize entity lookups
++
+     default @Nullable Player getNearestPlayer(final TargetingConditions targetConditions, final LivingEntity source) {
+-        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, source, source.getX(), source.getY(), source.getZ()); // Folia - region threading
++        return this.canvas$getNearestPlayer(targetConditions, source, source.getX(), source.getY(), source.getZ(), targetConditions.canvas$reach()); // Folia - region threading // Canvas - optimize entity lookups
+     }
+ 
+     default @Nullable Player getNearestPlayer(
+         final TargetingConditions targetConditions, final LivingEntity source, final double x, final double y, final double z
+     ) {
+-        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, source, x, y, z); // Folia - region threading
++        return this.canvas$getNearestPlayer(targetConditions, source, x, y, z, targetConditions.canvas$reach(source, x, y, z)); // Folia - region threading // Canvas - optimize entity lookups
+     }
+ 
+     default @Nullable Player getNearestPlayer(final TargetingConditions targetConditions, final double x, final double y, final double z) {
+-        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, null, x, y, z); // Folia - region threading
++        return this.canvas$getNearestPlayer(targetConditions, null, x, y, z, -1.0); // Folia - region threading // Canvas - optimize entity lookups
+     }
+ 
+     default <T extends LivingEntity> @Nullable T getNearestEntity(
 @@ -54,9 +_,11 @@
          LivingEntity nearestEntity = null;
  
@@ -30,3 +73,19 @@
                      best = dist;
                      result = entity;
                  }
+@@ -107,8 +_,14 @@
+ 
+     default List<Player> getNearbyPlayers(final TargetingConditions targetConditions, final LivingEntity source, final AABB bb) {
+         List<Player> foundPlayers = new ArrayList<>();
++        // Canvas start - optimize entity lookups
++        final net.minecraft.world.phys.Vec3 center = bb.getCenter();
++        final List<ServerPlayer> around = this.getLevel().moonrise$getNearbyPlayers().canvas$within(
++            center.x, center.y, center.z, Math.sqrt(bb.getXsize() * bb.getXsize() + bb.getYsize() * bb.getYsize() + bb.getZsize() * bb.getZsize()) / 2.0 + 1.0
++        );
+ 
+-        for (Player player : this.getLocalPlayers()) { // Folia - region threading
++        for (Player player : around.size() < 2 ? around : this.getLocalPlayers()) { // Folia - region threading - several keep their order
++        // Canvas end - optimize entity lookups
+             if (bb.contains(player.getX(), player.getY(), player.getZ()) && targetConditions.test(this.getLevel(), source, player)) {
+                 foundPlayers.add(player);
+             }

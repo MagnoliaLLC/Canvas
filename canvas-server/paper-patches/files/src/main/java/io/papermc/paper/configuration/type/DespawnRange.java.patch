@@ -1,0 +1,29 @@
+--- a/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
++++ b/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
+@@ -28,6 +_,18 @@
+     private double preComputedHorizontalLimitSquared; // ac^2
+     private double preComputedHorizontalLimitSquaredOverVerticalLimitSquared; // ac^2/b^2
+     private int preComputedVanillaDefaultLimit;
++    // Canvas start - optimize entity lookups
++    private double canvas$keptWithin;
++
++    /**
++     * Gets the distance in which nothing is outside of these limits, whichever shape they have
++     *
++     * @return the distance, in blocks
++     */
++    public double canvas$keptWithin() {
++        return this.canvas$keptWithin;
++    }
++    // Canvas end - optimize entity lookups
+ 
+     public DespawnRange(final IntOr.Default generalLimit) {
+         this(generalLimit, generalLimit, false);
+@@ -47,6 +_,7 @@
+             throw new SerializationException("Horizontal limit must be greater than 0 for " + identifier);
+         }
+         this.preComputedVanillaDefaultLimit = defaultDistanceLimit;
++        this.canvas$keptWithin = Math.min(this.horizontalLimit.or(defaultDistanceLimit), this.verticalLimit.or(defaultDistanceLimit)); // Canvas - optimize entity lookups
+         this.preComputedHorizontalLimitSquared = Math.pow(this.horizontalLimit.or(defaultDistanceLimit), 2);
+         if (!this.horizontalLimit.isDefined() && !this.verticalLimit.isDefined()) {
+             this.preComputedHorizontalLimitSquaredOverVerticalLimitSquared = 1.0;

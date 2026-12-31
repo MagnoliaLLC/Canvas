@@ -8,6 +8,21 @@
      }
  
      @Override
+@@ -809,6 +_,14 @@
+             this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+         } else {
+             boolean isPersistent = this.isPersistenceRequired() || this.requiresCustomPersistence();
++            // Canvas start - optimize entity lookups - with anybody this near, the closest player neither despawns it nor lets it age
++            final io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning.DespawnRangePair ranges = this.level().paperConfig().entities.spawning.despawnRanges.get(this.getType().getCategory());
++            final double keptWithin = Math.min(ranges.hard().canvas$keptWithin(), ranges.soft().canvas$keptWithin());
++            if (((ServerLevel)this.level()).moonrise$getNearbyPlayers().canvas$anyWithin(this.getX(), this.getY(), this.getZ(), keptWithin, EntitySelector.PLAYER_AFFECTS_SPAWNING)) {
++                this.noActionTime = 0;
++                return;
++            }
++            // Canvas end - optimize entity lookups
+             Entity player = this.level().findNearbyPlayer(this, -1.0, EntitySelector.PLAYER_AFFECTS_SPAWNING); // Paper - Affects Spawning API
+             if (player != null) {
+                 // Paper start - Configurable despawn distances
 @@ -1564,15 +_,15 @@
      }
  

@@ -1,0 +1,37 @@
+--- a/net/minecraft/world/entity/animal/happyghast/HappyGhast.java
++++ b/net/minecraft/world/entity/animal/happyghast/HappyGhast.java
+@@ -553,17 +_,27 @@
+             happyGhastBb.maxZ + 1.0
+         );
+ 
+-        for (Player player : this.level().getLocalPlayers()) { // Folia - region threading - Vanilla should do an AABB lookup but whatever
+-            if (!player.isSpectator()) {
+-                Entity rootVehicle = player.getRootVehicle();
+-                if (!(rootVehicle instanceof HappyGhast) && ghastDetectionBox.contains(rootVehicle.position())) {
+-                    return true;
+-                }
++        // Canvas start - optimize entity lookups - look at who stands there, not at every player
++        return !this.level().getEntities(
++            this,
++            ghastDetectionBox.inflate(1.0),
++            entity -> !entity.isPassenger() && !(entity instanceof HappyGhast) && ghastDetectionBox.contains(entity.position()) && canvas$carriesPlayer(entity)
++        ).isEmpty();
++    }
++
++    private static boolean canvas$carriesPlayer(final Entity entity) {
++        if (entity instanceof Player && !entity.isSpectator()) {
++            return true;
++        }
++
++        for (final Entity passenger : entity.getPassengers()) {
++            if (canvas$carriesPlayer(passenger)) {
++                return true;
+             }
+         }
+-
+         return false;
+     }
++    // Canvas end - optimize entity lookups
+ 
+     @Override
+     protected BodyRotationControl createBodyControl() {
