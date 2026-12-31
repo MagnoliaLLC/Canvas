@@ -1,0 +1,13 @@
+--- a/net/minecraft/world/entity/ai/behavior/SocializeAtBell.java
++++ b/net/minecraft/world/entity/ai/behavior/SocializeAtBell.java
+@@ -28,8 +_,8 @@
+                         if (level.getRandom().nextInt(100) == 0
+                             && level.dimension() == memory.dimension()
+                             && memory.pos().closerToCenterThan(body.position(), 4.0)
+-                            && visibleEntities.contains(mob -> mob.is(EntityTypes.VILLAGER))) {
+-                            visibleEntities.findClosest(mob -> mob.is(EntityTypes.VILLAGER) && mob.distanceToSqr(body) <= 32.0).ifPresent(mob -> {
++                            && visibleEntities.canvas$ofType(EntityTypes.VILLAGER).contains(mob -> true)) { // Canvas - search nearby entities by type
++                            visibleEntities.canvas$ofType(EntityTypes.VILLAGER).findClosest(mob -> mob.is(EntityTypes.VILLAGER) && mob.distanceToSqr(body) <= 32.0).ifPresent(mob -> {
+                                 interactionTarget.set(mob);
+                                 lookTarget.set(new EntityTracker(mob, true));
+                                 walkTarget.set(new WalkTarget(new EntityTracker(mob, false), SPEED_MODIFIER, 1));

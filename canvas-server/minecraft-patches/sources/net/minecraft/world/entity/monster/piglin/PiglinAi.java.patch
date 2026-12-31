@@ -1,0 +1,29 @@
+--- a/net/minecraft/world/entity/monster/piglin/PiglinAi.java
++++ b/net/minecraft/world/entity/monster/piglin/PiglinAi.java
+@@ -157,7 +_,7 @@
+             Activity.IDLE,
+             10,
+             ImmutableList.of(
+-                SetEntityLookTarget.create(PiglinAi::isPlayerHoldingLovedItem, 14.0F),
++                SetEntityLookTarget.canvas$create(nearestEntities -> nearestEntities.canvas$ofType(EntityTypes.PLAYER), PiglinAi::isPlayerHoldingLovedItem, 14.0F), // Canvas - search nearby entities by type
+                 StartAttacking.<Piglin>create((level, piglin) -> piglin.isAdult(), PiglinAi::findNearestValidAttackTarget),
+                 BehaviorBuilder.triggerIf(Piglin::canHunt, StartHuntingHoglin.create()),
+                 avoidRepellent(),
+@@ -195,7 +_,7 @@
+             10,
+             ImmutableList.of(
+                 avoidRepellent(),
+-                SetEntityLookTarget.create(PiglinAi::isPlayerHoldingLovedItem, 14.0F),
++                SetEntityLookTarget.canvas$create(nearestEntities -> nearestEntities.canvas$ofType(EntityTypes.PLAYER), PiglinAi::isPlayerHoldingLovedItem, 14.0F), // Canvas - search nearby entities by type
+                 StartAttacking.<Piglin>create((level, piglin) -> piglin.isAdult(), PiglinAi::findNearestValidAttackTarget),
+                 BehaviorBuilder.triggerIf(piglin -> !piglin.isDancing(), GoToTargetLocation.create(MemoryModuleType.CELEBRATE_LOCATION, 2, 1.0F)),
+                 BehaviorBuilder.triggerIf(Piglin::isDancing, GoToTargetLocation.create(MemoryModuleType.CELEBRATE_LOCATION, 4, 0.6F)),
+@@ -244,7 +_,7 @@
+             10,
+             ImmutableList.of(
+                 Mount.create(0.8F),
+-                SetEntityLookTarget.create(PiglinAi::isPlayerHoldingLovedItem, 8.0F),
++                SetEntityLookTarget.canvas$create(nearestEntities -> nearestEntities.canvas$ofType(EntityTypes.PLAYER), PiglinAi::isPlayerHoldingLovedItem, 8.0F), // Canvas - search nearby entities by type
+                 BehaviorBuilder.sequence(
+                     BehaviorBuilder.triggerIf(Entity::isPassenger),
+                     TriggerGate.triggerOneShuffled(

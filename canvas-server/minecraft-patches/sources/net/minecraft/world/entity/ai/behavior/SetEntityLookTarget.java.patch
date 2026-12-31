@@ -1,0 +1,37 @@
+--- a/net/minecraft/world/entity/ai/behavior/SetEntityLookTarget.java
++++ b/net/minecraft/world/entity/ai/behavior/SetEntityLookTarget.java
+@@ -11,11 +_,11 @@
+ 
+ public class SetEntityLookTarget {
+     public static BehaviorControl<LivingEntity> create(final MobCategory category, final float maxDist) {
+-        return create(mob -> category.equals(mob.getType().getCategory()), maxDist);
++        return canvas$create(nearestEntities -> nearestEntities.canvas$ofCategory(category), mob -> true, maxDist); // Canvas - search nearby entities by type
+     }
+ 
+     public static OneShot<LivingEntity> create(final EntityType<?> type, final float maxDist) {
+-        return create(mob -> mob.is(type), maxDist);
++        return canvas$create(nearestEntities -> nearestEntities.canvas$ofType(type), mob -> true, maxDist); // Canvas - search nearby entities by type
+     }
+ 
+     public static OneShot<LivingEntity> create(final float maxDist) {
+@@ -23,13 +_,19 @@
+     }
+ 
+     public static OneShot<LivingEntity> create(final Predicate<LivingEntity> predicate, final float maxDist) {
++        // Canvas start - search nearby entities by type
++        return canvas$create(nearestEntities -> nearestEntities, predicate, maxDist);
++    }
++
++    public static OneShot<LivingEntity> canvas$create(final java.util.function.UnaryOperator<NearestVisibleLivingEntities> narrowing, final Predicate<LivingEntity> predicate, final float maxDist) {
++        // Canvas end - search nearby entities by type
+         float maxDistSqr = maxDist * maxDist;
+         return BehaviorBuilder.create(
+             i -> i.group(i.absent(MemoryModuleType.LOOK_TARGET), i.present(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES))
+                 .apply(
+                     i,
+                     (lookTarget, nearestEntities) -> (level, body, timestamp) -> {
+-                        Optional<LivingEntity> target = i.<NearestVisibleLivingEntities>get(nearestEntities)
++                        Optional<LivingEntity> target = narrowing.apply(i.get(nearestEntities)) // Canvas - search nearby entities by type
+                             .findClosest(predicate.and(mob -> mob.distanceToSqr(body) <= maxDistSqr && !body.hasPassenger(mob)));
+                         if (target.isEmpty()) {
+                             return false;

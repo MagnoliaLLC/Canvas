@@ -5,7 +5,7 @@
                      (lookTarget, interactionTarget, nearestEntities) -> (level, body, timestamp) -> {
                          Optional<LivingEntity> closest = i.<NearestVisibleLivingEntities>get(nearestEntities)
 -                            .findClosest(e -> e.distanceToSqr(body) <= interactionRangeSqr && e.is(type));
-+                            .findClosest(e -> e.is(type) && e.distanceToSqr(body) <= interactionRangeSqr); // Canvas - optimize
++                            .canvas$ofType(type).findClosest(e -> e.distanceToSqr(body) <= interactionRangeSqr); // Canvas - optimize // Canvas - search nearby entities by type
                          if (closest.isEmpty()) {
                              return false;
                          }

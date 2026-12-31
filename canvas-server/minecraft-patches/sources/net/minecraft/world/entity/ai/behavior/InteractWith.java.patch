@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/ai/behavior/InteractWith.java
++++ b/net/minecraft/world/entity/ai/behavior/InteractWith.java
+@@ -39,7 +_,7 @@
+                     i.present(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)
+                 )
+                 .apply(i, (target, lookTarget, walkTarget, nearestEntities) -> (level, body, timestamp) -> {
+-                    NearestVisibleLivingEntities entities = i.get(nearestEntities);
++                    NearestVisibleLivingEntities entities = i.<NearestVisibleLivingEntities>get(nearestEntities).canvas$ofType(type); // Canvas - search nearby entities by type
+                     if (selfFilter.test(body) && entities.contains(isTargetValid)) {
+                         Optional<LivingEntity> closest = entities.findClosest(mob -> mob.distanceToSqr(body) <= interactionRangeSqr && isTargetValid.test(mob));
+                         closest.ifPresent(mob -> {

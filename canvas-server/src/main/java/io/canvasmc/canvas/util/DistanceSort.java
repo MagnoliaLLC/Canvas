@@ -4,13 +4,16 @@ import it.unimi.dsi.fastutil.Arrays;
 import it.unimi.dsi.fastutil.doubles.DoubleArrays;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrays;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Sorts entities by their distance to another one, measuring each distance once instead of twice per comparison.
  */
 public final class DistanceSort {
     private static final int INSERTION_SORT_LIMIT = 48;
+    private static final int SEARCH_LIMIT = 6;
 
     private DistanceSort() {
     }
@@ -37,5 +40,39 @@ public final class DistanceSort {
                 ObjectArrays.swap(entities, a, b);
             });
         }
+    }
+
+    /**
+     * The first one to pass in the order {@link #sort} gives, which is only made once the nearest few did not.
+     */
+    public static <E extends Entity> @Nullable E nearest(final ObjectArrayList<E> list, final Entity center, final Predicate<? super E> filter) {
+        final double[] distances = new double[list.size()];
+        for (int i = 0; i < distances.length; i++) {
+            distances[i] = center.distanceToSqr(list.get(i));
+        }
+
+        for (int asked = 0; asked < SEARCH_LIMIT; asked++) {
+            int nearest = -1;
+            for (int i = 0; i < distances.length; i++) {
+                if (distances[i] >= 0.0 && (nearest == -1 || distances[i] < distances[nearest])) {
+                    nearest = i;
+                }
+            }
+            if (nearest == -1) {
+                return null;
+            }
+            if (filter.test(list.get(nearest))) {
+                return list.get(nearest);
+            }
+            distances[nearest] = -1.0;
+        }
+
+        sort(list, center);
+        for (int i = 0; i < distances.length; i++) {
+            if (filter.test(list.get(i))) {
+                return list.get(i);
+            }
+        }
+        return null;
     }
 }

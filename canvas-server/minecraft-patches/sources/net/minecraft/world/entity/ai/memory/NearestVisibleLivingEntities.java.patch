@@ -8,7 +8,7 @@
  
      private NearestVisibleLivingEntities() {
          this.nearbyEntities = List.of();
-@@ -23,9 +_,15 @@
+@@ -23,10 +_,56 @@
  
      public NearestVisibleLivingEntities(final ServerLevel level, final LivingEntity body, final List<LivingEntity> livingEntities) {
          this.nearbyEntities = livingEntities;
@@ -16,6 +16,7 @@
 +        // Canvas start - optimize brain
          Predicate<LivingEntity> targetTest = targetEntity -> Sensor.isEntityTargetable(level, body, targetEntity);
 -        this.lineOfSightTest = otherEntity -> cache.computeIfAbsent(otherEntity, targetTest);
+-    }
 +        this.lineOfSightTest = otherEntity -> {
 +            if (this.canvas$lineOfSight == null) {
 +                this.canvas$lineOfSight = new Object2BooleanOpenHashMap<>();
@@ -23,9 +24,50 @@
 +            return this.canvas$lineOfSight.computeIfAbsent(otherEntity, targetTest);
 +        };
 +        // Canvas end - optimize brain
-     }
++    }
++
++    // Canvas start - search nearby entities by type
++    private NearestVisibleLivingEntities(final List<LivingEntity> livingEntities, final Predicate<LivingEntity> lineOfSightTest) {
++        this.nearbyEntities = livingEntities;
++        this.lineOfSightTest = lineOfSightTest;
++    }
++
++    private java.util.@org.jspecify.annotations.Nullable Map<Object, NearestVisibleLivingEntities> canvas$narrowed;
++
++    // these stay the same until the sensor looks again, and an entity never changes its type
++    private NearestVisibleLivingEntities canvas$narrow(final Object key, final Predicate<LivingEntity> filter) {
++        if (this.nearbyEntities.isEmpty()) {
++            return this;
++        }
++        if (this.canvas$narrowed == null) {
++            this.canvas$narrowed = new it.unimi.dsi.fastutil.objects.Reference2ReferenceArrayMap<>(2);
++        }
++
++        NearestVisibleLivingEntities narrowed = this.canvas$narrowed.get(key);
++        if (narrowed == null) {
++            final List<LivingEntity> found = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(0);
++            for (final LivingEntity entity : this.nearbyEntities) {
++                if (filter.test(entity)) {
++                    found.add(entity);
++                }
++            }
++            narrowed = found.isEmpty() ? EMPTY : new NearestVisibleLivingEntities(found, this.lineOfSightTest);
++            this.canvas$narrowed.put(key, narrowed);
++        }
++        return narrowed;
++    }
++
++    public NearestVisibleLivingEntities canvas$ofType(final net.minecraft.world.entity.EntityType<?> type) {
++        return this.canvas$narrow(type, entity -> entity.is(type));
++    }
++
++    public NearestVisibleLivingEntities canvas$ofCategory(final net.minecraft.world.entity.MobCategory category) {
++        return this.canvas$narrow(category, entity -> category.equals(entity.getType().getCategory()));
++    }
++    // Canvas end - search nearby entities by type
  
      public static NearestVisibleLivingEntities empty() {
+         return EMPTY;
 @@ -38,11 +_,26 @@
      }
  

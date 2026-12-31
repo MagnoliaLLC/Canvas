@@ -1,0 +1,31 @@
+--- a/net/minecraft/world/entity/ai/behavior/SetEntityLookTargetSometimes.java
++++ b/net/minecraft/world/entity/ai/behavior/SetEntityLookTargetSometimes.java
+@@ -13,14 +_,14 @@
+ @Deprecated
+ public class SetEntityLookTargetSometimes {
+     public static BehaviorControl<LivingEntity> create(final float maxDist, final UniformInt interval) {
+-        return create(maxDist, interval, mob -> true);
++        return create(maxDist, interval, nearestEntities -> nearestEntities); // Canvas - search nearby entities by type
+     }
+ 
+     public static BehaviorControl<LivingEntity> create(final EntityType<?> type, final float maxDist, final UniformInt interval) {
+-        return create(maxDist, interval, mob -> mob.is(type));
++        return create(maxDist, interval, nearestEntities -> nearestEntities.canvas$ofType(type)); // Canvas - search nearby entities by type
+     }
+ 
+-    private static BehaviorControl<LivingEntity> create(final float maxDist, final UniformInt interval, final Predicate<LivingEntity> predicate) {
++    private static BehaviorControl<LivingEntity> create(final float maxDist, final UniformInt interval, final java.util.function.UnaryOperator<NearestVisibleLivingEntities> narrowing) { // Canvas - search nearby entities by type
+         float maxDistSqr = maxDist * maxDist;
+         SetEntityLookTargetSometimes.Ticker ticker = new SetEntityLookTargetSometimes.Ticker(interval);
+         return BehaviorBuilder.create(
+@@ -28,8 +_,8 @@
+                 .apply(
+                     i,
+                     (lookTarget, nearestEntities) -> (level, body, timestamp) -> {
+-                        Optional<LivingEntity> target = i.<NearestVisibleLivingEntities>get(nearestEntities)
+-                            .findClosest(predicate.and(mob -> mob.distanceToSqr(body) <= maxDistSqr));
++                        Optional<LivingEntity> target = narrowing.apply(i.get(nearestEntities)) // Canvas - search nearby entities by type
++                            .findClosest(mob -> mob.distanceToSqr(body) <= maxDistSqr); // Canvas - search nearby entities by type
+                         if (target.isEmpty()) {
+                             return false;
+                         }
