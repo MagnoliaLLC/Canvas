@@ -39,8 +39,11 @@ public final class PacketMerger extends ChannelOutboundHandlerAdapter {
         }
 
         if (this.held != null) {
-            this.held.writeBytes(packet);
-            packet.release();
+            try {
+                this.held.writeBytes(packet);
+            } finally {
+                packet.release();
+            }
             this.join(promise);
         } else if (packet.unwrap() == null && packet.refCnt() == 1 && !packet.isReadOnly()) {
             this.held = packet;
