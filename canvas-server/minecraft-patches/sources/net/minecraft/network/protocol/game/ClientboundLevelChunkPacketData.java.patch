@@ -1,5 +1,26 @@
 --- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
 +++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+@@ -61,6 +_,20 @@
+     }
+     // Paper end - Async-Anti-Xray - Ready flag for the connection
+ 
++    // Canvas start - write chunks once for everyone they are sent to
++    private volatile io.canvasmc.canvas.network.@org.jspecify.annotations.Nullable PacketFrame canvas$frame;
++
++    // null for another packet with the same data, as that is written differently
++    public io.canvasmc.canvas.network.@org.jspecify.annotations.Nullable PacketFrame canvas$frameOf(final ClientboundLevelChunkWithLightPacket packet) {
++        io.canvasmc.canvas.network.PacketFrame frame = this.canvas$frame;
++        if (frame == null) {
++            // two connections may both do this, the one that is lost is only written once more
++            this.canvas$frame = frame = new io.canvasmc.canvas.network.PacketFrame(packet);
++        }
++        return frame.isOf(packet) ? frame : null;
++    }
++    // Canvas end - write chunks once for everyone they are sent to
++
+     @Deprecated @io.papermc.paper.annotation.DoNotUse // Paper - Anti-Xray - Add chunk packet info
+     public ClientboundLevelChunkPacketData(final LevelChunk levelChunk) {
+         // Paper start - Anti-Xray - Add chunk packet info
 @@ -68,30 +_,65 @@
      }
      public ClientboundLevelChunkPacketData(final LevelChunk levelChunk, final io.papermc.paper.antixray.ChunkPacketInfo<net.minecraft.world.level.block.state.BlockState> chunkPacketInfo) {

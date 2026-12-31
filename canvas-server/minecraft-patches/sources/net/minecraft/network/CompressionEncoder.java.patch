@@ -23,7 +23,7 @@
      @Override
      protected void encode(final ChannelHandlerContext ctx, final ByteBuf uncompressed, final ByteBuf out) throws Exception { // Paper - Use crumple cipher
          int uncompressedLength = uncompressed.readableBytes();
-@@ -39,6 +_,21 @@
+@@ -39,6 +_,34 @@
              VarInt.write(out, 0);
              out.writeBytes(uncompressed);
          } else {
@@ -38,6 +38,19 @@
 +            io.canvasmc.canvas.network.CompressedPackets.offer(digest, out, start);
 +        }
 +    }
++
++    // Canvas start - write chunks once for everyone they are sent to
++    public ByteBuf canvas$encode(final ChannelHandlerContext ctx, final ByteBuf uncompressed) throws Exception {
++        final ByteBuf out = this.allocateBuffer(ctx, uncompressed, true);
++        try {
++            this.encode(ctx, uncompressed, out);
++            return out;
++        } catch (final Throwable throwable) {
++            out.release();
++            throw throwable;
++        }
++    }
++    // Canvas end - write chunks once for everyone they are sent to
 +
 +    private void canvas$compress(final ChannelHandlerContext ctx, final ByteBuf uncompressed, final ByteBuf out, final int uncompressedLength) throws Exception {
 +        {

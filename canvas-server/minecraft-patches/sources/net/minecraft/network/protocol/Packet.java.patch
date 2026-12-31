@@ -1,0 +1,16 @@
+--- a/net/minecraft/network/protocol/Packet.java
++++ b/net/minecraft/network/protocol/Packet.java
+@@ -62,4 +_,13 @@
+         return null;
+     }
+     // Paper end
++
++    // Canvas start - write chunks once for everyone they are sent to
++    /**
++     * Gets where the bytes of the packet are kept, for a packet that is sent to many and is written the same for each
++     */
++    default io.canvasmc.canvas.network.@org.jspecify.annotations.Nullable PacketFrame canvas$frame() {
++        return null;
++    }
++    // Canvas end - write chunks once for everyone they are sent to
+ }

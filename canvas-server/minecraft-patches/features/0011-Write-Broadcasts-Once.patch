@@ -137,7 +137,7 @@ index cbbefa59f47b1eca159b9e1e6925c696e1f4dc30..afc9670030b6a3b83820c85b5609429d
                  // Canvas end - optimize flush calls with region threading
              }
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088de7590267 100644
+index da75a5fb396828a4773fc1feda8bc4f10154d293..9b4da217a200e383070c2fc1659390aeac34441e 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -405,7 +405,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
@@ -180,7 +180,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
              this.flushQueue(); // Folia - region threading - connection fixes
          }
      }
-@@ -553,6 +558,77 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -553,6 +558,83 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  
@@ -248,6 +248,12 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
 +        }
 +    }
 +
++    // Canvas start - write chunks once for everyone they are sent to
++    private boolean canvas$writeFrame(final io.canvasmc.canvas.network.PacketFrame frame) {
++        return frame.write(this.canvas$route(net.minecraft.server.MinecraftServer.getServer().getCompressionThreshold()));
++    }
++    // Canvas end - write chunks once for everyone they are sent to
++
 +    private void canvas$flush() {
 +        this.canvas$route = null;
 +        this.canvas$routed = false;
@@ -258,10 +264,19 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
      // Canvas start - coalesce tracker sends
      private volatile io.canvasmc.canvas.network.@Nullable QueuedConnections canvas$heldIn; // the last ones it was held with
  
-@@ -645,6 +721,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -645,6 +727,20 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              return;
          }
          try {
++        // Canvas start - write chunks once for everyone they are sent to
++        final io.canvasmc.canvas.network.PacketFrame frame = listener == null ? packet.canvas$frame() : null;
++        if (frame != null && this.canvas$writeFrame(frame)) {
++            if (flush) {
++                this.canvas$flush();
++            }
++            return;
++        }
++        // Canvas end - write chunks once for everyone they are sent to
 +        // Canvas start - write broadcasts once
 +        if (flush || packet.isTerminal()) {
 +            this.canvas$routed = false;
@@ -270,7 +285,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
          final ChannelFuture future;
          // Paper end - Optimize network
          if (listener != null) {
-@@ -673,16 +754,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -673,16 +769,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (false && this.isConnected()) { // Folia - region threading - connection fixes
              this.flush();
          } else {
@@ -290,7 +305,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
          }
      }
  
-@@ -751,7 +832,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -751,7 +847,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                          }
  
                          final boolean inline = inEventLoop ? batch == null && this.canvas$postedWrites.isEmpty() : !canBatch; // Canvas - optimize packet sending
@@ -299,7 +314,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
                              if (batch == null) {
                                  batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(4); // Canvas - optimize packet sending - few hold more
                              }
-@@ -831,7 +912,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -831,7 +927,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              if (action instanceof PacketSendAction send) {
                  ++sends;
                  flush |= send.flush;
@@ -308,7 +323,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
                  flush = true;
              }
          }
-@@ -842,11 +923,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -842,11 +938,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              for (final WrappedConsumer action : batch) {
                  if (action instanceof PacketSendAction send) {
                      this.doSendPacket(send.packet, send.listener, false);
@@ -325,7 +340,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
              }
          }, !flushAtEnd);
          // Canvas end - optimize packet sending
-@@ -1388,6 +1473,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -1388,6 +1488,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      // Canvas end - batch queued packet writes
@@ -353,10 +368,10 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..0d7ab306066951c40970d3af9e77088d
          private final Packet<?> packet;
          // Canvas start - optimize packet sending
 diff --git a/net/minecraft/network/PacketEncoder.java b/net/minecraft/network/PacketEncoder.java
-index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..9d168e3e6c290d237266914fad5eeaa34760ac11 100644
+index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..083220b20905ddd6e55782e1f89bb601e9931241 100644
 --- a/net/minecraft/network/PacketEncoder.java
 +++ b/net/minecraft/network/PacketEncoder.java
-@@ -17,6 +17,12 @@ public class PacketEncoder<T extends PacketListener> extends MessageToByteEncode
+@@ -17,6 +17,18 @@ public class PacketEncoder<T extends PacketListener> extends MessageToByteEncode
          this.protocolInfo = protocolInfo;
      }
  
@@ -365,6 +380,12 @@ index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..9d168e3e6c290d237266914fad5eeaa3
 +        return this.protocolInfo.id();
 +    }
 +    // Canvas end - write broadcasts once
++    // Canvas start - write chunks once for everyone they are sent to
++    @SuppressWarnings("unchecked")
++    public void canvas$encode(final ChannelHandlerContext ctx, final Packet<?> packet, final ByteBuf output) throws Exception {
++        this.encode(ctx, (Packet<T>) packet, output);
++    }
++    // Canvas end - write chunks once for everyone they are sent to
 +
      static final ThreadLocal<java.util.Locale> ADVENTURE_LOCALE = ThreadLocal.withInitial(() -> null); // Paper - adventure; set player's locale
      @Override
