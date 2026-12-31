@@ -1,0 +1,25 @@
+--- a/net/minecraft/world/level/levelgen/RandomState.java
++++ b/net/minecraft/world/level/levelgen/RandomState.java
+@@ -138,10 +_,22 @@
+     }
+ 
+     public Noise getOrCreateNoise(final ResourceKey<NormalNoise> noise) {
++        // Canvas start - look up noises without a lock
++        final Noise known = this.noiseInstances.get(noise);
++        if (known != null) {
++            return known;
++        }
++        // Canvas end - look up noises without a lock
+         return this.noiseInstances.computeIfAbsent(noise, key -> Noises.instantiate(this.noises, this.random, noise));
+     }
+ 
+     public PositionalRandomFactory getOrCreateRandomFactory(final Identifier name) {
++        // Canvas start - look up noises without a lock
++        final PositionalRandomFactory known = this.positionalRandoms.get(name);
++        if (known != null) {
++            return known;
++        }
++        // Canvas end - look up noises without a lock
+         return this.positionalRandoms.computeIfAbsent(name, key -> this.random.fromHashOf(name).forkPositional());
+     }
+ 
