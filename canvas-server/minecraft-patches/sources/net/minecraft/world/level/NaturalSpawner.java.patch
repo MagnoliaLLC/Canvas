@@ -476,7 +476,7 @@
          final BlockPos start,
          final NaturalSpawner.SpawnPredicate extraTest,
          final NaturalSpawner.AfterSpawnCallback spawnCallback,
-@@ -254,47 +_,63 @@
+@@ -254,47 +_,64 @@
          final @Nullable Consumer<Entity> trackEntity
      ) {
          // Paper end - Optional per player mob spawns
@@ -529,12 +529,14 @@
 -                    if (nearestPlayer != null) {
 -                        double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
 -                        if (level.isLoadedAndInBounds(pos) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) { // Paper - don't load chunks for mob spawn
+-                            if (currentSpawnData == null) {
 +                    // Canvas start - cheaper nearest player check for spawning
 +                    if (canvas$hasPlayer(regionizedWorldData)) {
 +                    // Canvas end - cheaper nearest player check for spawning
 +                        if (border.isWithinBounds(pos) && !canvas$isPlayerTooClose(regionizedWorldData, xx, yStart, zz) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos)) { // Paper - don't load chunks for mob spawn // Canvas - reduce chunk lookups
 +                            final LevelChunk posChunk = (x >> 4) == chunk.locX && (z >> 4) == chunk.locZ ? chunk : level.getChunkIfLoaded(x >> 4, z >> 4); // Canvas - optimize natural spawning
-                             if (currentSpawnData == null) {
++                            final boolean picked = currentSpawnData == null; // Canvas - reduce spawn lookups
++                            if (picked) { // Canvas - reduce spawn lookups
                                  Optional<MobSpawnSettings.SpawnerData> nextSpawnData = getRandomSpawnMobAt(
 -                                    level, structureManager, generator, mobCategory, level.random, pos
 +                                    posChunk, structureManager, generator, mobCategory, fastRandom, pos // Canvas - pass chunk and fast random
@@ -550,7 +552,7 @@
  
                              // Paper start - PreCreatureSpawnEvent
 -                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, nearestPlayerDistanceSqr);
-+                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, posChunk, fastRandom, regionizedWorldData); // Canvas - pass chunk and random
++                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, posChunk, fastRandom, regionizedWorldData, picked); // Canvas - pass chunk and random // Canvas - reduce spawn lookups
                              // Paper start - per player mob count backoff
                              if (doSpawning == PreSpawnStatus.ABORT || doSpawning == PreSpawnStatus.CANCELLED) {
                                  level.getChunkSource().chunkMap.updateFailurePlayerMobTypeMap(pos.getX() >> 4, pos.getZ() >> 4, mobCategory);
@@ -634,18 +636,21 @@
      }
  
      // Paper start - PreCreatureSpawnEvent
-@@ -375,10 +_,13 @@
+@@ -375,10 +_,16 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
 -        final double nearestPlayerDistanceSqr
 +        final LevelChunk chunk, // Canvas - pass chunk
 +        final RandomSource random, // Canvas - pass random
-+        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData // Canvas - cheaper nearest player check for spawning
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, // Canvas - cheaper nearest player check for spawning
++        final boolean picked // Canvas - reduce spawn lookups
      ) {
          // Paper start - PreCreatureSpawnEvent
          EntityType<?> type = currentSpawnData.type();
++        boolean mayHaveChanged = false; // Canvas - reduce spawn lookups
 +        if (com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent.getHandlerList().getRegisteredListeners().length > 0) { // Canvas - optimize natural spawning
++        mayHaveChanged = true; // Canvas - reduce spawn lookups
          com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent event = new com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent(
                  org.bukkit.craftbukkit.util.CraftLocation.toBukkit(pos, level),
                  org.bukkit.craftbukkit.entity.CraftEntityType.minecraftToBukkit(type), org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
@@ -663,7 +668,7 @@
 -            && SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, level.random)
 +            && SpawnPlacements.isSpawnPositionOk(type, level, pos) // Canvas - optimize natural spawning - fails most often, check before the mob lookup
 +            && (type.canSpawnFarFromPlayer() || !(canvas$nearestPlayerDistanceSqr(regionizedWorldData, type, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5) > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance())) // Canvas - cheaper nearest player check for spawning
-+            && canSpawnMobAt(chunk, structureManager, generator, mobCategory, currentSpawnData, pos) // Canvas - pass chunk
++            && (picked && !mayHaveChanged || canSpawnMobAt(chunk, structureManager, generator, mobCategory, currentSpawnData, pos)) // Canvas - pass chunk // Canvas - reduce spawn lookups - just picked from the same list
 +            && SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, random) // Canvas - pass faster random
              && level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
          return success ? PreSpawnStatus.SUCCESS : PreSpawnStatus.FAIL; // Paper - PreCreatureSpawnEvent
@@ -681,8 +686,9 @@
          final BlockPos pos
      ) {
 -        Holder<Biome> biome = level.getBiome(pos);
-+        Holder<Biome> biome = chunk.getLevel().getBiome(pos); // Canvas - pass chunk
-         return mobCategory == MobCategory.WATER_AMBIENT && biome.is(BiomeTags.REDUCED_WATER_AMBIENT_SPAWNS) && random.nextFloat() < 0.98F
+-        return mobCategory == MobCategory.WATER_AMBIENT && biome.is(BiomeTags.REDUCED_WATER_AMBIENT_SPAWNS) && random.nextFloat() < 0.98F
++        // Canvas - reduce spawn lookups - only for water ambient mobs
++        return mobCategory == MobCategory.WATER_AMBIENT && chunk.getLevel().getBiome(pos).is(BiomeTags.REDUCED_WATER_AMBIENT_SPAWNS) && random.nextFloat() < 0.98F // Canvas - pass chunk // Canvas - reduce spawn lookups
              ? Optional.empty()
 -            : mobsAt(level, structureManager, generator, mobCategory, pos).getRandom(random);
 +            : mobsAt(chunk, structureManager, generator, mobCategory, pos).getRandom(random); // Canvas - pass chunk
@@ -717,11 +723,11 @@
 +        final BlockPos pos, final LevelChunk chunk, final MobCategory category, final StructureManager structureManager // Canvas - pass chunk
      ) {
 -        if (category == MobCategory.MONSTER && level.getBlockState(pos.below()).is(Blocks.NETHER_BRICKS)) {
-+        if (category == MobCategory.MONSTER && chunk.getBlockState(pos.below()).is(Blocks.NETHER_BRICKS)) { // Canvas - reduce chunk lookups
++        if (category == MobCategory.MONSTER && chunk.getBlockStateFinal(pos.getX(), pos.getY() - 1, pos.getZ()).is(Blocks.NETHER_BRICKS)) { // Canvas - reduce chunk lookups // Canvas - reduce spawn lookups
              Structure fortress = structureManager.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.FORTRESS);
              return fortress != null && structureManager.getStructureAt(pos, fortress) != null;
          } else {
-@@ -614,18 +_,22 @@
+@@ -614,23 +_,33 @@
          private @Nullable BlockPos lastCheckedPos;
          private @Nullable EntityType<?> lastCheckedType;
          private double lastCharge;
@@ -745,3 +751,25 @@
          }
  
          private boolean canSpawn(final EntityType<?> type, final Level level, final BlockPos testPos, final ChunkAccess chunk) {
+             this.lastCheckedPos = testPos;
+             this.lastCheckedType = type;
++            // Canvas start - reduce spawn lookups
++            if (!this.regionizedWorldData.world.canvas$mayHaveSpawnCost(type)) {
++                this.lastCharge = 0.0;
++                return true;
++            }
++            // Canvas end - reduce spawn lookups
+             MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, testPos);
+             MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(type);
+             if (mobSpawnCost == null) {
+@@ -647,6 +_,10 @@
+             double charge;
+             if (pos.equals(this.lastCheckedPos) && type == this.lastCheckedType) {
+                 charge = this.lastCharge;
++            // Canvas start - reduce spawn lookups
++            } else if (mob.level() == this.regionizedWorldData.world && !this.regionizedWorldData.world.canvas$mayHaveSpawnCost(type)) {
++                charge = 0.0;
++            // Canvas end - reduce spawn lookups
+             } else {
+                 MobSpawnSettings naturalMobSpawns = mob.level().environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
+                 MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(type);
