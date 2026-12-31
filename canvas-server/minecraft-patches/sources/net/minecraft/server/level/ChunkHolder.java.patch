@@ -1,5 +1,36 @@
 --- a/net/minecraft/server/level/ChunkHolder.java
 +++ b/net/minecraft/server/level/ChunkHolder.java
+@@ -35,7 +_,7 @@
+     private final LevelHeightAccessor levelHeightAccessor;
+     // Paper - rewrite chunk system
+     private boolean hasChangedSections;
+-    private final @Nullable ShortSet[] changedBlocksPerSection;
++    private @Nullable ShortSet @Nullable [] changedBlocksPerSection; // Canvas - reduce chunk memory - created with the first change
+     private final BitSet blockChangedLightSectionFilter = new BitSet();
+     private final BitSet skyChangedLightSectionFilter = new BitSet();
+     private final LevelLightEngine lightEngine;
+@@ -151,7 +_,6 @@
+         this.playerProvider = playerProvider;
+         // Paper - rewrite chunk system
+         this.setTicketLevel(ticketLevel);
+-        this.changedBlocksPerSection = new ShortSet[levelHeightAccessor.getSectionsCount()];
+     }
+ 
+     // CraftBukkit start
+@@ -228,7 +_,12 @@
+ 
+         boolean hadChangedSections = this.hasChangedSections;
+         int sectionIndex = this.levelHeightAccessor.getSectionIndex(pos.getY());
+-        if (sectionIndex < 0 || sectionIndex >= this.changedBlocksPerSection.length) return false; // CraftBukkit - SPIGOT-6086, SPIGOT-6296
++        // Canvas start - reduce chunk memory
++        if (sectionIndex < 0 || sectionIndex >= this.levelHeightAccessor.getSectionsCount()) return false; // CraftBukkit - SPIGOT-6086, SPIGOT-6296
++        if (this.changedBlocksPerSection == null) {
++            this.changedBlocksPerSection = new ShortSet[this.levelHeightAccessor.getSectionsCount()];
++        }
++        // Canvas end - reduce chunk memory
+         ShortSet changedBlocksInSection = this.changedBlocksPerSection[sectionIndex];
+         if (changedBlocksInSection == null) {
+             this.hasChangedSections = true;
 @@ -276,12 +_,15 @@
          if (this.hasChangesToBroadcast()) {
              Level level = chunk.getLevel();

@@ -12,7 +12,7 @@
 +    // Canvas end - optimize tick scheduler
      private @Nullable List<SavedTick<T>> pendingTicks;
 -    private final Set<ScheduledTick<?>> ticksPerPosition = new ObjectOpenCustomHashSet<>(ScheduledTick.UNIQUE_TICK_HASH);
-+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet ticksPerPosition = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(); // Canvas - optimize tick scheduler
++    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet ticksPerPosition = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(0); // Canvas - optimize tick scheduler // Canvas - reduce chunk memory
      private @Nullable BiConsumer<LevelChunkTicks<T>, ScheduledTick<T>> onTickAdded;
  
      // Paper start - rewrite chunk system

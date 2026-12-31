@@ -1,58 +1,106 @@
 --- a/src/main/java/ca/spottedleaf/moonrise/common/list/ShortList.java
 +++ b/src/main/java/ca/spottedleaf/moonrise/common/list/ShortList.java
-@@ -5,10 +_,15 @@
+@@ -5,10 +_,39 @@
  
  public final class ShortList {
  
 -    private final Short2ShortOpenHashMap map = new Short2ShortOpenHashMap(0);
 -    {
 -        this.map.defaultReturnValue(Short.MIN_VALUE);
+-    }
 +    // Canvas start - reduce chunk memory
-+    private Short2ShortOpenHashMap map; // null until something is added, few sections have a block that ticks
++    private static final int LOOKED_THROUGH = 512;
++    private Short2ShortOpenHashMap map; // null until a list too long to look through changes, most only have a layer of grass
 +
-+    private Short2ShortOpenHashMap canvas$createMap(final int capacity) {
-+        final Short2ShortOpenHashMap created = new Short2ShortOpenHashMap(capacity);
-+        created.defaultReturnValue(Short.MIN_VALUE);
-+        return this.map = created;
-     }
++    private int canvas$indexOf(final short value) {
++        if (this.map == null && this.count > LOOKED_THROUGH) {
++            this.map = new Short2ShortOpenHashMap(this.count);
++            this.map.defaultReturnValue(Short.MIN_VALUE);
++            for (int index = 0; index < this.count; ++index) {
++                this.map.put(this.byIndex[index], (short)index);
++            }
++        }
++        if (this.map != null) {
++            return this.map.get(value);
++        }
++
++        final short[] list = this.byIndex;
++        for (int index = this.count - 1; index >= 0; --index) {
++            if (list[index] == value) {
++                return index;
++            }
++        }
++        return Short.MIN_VALUE;
++    }
++
++    // adds the first of the values, none of which may be in this list already
++    public void canvas$addNew(final short[] values, final int length) {
++        this.setMinCapacity(this.count + length);
++        System.arraycopy(values, 0, this.byIndex, this.count, length);
++        this.count += (short)length;
++        this.map = null;
++    }
 +    // Canvas end - reduce chunk memory
  
      private static final short[] EMPTY_LIST = new short[0];
  
-@@ -31,12 +_,19 @@
+@@ -31,16 +_,19 @@
          if (byIndex.length < len) {
              this.byIndex = Arrays.copyOf(byIndex, len);
          }
-+        // Canvas start - reduce chunk memory
-+        if (this.map == null) {
-+            this.canvas$createMap(len);
-+            return;
-+        }
-+        // Canvas end - reduce chunk memory
-         this.map.ensureCapacity(len);
+-        this.map.ensureCapacity(len);
++        if (this.map != null) this.map.ensureCapacity(len); // Canvas - reduce chunk memory
      }
  
      public boolean add(final short value) {
          final int count = (int)this.count;
 -        final short currIndex = this.map.putIfAbsent(value, (short)count);
-+        final Short2ShortOpenHashMap map = this.map == null ? this.canvas$createMap(0) : this.map; // Canvas - reduce chunk memory
-+        final short currIndex = map.putIfAbsent(value, (short)count); // Canvas - reduce chunk memory
- 
-         if (currIndex != Short.MIN_VALUE) {
+-
+-        if (currIndex != Short.MIN_VALUE) {
++        // Canvas start - reduce chunk memory
++        if (this.canvas$indexOf(value) != Short.MIN_VALUE) {
              return false; // already in this list
-@@ -56,6 +_,7 @@
+         }
++        if (this.map != null) {
++            this.map.put(value, (short)count);
++        }
++        // Canvas end - reduce chunk memory
+ 
+         short[] list = this.byIndex;
+ 
+@@ -56,7 +_,7 @@
      }
  
      public boolean remove(final short value) {
-+        if (this.map == null) return false; // Canvas - reduce chunk memory
-         final short index = this.map.remove(value);
+-        final short index = this.map.remove(value);
++        final int index = this.canvas$indexOf(value); // Canvas - reduce chunk memory
          if (index == Short.MIN_VALUE) {
              return false;
+         }
+@@ -64,10 +_,15 @@
+         // move the entry at the end to this index
+         final short endIndex = --this.count;
+         final short end = this.byIndex[endIndex];
+-        if (index != endIndex) {
+-            // not empty after this call
+-            this.map.put(end, index);
++        // Canvas start - reduce chunk memory
++        if (this.map != null) {
++            this.map.remove(value);
++            if (index != endIndex) {
++                // not empty after this call
++                this.map.put(end, (short)index);
++            }
+         }
++        // Canvas end - reduce chunk memory
+         this.byIndex[(int)index] = end;
+         this.byIndex[(int)endIndex] = (short)0;
+ 
 @@ -76,6 +_,6 @@
  
      public void clear() {
          this.count = (short)0;
 -        this.map.clear();
-+        if (this.map != null) this.map.clear(); // Canvas - reduce chunk memory
++        this.map = null; // Canvas - reduce chunk memory
      }
  }
