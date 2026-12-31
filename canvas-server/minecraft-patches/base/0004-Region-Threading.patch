@@ -25274,7 +25274,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                  if (packet.action() == ServerboundTestInstanceBlockActionPacket.Action.RESET) {
                      blockEntity.resetTest(this.player::sendSystemMessage);
                  } else if (packet.action() == ServerboundTestInstanceBlockActionPacket.Action.SAVE) {
-@@ -1292,7 +1414,7 @@ public class ServerGamePacketListenerImpl
+@@ -1297,7 +1419,7 @@ public class ServerGamePacketListenerImpl
      @Override
      public void handleSetJigsawBlock(final ServerboundSetJigsawBlockPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
@@ -25529,7 +25529,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              } else {
                  chatHandler.run();
              }
-@@ -2685,7 +2880,7 @@ public class ServerGamePacketListenerImpl
+@@ -2696,7 +2891,7 @@ public class ServerGamePacketListenerImpl
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
              final String conversationInput = rawMessage;
@@ -25538,7 +25538,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
              this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
          } else {
-@@ -2891,9 +3086,27 @@ public class ServerGamePacketListenerImpl
+@@ -2902,9 +3097,27 @@ public class ServerGamePacketListenerImpl
      // Spigot end
  
      public void switchToConfig() {

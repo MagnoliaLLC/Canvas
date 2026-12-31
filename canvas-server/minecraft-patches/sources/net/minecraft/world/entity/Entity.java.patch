@@ -198,16 +198,25 @@
      public boolean onGround() {
          return this.onGround;
      }
-@@ -1315,7 +_,7 @@
+@@ -1314,10 +_,9 @@
+                 this.minorHorizontalCollision = false;
              }
  
-             BlockPos effectPos = this.getOnPosLegacy();
+-            BlockPos effectPos = this.getOnPosLegacy();
 -            BlockState effectState = this.level().getBlockState(effectPos);
-+            BlockState effectState = this.canvas$getStateBelow(effectPos); // Canvas - optimize supporting block search
++            // Canvas - optimize entity movement - only what bounces or steps looks at the block it is on
              if (this.canSimulateMovement() && (movedVertically && this.verticalCollision || this.horizontalCollision)) {
-                 this.restituteMovementAfterCollisions(effectState, xCollision, zCollision, movement);
+-                this.restituteMovementAfterCollisions(effectState, xCollision, zCollision, movement);
++                this.restituteMovementAfterCollisions(xCollision, zCollision, movement); // Canvas - optimize entity movement
              }
-@@ -1348,8 +_,10 @@
+ 
+             // CraftBukkit start
+@@ -1344,12 +_,14 @@
+             if (!this.level().isClientSide() || this.isLocalInstanceAuthoritative()) {
+                 Entity.MovementEmission emission = this.getMovementEmission();
+                 if (emission.emitsAnything() && !this.isPassenger()) {
+-                    this.applyMovementEmissionAndPlaySound(emission, movement, effectPos, effectState);
++                    this.applyMovementEmissionAndPlaySound(emission, movement); // Canvas - optimize entity movement
                  }
              }
  
@@ -218,40 +227,77 @@
          }
      }
  
-@@ -1360,8 +_,11 @@
+@@ -1359,9 +_,12 @@
+         }
      }
  
-     private void restituteMovementAfterCollisions(final BlockState effectState, final boolean xCollision, final boolean zCollision, final Vec3 movement) {
+-    private void restituteMovementAfterCollisions(final BlockState effectState, final boolean xCollision, final boolean zCollision, final Vec3 movement) {
 -        double restitution = this.isSuppressingBounce() ? 0.0 : this.getEntityBounciness();
++    private void restituteMovementAfterCollisions(final boolean xCollision, final boolean zCollision, final Vec3 movement) { // Canvas - optimize entity movement
          Vec3 currentMovement = this.getDeltaMovement();
 +        // Canvas start - optimize entity movement - it only bounces off what it lands on if it falls onto it
-+        final boolean onlyRests = !xCollision && !zCollision && this.verticalCollision && this.verticalCollisionBelow && -currentMovement.y <= this.getEffectiveGravity();
-+        double restitution = onlyRests || this.isSuppressingBounce() ? 0.0 : this.getEntityBounciness();
++        final boolean rests = this.verticalCollision && this.verticalCollisionBelow && -currentMovement.y <= this.getEffectiveGravity();
++        double restitution = rests && !xCollision && !zCollision || this.isSuppressingBounce() ? 0.0 : this.getEntityBounciness();
 +        // Canvas end - optimize entity movement
          Vec3 movementAfterBounce = currentMovement;
          if (xCollision) {
              movementAfterBounce = movementAfterBounce.with(Direction.Axis.X, -currentMovement.x * restitution);
-@@ -1374,11 +_,15 @@
+@@ -1374,11 +_,19 @@
          boolean bounced = restitution > 0.0 && (xCollision || zCollision);
          if (this.verticalCollision) {
              if (this.verticalCollisionBelow) {
 -                restitution = !(-currentMovement.y <= this.getEffectiveGravity())
-+                // Canvas start - optimize entity movement - whether it bounces only matters where something is bouncy
-+                final double bounciness = Math.max(restitution, this.getBlockBounciness(effectState.getBlock()));
-+                restitution = bounciness != 0.0
-+                        && !(-currentMovement.y <= this.getEffectiveGravity())
-                         && !this.isSuppressingBounce()
-                         && !effectState.is(BlockTags.SUPPRESSES_BOUNCE)
+-                        && !this.isSuppressingBounce()
+-                        && !effectState.is(BlockTags.SUPPRESSES_BOUNCE)
 -                    ? Math.max(restitution, this.getBlockBounciness(effectState.getBlock()))
-+                    ? bounciness
-                     : 0.0;
+-                    : 0.0;
++                // Canvas start - optimize entity movement - whether it bounces only matters where something is bouncy
++                if (rests) {
++                    restitution = 0.0;
++                } else {
++                    final BlockState effectState = this.canvas$getStateBelow(this.getOnPosLegacy());
++                    final double bounciness = Math.max(restitution, this.getBlockBounciness(effectState.getBlock()));
++                    restitution = bounciness != 0.0
++                            && !this.isSuppressingBounce()
++                            && !effectState.is(BlockTags.SUPPRESSES_BOUNCE)
++                        ? bounciness
++                        : 0.0;
++                }
 +                // Canvas end - optimize entity movement
              }
  
              double gravityCompensation;
-@@ -1433,7 +_,7 @@
+@@ -1397,6 +_,7 @@
+         }
+ 
+         if (bounced) {
++            final BlockState effectState = this.canvas$getStateBelow(this.getOnPosLegacy()); // Canvas - optimize entity movement
+             effectState.getBlock().bounceOn(this.level, effectState, this.getBlockPosBelowThatAffectsMyMovement(), this, this.fallDistance);
+             this.gameEvent(GameEvent.BOUNCE);
+             this.syncPosition = true;
+@@ -1427,13 +_,26 @@
+     }
+ 
+     private void applyMovementEmissionAndPlaySound(
+-        final Entity.MovementEmission emission, final Vec3 clippedMovement, final BlockPos effectPos, final BlockState effectState
++        final Entity.MovementEmission emission, final Vec3 clippedMovement // Canvas - optimize entity movement
+     ) {
+         float moveDistScale = 0.6F;
          float movedDistance = (float)(clippedMovement.length() * 0.6F);
          float horizontalMovedDistance = (float)(clippedMovement.horizontalDistance() * 0.6F);
++        // Canvas start - optimize entity movement
++        // climbing counts the same without going up or down, so only steps and flaps ask for the block
++        if (clippedMovement.y == 0.0 && !(this.moveDist + horizontalMovedDistance > this.nextStep)) {
++            this.moveDist += horizontalMovedDistance;
++            this.flyDist += movedDistance;
++            if (this.isFlapping() && this.canvas$getStateBelow(this.getOnPos()).isAir()) {
++                this.processFlappingMovement();
++            }
++            return;
++        }
++        final BlockPos effectPos = this.getOnPosLegacy();
++        final BlockState effectState = this.canvas$getStateBelow(effectPos);
++        // Canvas end - optimize entity movement
          BlockPos supportingPos = this.getOnPos();
 -        BlockState supportingState = this.level().getBlockState(supportingPos);
 +        BlockState supportingState = this.canvas$getStateBelow(supportingPos); // Canvas - optimize supporting block search
@@ -1429,6 +1475,15 @@
      public ChunkPos chunkPosition() {
          return this.chunkPosition;
      }
+@@ -6945,7 +_,7 @@
+             int fx = Mth.floor(x);
+             int fy = Mth.floor(y);
+             int fz = Mth.floor(z);
+-            if (fx != this.blockPosition.getX() || fy != this.blockPosition.getY() || fz != this.blockPosition.getZ()) {
++            if (fx != Mth.floor(oldPosition.x) || fy != Mth.floor(oldPosition.y) || fz != Mth.floor(oldPosition.z)) { // Canvas - optimize entity movement - the block position is always the position's
+                 this.blockPosition = new BlockPos(fx, fy, fz);
+                 this.inBlockState = null;
+                 if (SectionPos.blockToSectionCoord(fx) != this.chunkPosition.x() || SectionPos.blockToSectionCoord(fz) != this.chunkPosition.z()) {
 @@ -6970,7 +_,12 @@
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic

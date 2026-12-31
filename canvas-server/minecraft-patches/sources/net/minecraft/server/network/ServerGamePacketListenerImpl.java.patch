@@ -39,16 +39,13 @@
      private double firstGoodX;
      private double firstGoodY;
      private double firstGoodZ;
-@@ -340,6 +_,7 @@
+@@ -368,20 +_,21 @@
      private int vehiclePositionLastResetAt;
      private static final int MAX_SIGN_LINE_LENGTH = Integer.getInteger("Paper.maxSignLength", 80); // Paper - Limit client sign length
      private final io.papermc.paper.event.packet.ClientTickEndEvent tickEndEvent; // Paper - add client tick end event
 +    public final boolean canvas$takesBroadcasts = io.canvasmc.canvas.network.BroadcastLog.takesBroadcasts(this); // Canvas - write broadcasts once
      public final io.papermc.paper.connection.PaperPlayerGameConnection playerGameConnection; // Paper
  
-     // Folia start - region threading
-@@ -351,16 +_,16 @@
-     // Folia end - region threading
      public ServerGamePacketListenerImpl(final MinecraftServer server, final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie) {
          super(server, connection, cookie);
 -        this.commandSpamThrottler = new TickThrottler(20, 20 * server.getCommandSpamThresholdSeconds());
@@ -68,7 +65,7 @@
          this.tickEndEvent = new io.papermc.paper.event.packet.ClientTickEndEvent(player.getBukkitEntity()); // Paper - add client tick end event
          this.playerGameConnection = new io.papermc.paper.connection.PaperPlayerGameConnection(this); // Paper
      }
-@@ -392,12 +_,8 @@
+@@ -413,12 +_,8 @@
  
          if (this.server.isPaused() || !this.tickPlayer()) {
              // this.keepConnectionAlive(); // Folia - region threading - moved to beginning of method
@@ -83,7 +80,7 @@
              if (this.player.getLastActionTime() > 0L
                  && this.server.playerIdleTimeout() > 0
                  && Util.getMillis() - this.player.getLastActionTime() > TimeUnit.MINUTES.toMillis(this.server.playerIdleTimeout())
-@@ -1638,7 +_,26 @@
+@@ -1659,7 +_,27 @@
          }
      }
  
@@ -93,8 +90,9 @@
 +        final double requestedX, final double requestedY, final double requestedZ, final float requestedYRot, final float requestedXRot,
 +        final boolean isOnGround, final boolean horizontalCollision
 +    ) {
-+        final net.minecraft.world.level.ChunkPos chunk = this.player.chunkPosition();
-+        this.player.canvas$holdsNearby = chunk.getChessboardDistance(Mth.floor(requestedX) >> 4, Mth.floor(requestedZ) >> 4) <= 1;
++        this.player.canvas$holdsNearby = Mth.chessboardDistance(
++            Mth.floor(this.player.getX()) >> 4, Mth.floor(this.player.getZ()) >> 4, Mth.floor(requestedX) >> 4, Mth.floor(requestedZ) >> 4
++        ) <= 1;
 +        try {
 +            this.canvas$handlePlayerPositionChange(requestedX, requestedY, requestedZ, requestedYRot, requestedXRot, isOnGround, horizontalCollision);
 +        } finally {
@@ -110,7 +108,7 @@
          final double requestedX,
          final double requestedY,
          final double requestedZ,
-@@ -1817,6 +_,7 @@
+@@ -1838,6 +_,7 @@
                      } // else: no collision at all detected, why do we care?
                  }
                  // Paper end - optimise out extra getCubes
@@ -118,7 +116,7 @@
                  if (!allowMovement) {
                      io.papermc.paper.event.player.PlayerFailMoveEvent event = fireFailMove(io.papermc.paper.event.player.PlayerFailMoveEvent.FailReason.CLIPPED_INTO_BLOCK,
                          targetX, targetY, targetZ, targetYRot, targetXRot, false);
-@@ -1828,7 +_,12 @@
+@@ -1849,7 +_,12 @@
                      // Paper end - Add fail move event
                      // CraftBukkit start - fire PlayerMoveEvent
                      // Reset to old location first
@@ -132,7 +130,7 @@
  
                      org.bukkit.entity.Player player = this.getCraftPlayer();
                      if (!this.hasMoved) {
-@@ -1839,6 +_,19 @@
+@@ -1860,6 +_,19 @@
                          this.lastXRot = startXRot;
                          this.hasMoved = true;
                      }
@@ -152,7 +150,7 @@
                      Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYRot, this.lastXRot); // Get the Players previous Event location.
                      Location to = new Location(player.getWorld(), targetX, targetY, targetZ, targetYRot, targetXRot);
  
-@@ -1912,6 +_,7 @@
+@@ -1933,6 +_,7 @@
                      }
                      // Paper end
                      this.player.absSnapTo(targetX, targetY, targetZ, targetYRot, targetXRot);
@@ -160,7 +158,7 @@
                      boolean isAutoSpinAttack = this.player.isAutoSpinAttack();
                      this.clientIsFloating = oyDist >= -0.03125
                          && !playerStandsOnSomething
-@@ -1925,7 +_,14 @@
+@@ -1946,7 +_,14 @@
                      this.player.level().getChunkSource().move(this.player);
                      Vec3 clientDeltaMovement = this.player.position().subtract(start);
                      this.player.setOnGroundWithMovement(isOnGround, horizontalCollision, clientDeltaMovement);
@@ -176,7 +174,7 @@
                      this.handlePlayerKnownMovement(clientDeltaMovement);
                      if (movedUpwards) {
                          this.player.resetFallDistance();
-@@ -2017,8 +_,22 @@
+@@ -2038,8 +_,22 @@
  
      // Paper start - optimise out extra getCubes
      private boolean hasNewCollision(final ServerLevel level, final Entity entity, final AABB oldBox, final AABB newBox) {
@@ -200,7 +198,7 @@
  
          int flags = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_BORDER;
          if (level.paperConfig().chunks.preventMovingIntoUnloadedChunks) {
-@@ -2649,7 +_,7 @@
+@@ -2675,7 +_,7 @@
          command = event.getMessage().substring(1);
          // CraftBukkit end
          ParseBox.Result parsed = this.parseCommand(command);
@@ -209,7 +207,7 @@
              LOGGER.error(
                  "Received unsigned command packet from {}, but the command requires signable arguments: {}", this.player.getGameProfile().name(), command
              );
-@@ -2922,6 +_,7 @@
+@@ -2948,6 +_,7 @@
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.player.isImmobile()) return; // CraftBukkit
          this.player.resetLastActionTime();
@@ -252,7 +250,7 @@
          this.chatMessageChain
              .append(
                  () -> {
-@@ -4023,6 +_,7 @@
+@@ -4048,6 +_,7 @@
      @Override
      public void handleClientTickEnd(final ServerboundClientTickEndPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
