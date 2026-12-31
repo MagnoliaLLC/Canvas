@@ -44,6 +44,7 @@ public final class ViewerSlots {
     private int[] viewedDistance = new int[0];
     private final ViewerChanges scratch = new ViewerChanges();
     private int used;
+    private int joins;
     private double maxReach;
     private double nextMaxReach;
     private final IntArrayList free = new IntArrayList();
@@ -66,6 +67,7 @@ public final class ViewerSlots {
             this.grow(Math.max(Long.SIZE, slot << 1));
         }
 
+        ++this.joins;
         this.players[slot] = player;
         this.held[slot >>> WORD_SHIFT] |= 1L << slot;
         this.absent[slot >>> WORD_SHIFT] |= 1L << slot;
@@ -73,6 +75,15 @@ public final class ViewerSlots {
         this.viewedDistance[slot] = NO_VIEW;
         this.move(slot, player.getX(), player.getY(), player.getZ());
         return slot;
+    }
+
+    /**
+     * Gets how often a player was given a slot, to tell if the slots still have the players they had
+     *
+     * @return how often
+     */
+    public int joins() {
+        return this.joins;
     }
 
     private void grow(final int capacity) {

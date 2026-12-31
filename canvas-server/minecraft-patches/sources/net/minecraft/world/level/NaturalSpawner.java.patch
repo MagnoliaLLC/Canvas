@@ -45,7 +45,7 @@
 +        final boolean perPlayerMobSpawning = worldData.world.paperConfig().entities.spawning.perPlayerMobSpawns;
 +        // Canvas start - parallel mob count
 +        if (canvas$countInSlices(entities, level, worldData, localMobCapCalculator, countMobs, perPlayerMobSpawning, limits, spawnPotential, mobCounts)) {
-+            return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator, worldData, limits);
++            return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator, worldData, limits, countMobs && perPlayerMobSpawning); // Canvas - find players at the mob cap by slot
 +        }
 +        // Canvas end - parallel mob count
          for (Entity entity : entities) {
@@ -136,7 +136,7 @@
 +        }
 +        // Canvas end - optimize natural spawning
 +
-+        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator, worldData, limits); // Canvas - optimize natural spawning
++        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator, worldData, limits, countMobs && perPlayerMobSpawning); // Canvas - optimize natural spawning // Canvas - find players at the mob cap by slot
 +    }
 +
 +    // Canvas start - parallel mob count
@@ -351,7 +351,7 @@
  
      public static List<MobCategory> getFilteredSpawningCategories(
          final NaturalSpawner.SpawnState state, final boolean spawnFriendlies, final boolean spawnEnemies, final boolean spawnPersistent, final ServerLevel level // CraftBukkit - add level/spawnFriendlies
-@@ -152,6 +_,9 @@
+@@ -152,10 +_,23 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
@@ -361,7 +361,21 @@
          for (MobCategory mobCategory : spawningCategories) {
              // Paper start - Optional per player mob spawns
              final boolean canSpawn;
-@@ -169,12 +_,16 @@
+             int maxSpawns = Integer.MAX_VALUE;
++            // Canvas start - find players at the mob cap by slot
++            final io.canvasmc.canvas.world.entities.CappedPlayers capped = state.canvas$capped();
++            if (capped != null) {
++                if (near == null || !near.canvas$mayGetMobs(capped, mobCategory.ordinal())) {
++                    continue;
++                }
++                maxSpawns = CANVAS$NOT_COUNTED;
++                canSpawn = true;
++            } else
++            // Canvas end - find players at the mob cap by slot
+             if (level.paperConfig().entities.spawning.perPlayerMobSpawns) {
+                 // Copied from getFilteredSpawningCategories
+                 int limit = mobCategory.getMaxInstancesPerChunk();
+@@ -166,12 +_,16 @@
  
                  // Apply per-player limit
                  int minDiff = Integer.MAX_VALUE;
@@ -384,7 +398,7 @@
                      }
                  }
  
-@@ -184,7 +_,7 @@
+@@ -184,13 +_,29 @@
                  canSpawn = state.canSpawnForCategoryLocal(mobCategory, chunk.getPos());
              }
              if (canSpawn) {
@@ -393,7 +407,29 @@
                      maxSpawns, level.paperConfig().entities.spawning.perPlayerMobSpawns ? level.getChunkSource().chunkMap::updatePlayerMobTypeMap : null);
                  // Paper end - Optional per player mob spawns
              }
-@@ -201,31 +_,34 @@
+         }
+     }
+ 
++    // Canvas start - find players at the mob cap by slot
++    private static final int CANVAS$NOT_COUNTED = Integer.MIN_VALUE;
++
++    // at least one, as nobody near is at the limit
++    private static int canvas$countAllowed(final io.papermc.paper.threadedregions.RegionizedWorldData worldData, final LevelChunk chunk, final MobCategory category) {
++        final int limit = worldData.world.getWorld().getSpawnLimit(org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(category));
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = worldData.getNearbyPlayers().getChunk(chunk.getPos());
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType type = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE;
++        int allowed = limit;
++        for (int slot = near == null ? -1 : near.canvas$next(type, 0); slot != -1; slot = near.canvas$next(type, slot + 1)) {
++            allowed = Math.min(allowed, limit - worldData.world.getChunkSource().chunkMap.getMobCountNear(near.canvas$player(slot), category));
++        }
++        return Math.max(1, allowed);
++    }
++    // Canvas end - find players at the mob cap by slot
++
+     // Paper start - Add mobcaps commands
+     public static int globalLimitForCategory(final ServerLevel level, final MobCategory category, final int spawnableChunkCount) {
+         final int categoryLimit = level.getWorld().getSpawnLimitUnsafe(org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(category));
+@@ -198,31 +_,34 @@
      }
      // Paper end - Add mobcaps commands
  
@@ -476,13 +512,14 @@
          final BlockPos start,
          final NaturalSpawner.SpawnPredicate extraTest,
          final NaturalSpawner.AfterSpawnCallback spawnCallback,
-@@ -254,47 +_,64 @@
+@@ -254,49 +_,68 @@
          final @Nullable Consumer<Entity> trackEntity
      ) {
          // Paper end - Optional per player mob spawns
 +        final ServerLevel level = regionizedWorldData.world;
 +        final RandomSource fastRandom = regionizedWorldData.simpleUnsafeLocalRandom;
 +        final net.minecraft.world.level.border.WorldBorder border = level.getWorldBorder();
++        int allowedSpawns = maxSpawns; // Canvas - find players at the mob cap by slot
 +
          StructureManager structureManager = level.structureManager();
          ChunkGenerator generator = level.getChunkSource().getGenerator();
@@ -555,8 +592,11 @@
 +                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, posChunk, fastRandom, regionizedWorldData, picked); // Canvas - pass chunk and random // Canvas - reduce spawn lookups
                              // Paper start - per player mob count backoff
                              if (doSpawning == PreSpawnStatus.ABORT || doSpawning == PreSpawnStatus.CANCELLED) {
++                                if (allowedSpawns == CANVAS$NOT_COUNTED) allowedSpawns = canvas$countAllowed(regionizedWorldData, chunk, mobCategory); // Canvas - find players at the mob cap by slot
                                  level.getChunkSource().chunkMap.updateFailurePlayerMobTypeMap(pos.getX() >> 4, pos.getZ() >> 4, mobCategory);
-@@ -311,8 +_,8 @@
+                             }
+                             // Paper end - per player mob count backoff
+@@ -308,8 +_,9 @@
                                      return;
                                  }
  
@@ -564,9 +604,19 @@
 -                                if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
 +                                mob.snapTo(xx, yStart, zz, fastRandom.nextFloat() * 360.0F, 0.0F); // Canvas - optimize natural spawning
 +                                if (isValidPositionForMob(level, mob, canvas$nearestPlayerDistanceSqr(regionizedWorldData, mob.getType(), xx, yStart, zz))) { // Canvas - cheaper nearest player check for spawning
++                                    if (allowedSpawns == CANVAS$NOT_COUNTED) allowedSpawns = canvas$countAllowed(regionizedWorldData, chunk, mobCategory); // Canvas - find players at the mob cap by slot
                                      groupData = mob.finalizeSpawn(
                                          level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.NATURAL, groupData
                                      );
+@@ -327,7 +_,7 @@
+                                         // Paper end - Optional per player mob spawns
+                                     }
+                                     // CraftBukkit end
+-                                    if (clusterSize >= maxSpawns || clusterSize >= mob.getMaxSpawnClusterSize()) { // Paper - Optional per player mob spawns
++                                    if (clusterSize >= allowedSpawns || clusterSize >= mob.getMaxSpawnClusterSize()) { // Paper - Optional per player mob spawns // Canvas - find players at the mob cap by slot
+                                         return;
+                                     }
+ 
 @@ -343,21 +_,60 @@
          }
      }
@@ -727,19 +777,43 @@
              Structure fortress = structureManager.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.FORTRESS);
              return fortress != null && structureManager.getStructureAt(pos, fortress) != null;
          } else {
-@@ -614,23 +_,33 @@
+@@ -614,23 +_,58 @@
          private @Nullable BlockPos lastCheckedPos;
          private @Nullable EntityType<?> lastCheckedType;
          private double lastCharge;
 +        public final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData; // Canvas - optimize natural spawning
 +        public final int[] limits; // Canvas - optimize natural spawning
++        // Canvas start - find players at the mob cap by slot
++        private final io.canvasmc.canvas.world.entities.@Nullable CappedPlayers canvas$capped;
++
++        public io.canvasmc.canvas.world.entities.@Nullable CappedPlayers canvas$capped() {
++            return this.canvas$capped != null && this.canvas$capped.isCurrent() && this.regionizedWorldData.lastSpawnState == this ? this.canvas$capped : null;
++        }
++
++        private static io.canvasmc.canvas.world.entities.CappedPlayers canvas$findCapped(final io.papermc.paper.threadedregions.RegionizedWorldData worldData) {
++            final int[] limits = new int[SPAWNING_CATEGORIES.length];
++            for (final MobCategory category : SPAWNING_CATEGORIES) {
++                limits[category.ordinal()] = worldData.world.getWorld().getSpawnLimit(org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(category));
++            }
++
++            final io.canvasmc.canvas.world.entities.ViewerSlots slots = worldData.getNearbyPlayers().canvas$viewerSlots();
++            final io.canvasmc.canvas.world.entities.CappedPlayers capped = new io.canvasmc.canvas.world.entities.CappedPlayers(slots, limits);
++            for (int slot = 0; slot < slots.size(); ++slot) {
++                final net.minecraft.server.level.ServerPlayer player = slots.player(slot);
++                for (int category = 0; player != null && category < limits.length; ++category) {
++                    capped.count(category, slot, player.mobCounts[category] + player.mobBackoffCounts[category]);
++                }
++            }
++            return capped;
++        }
++        // Canvas end - find players at the mob cap by slot
  
          private SpawnState(
              final int spawnableChunkCount,
              final Object2IntOpenHashMap<MobCategory> mobCategoryCounts,
              final PotentialCalculator spawnPotential,
 -            final LocalMobCapCalculator localMobCapCalculator
-+            final LocalMobCapCalculator localMobCapCalculator, io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, int[] limits // Canvas - optimize natural spawning
++            final LocalMobCapCalculator localMobCapCalculator, io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, int[] limits, final boolean countedByPlayer // Canvas - optimize natural spawning // Canvas - find players at the mob cap by slot
          ) {
              this.spawnableChunkCount = spawnableChunkCount;
              this.mobCategoryCounts = mobCategoryCounts;
@@ -748,6 +822,7 @@
              this.unmodifiableMobCategoryCounts = Object2IntMaps.unmodifiable(mobCategoryCounts);
 +            this.regionizedWorldData = regionizedWorldData; // Canvas - optimize natural spawning
 +            this.limits = limits; // Canvas - optimize natural spawning
++            this.canvas$capped = countedByPlayer ? canvas$findCapped(regionizedWorldData) : null; // Canvas - find players at the mob cap by slot
          }
  
          private boolean canSpawn(final EntityType<?> type, final Level level, final BlockPos testPos, final ChunkAccess chunk) {

@@ -119,7 +119,7 @@
  
          public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
              this.chunkKey = chunkKey;
-@@ -170,32 +_,41 @@
+@@ -170,32 +_,45 @@
          }
  
          public boolean isEmpty() {
@@ -154,6 +154,10 @@
 +
 +        public ServerPlayer canvas$player(final int slot) {
 +            return this.canvas$near.player(slot);
++        }
++
++        public boolean canvas$mayGetMobs(final io.canvasmc.canvas.world.entities.CappedPlayers capped, final int category) {
++            return capped.mayGetMobs(this.canvas$near, NearbyMapType.TICK_VIEW_DISTANCE.ordinal(), category);
 +        }
 +        // Canvas end - keep nearby players by slot
  

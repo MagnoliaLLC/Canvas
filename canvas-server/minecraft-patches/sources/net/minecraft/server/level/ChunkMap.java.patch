@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -230,16 +_,17 @@
+@@ -230,16 +_,19 @@
          }
  
          final int index = entity.getType().getCategory().ordinal();
@@ -17,14 +17,16 @@
 -        for (int i = 0, len = inRange.size(); i < len; i++) {
 -            ++(backingSet[i].mobCounts[index]);
 +        // Canvas - fix mobs walking outside simulation distance with higher view distance causing mob caps to be ignored for per-player entities
++        final io.canvasmc.canvas.world.entities.@Nullable CappedPlayers capped = this.canvas$cappedPlayers(); // Canvas - find players at the mob cap by slot
 +        for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
 +            ++(near.canvas$player(slot).mobCounts[index]);
++            if (capped != null) capped.count(index, slot, this.getMobCountNear(near.canvas$player(slot), entity.getType().getCategory())); // Canvas - find players at the mob cap by slot
          }
 +        // Canvas end - keep nearby players by slot
      }
  
      // Paper start - per player mob count backoff
-@@ -248,15 +_,16 @@
+@@ -248,17 +_,26 @@
              return;
          }
          int idx = mobCategory.ordinal();
@@ -40,13 +42,23 @@
 -        for (int i = 0, len = inRange.size(); i < len; i++) {
 -            ++(backingSet[i].mobBackoffCounts[idx]);
 +
++        final io.canvasmc.canvas.world.entities.@Nullable CappedPlayers capped = this.canvas$cappedPlayers(); // Canvas - find players at the mob cap by slot
 +        for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE, slot + 1)) {
 +            ++(near.canvas$player(slot).mobBackoffCounts[idx]);
++            if (capped != null) capped.count(idx, slot, this.getMobCountNear(near.canvas$player(slot), mobCategory)); // Canvas - find players at the mob cap by slot
          }
 +        // Canvas end - keep nearby players by slot
      }
      // Paper end - per player mob count backoff
++    // Canvas start - find players at the mob cap by slot
++    private io.canvasmc.canvas.world.entities.@Nullable CappedPlayers canvas$cappedPlayers() {
++        final net.minecraft.world.level.NaturalSpawner.SpawnState state = this.level.getCurrentWorldData().lastSpawnState;
++        return state == null ? null : state.canvas$capped();
++    }
++    // Canvas end - find players at the mob cap by slot
      public int getMobCountNear(final ServerPlayer player, final net.minecraft.world.entity.MobCategory mobCategory) {
+         return player.mobCounts[mobCategory.ordinal()] + player.mobBackoffCounts[mobCategory.ordinal()]; // Paper - per player mob count backoff
+     }
 @@ -637,7 +_,7 @@
                  printFuture(holder.getEntityTickingChunkFuture()),
                  this.ticketStorage.getTicketDebugString(posKey, false),

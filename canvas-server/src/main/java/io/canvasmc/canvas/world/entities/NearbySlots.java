@@ -121,6 +121,26 @@ public final class NearbySlots {
         return word < this.words ? this.near[this.first(distance) + word] : 0L;
     }
 
+    /**
+     * Gets if the player of any of the slots is near
+     *
+     * @param distance
+     *     the distance
+     * @param slots
+     *     the slots, a bit for each
+     *
+     * @return {@code true} if one is, {@code false} otherwise
+     */
+    public boolean anyOf(final int distance, final long[] slots) {
+        final int first = this.first(distance);
+        for (int word = Math.min(this.words, slots.length) - 1; word >= 0; --word) {
+            if ((this.near[first + word] & slots[word]) != 0L) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public int size(final int distance) {
         return (int)this.near[this.first(distance) - 1];
     }
