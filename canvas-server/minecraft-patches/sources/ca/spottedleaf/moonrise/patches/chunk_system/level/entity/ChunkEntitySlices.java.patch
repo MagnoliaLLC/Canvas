@@ -42,7 +42,7 @@
      }
  
      private boolean preventStatusUpdates;
-@@ -262,6 +_,21 @@
+@@ -262,6 +_,20 @@
          }
          ((ChunkSystemEntity)entity).moonrise$setChunkStatus(this.status);
          ((ChunkSystemEntity)entity).moonrise$setChunkData(this.chunkData);
@@ -58,7 +58,6 @@
 +                this.canvas$deactivatable = new EntityList();
 +            }
 +            this.canvas$deactivatable.add(entity);
-+            this.canvas$activatedIn = Long.MIN_VALUE;
 +        }
 +        // Canvas end - optimize entity activation
          final int sectionIndex = chunkSection - this.minSection;
@@ -133,7 +132,7 @@
  
      public void getHardCollidingEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
          this.hardCollidingEntities.getEntities(except, box, into, predicate);
-@@ -376,27 +_,74 @@
+@@ -376,27 +_,63 @@
          return ret;
      }
  
@@ -202,17 +201,6 @@
 +    // Canvas start - optimize entity activation
 +    public @org.jspecify.annotations.Nullable EntityList canvas$getDeactivatable() {
 +        return this.canvas$deactivatable;
-+    }
-+
-+    // the tick a player looked in and found or left everything active until its next look, which goes for whoever looks after it
-+    private long canvas$activatedIn = Long.MIN_VALUE;
-+
-+    public boolean canvas$isActivatedIn(final long tick) {
-+        return this.canvas$activatedIn == tick;
-+    }
-+
-+    public void canvas$setActivatedIn(final long tick) {
-+        this.canvas$activatedIn = tick;
 +    }
 +    // Canvas end - optimize entity activation
 +

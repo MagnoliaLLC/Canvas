@@ -9,8 +9,15 @@
      private ActivationRange() {
      }
  
-@@ -148,6 +_,7 @@
+@@ -146,8 +_,14 @@
+         maxRange = Math.max(maxRange, villagerActivationRange);
+         maxRange = Math.min((world.paperConfig().chunks.simulationDistance.or(world.getServer().getPlayerList().getSimulationDistance()) << 4) - 8, maxRange);
  
++        // Canvas start - optimize entity activation
++        // chunks a player looked in and left nothing to activate in, which goes for whoever looks after it
++        final io.canvasmc.canvas.util.ChunkMarks activated = worldData.canvas$activated;
++        activated.clear();
++        // Canvas end - optimize entity activation
          for (final Player player : worldData.getLocalPlayers()) { // Folia & Canvas - region threading
              player.activatedTick = currentTick; // Folia & Canvas - region threading
 +            if ((player.getId() + currentTick) % CHECK_INTERVAL != 0) continue; // Canvas - stagger activation checks
@@ -46,18 +53,18 @@
 +            final int maxChunkZ = (net.minecraft.util.Mth.floor(maxBB.maxZ) + 2) >> 4;
 +            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
 +                for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
++                    if (activated.isMarked(chunkX, chunkZ)) {
++                        continue;
++                    }
 +                    final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices slices = entityLookup.getChunk(chunkX, chunkZ);
-+                    if (slices == null || slices.canvas$isActivatedIn(currentTick)) {
-+                        continue;
-+                    }
 +                    // everything else, players among it, is active wherever it is
-+                    final ca.spottedleaf.moonrise.common.list.EntityList deactivatable = slices.canvas$getDeactivatable();
++                    final ca.spottedleaf.moonrise.common.list.EntityList deactivatable = slices == null ? null : slices.canvas$getDeactivatable();
 +                    // an entity is owned by the region that owns the chunk it is in
-+                    if (deactivatable == null || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ)) {
-+                        continue;
-+                    }
-+                    if (slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL) && canvas$activateEntities(deactivatable, maxBB, bbByType, tickMarkers, currentTick)) {
-+                        slices.canvas$setActivatedIn(currentTick);
++                    if (deactivatable == null || deactivatable.size() == 0
++                        || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ)
++                        || !slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL)
++                        || canvas$activateEntities(deactivatable, maxBB, bbByType, tickMarkers, currentTick)) {
++                        activated.mark(chunkX, chunkZ);
 +                    }
 +                }
 +            }
