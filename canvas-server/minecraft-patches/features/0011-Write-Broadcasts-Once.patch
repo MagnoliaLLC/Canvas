@@ -5,10 +5,10 @@ Subject: [PATCH] Write Broadcasts Once
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index eef83a2f161fb514aac3e99347d9751915e19713..6bd087dd4ad4222e1aa887200c8a141c782d5787 100644
+index 141b31231f91ba35e9db7cb0d613d7e0d5ea54bf..7069ef16fc534df0aa77320bb1c70fa10c667332 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -155,6 +155,67 @@ public final class NearbyPlayers {
+@@ -172,6 +172,67 @@ public final class NearbyPlayers {
      }
      // Canvas end - track viewers by mask
  
@@ -76,7 +76,7 @@ index eef83a2f161fb514aac3e99347d9751915e19713..6bd087dd4ad4222e1aa887200c8a141c
      // Canvas start - rest unchanged tracked entities
      private long canvas$wakes;
      private long canvas$createdChunks;
-@@ -244,6 +305,19 @@ public final class NearbyPlayers {
+@@ -261,6 +322,19 @@ public final class NearbyPlayers {
          for (final TrackedPlayer tracker : players) {
              tracker.remove();
          }
@@ -363,18 +363,18 @@ index 2c152fe940f0669cb6825105aca050c41cc61427..14a0950839f373891dbecbdd23af1e96
              if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
                  continue;
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 9e93754a66deb9dee5a29606f0d67342aeeb75df..8daa15addaca1c13a5a54703333d752dfba2fb0f 100644
+index 599a54583745b9bbcad94da34a373f867f1f07cb..abd9013e2619b1f9ed9d0b9c9ad19f67277072c8 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1077,6 +1077,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
-             }
+@@ -1114,6 +1114,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             // Canvas end - calculate who sees whom on helper threads
          } finally {
              worldData.iteratingTrackerEntities = false; // Folia - region threading
 +            nearbyPlayers.canvas$broadcasts().release(); // Canvas - write broadcasts once
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
      }
-@@ -1111,6 +1112,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1195,6 +1196,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
@@ -382,7 +382,7 @@ index 9e93754a66deb9dee5a29606f0d67342aeeb75df..8daa15addaca1c13a5a54703333d752d
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
      }
-@@ -1769,6 +1771,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1853,6 +1855,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayers(final Packet<? super ClientGamePacketListener> packet) {
@@ -390,7 +390,7 @@ index 9e93754a66deb9dee5a29606f0d67342aeeb75df..8daa15addaca1c13a5a54703333d752d
              for (ServerPlayerConnection connection : this.seenBy) {
                  connection.send(packet);
              }
-@@ -1776,12 +1779,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1860,12 +1863,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayersAndSelf(final Packet<? super ClientGamePacketListener> packet) {

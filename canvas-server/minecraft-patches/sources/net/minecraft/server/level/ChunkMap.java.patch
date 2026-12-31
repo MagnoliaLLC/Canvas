@@ -145,6 +145,40 @@
                      ret.add(player);
                  } else {
                      ret.add(player);
+@@ -979,10 +_,32 @@
+                 worldData.trackerEntities.add(entity);
+                 // Folia end - region threading
+                 // Paper end - optimise entity tracker
+-                trackedEntity.updatePlayers(worldData.getLocalPlayers()); // Folia & Canvas - region threading
++                // Canvas start - optimize entity tracker - nobody without its chunk can see an entity
++                final ChunkHolder chunkHolder = entity instanceof ServerPlayer ? null : this.getVisibleChunkIfPresent(entity.chunkPosition().pack());
++                final long[] holders = chunkHolder == null ? null : chunkHolder.canvas$holders(this.level, false);
++                if (holders == null) {
++                    trackedEntity.updatePlayers(worldData.getLocalPlayers()); // Folia & Canvas - region threading
++                } else {
++                    final io.canvasmc.canvas.world.entities.ViewerSlots slots = worldData.getNearbyPlayers().canvas$viewerSlots();
++                    for (int word = 0; word < holders.length; ++word) {
++                        for (long left = holders[word]; left != 0L; left &= left - 1L) {
++                            final ServerPlayer holder = slots.player((word << 6) + Long.numberOfTrailingZeros(left));
++                            if (holder != null) {
++                                trackedEntity.updatePlayer(holder);
++                            }
++                        }
++                    }
++                }
++                // Canvas end - optimize entity tracker
+                 if (entity instanceof ServerPlayer player) {
+                     this.updatePlayerStatus(player, true);
+ 
++                    // Canvas start - optimize entity tracker - somebody who just joined has no chunk to see an entity in
++                    final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = player.moonrise$getChunkLoader();
++                    if (loader == null || loader.getSentChunksRaw().isEmpty()) {
++                        return;
++                    }
++                    // Canvas end - optimize entity tracker
+                     // Folia start - region threading
+                     for (Entity possible : worldData.trackerEntities) {
+                         ChunkMap.TrackedEntity e = possible.moonrise$getTrackedEntity();
 @@ -1005,15 +_,21 @@
          if (entity instanceof ServerPlayer player) {
              this.updatePlayerStatus(player, false);
@@ -176,20 +210,75 @@
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
-@@ -1068,10 +_,11 @@
+@@ -1068,18 +_,71 @@
                  if (tracker == null) {
                      continue;
                  }
 -                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(nearbyPlayers.getChunk(entity.chunkPosition())); // Canvas - region threading
+-            }
 +                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(tracker.canvas$getTrackedChunk(nearbyPlayers, entity.chunkPosition())); // Canvas - region threading // Canvas - optimize entity tracker
-             }
++            }
++            for (int i = 0; i < len; ++i) {
++                canvas$pair(nearbyPlayers, trackerEntitiesRaw[i]);
++            }
++            // Canvas end - calculate who sees whom on helper threads
          } finally {
              worldData.iteratingTrackerEntities = false; // Folia - region threading
+-        }
+-    }
 +            net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
-         }
-     }
++        }
++    }
++
++    // Canvas start - calculate who sees whom on helper threads
++    private static final int CANVAS$ENTITIES_PER_PART = 64;
++    private static final int CANVAS$MIN_PARTS = 4;
++
++    private static void canvas$pair(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers, final Entity entity) {
++        final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
++        if (tracker == null) {
++            return;
++        }
++        // Canvas start - rest unchanged tracked entities
++        if (tracker.canvas$resting) {
++            if (tracker.canvas$unchangedSinceRest(nearbyPlayers)) {
++                // pairing would change nothing, the send phase decides whether it keeps resting
++                return;
++            }
++            tracker.canvas$wake();
++        }
++        // Canvas end - rest unchanged tracked entities
++        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(tracker.canvas$getTrackedChunk(nearbyPlayers, entity.chunkPosition())); // Canvas - region threading // Canvas - optimize entity tracker
++        tracker.canvas$paired(); // Canvas - rest unchanged tracked entities
++    }
++
++    private static void canvas$pair(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers, final io.canvasmc.canvas.world.entities.ViewerSlots slots, final Entity[] entities, final io.canvasmc.canvas.world.entities.ViewerChanges changes) {
++        int paired = -1;
++        for (int i = 0; i < changes.size(); ++i) {
++            final int index = changes.entity(i);
++            if (index == paired) {
++                continue;
++            }
++
++            final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entities[index]).moonrise$getTrackedEntity();
++            final int word = changes.word(i);
++            if (tracker != null && word != io.canvasmc.canvas.world.entities.ViewerChanges.UNKNOWN && tracker.canvas$seenIsCurrent(slots)) {
++                if (word == io.canvasmc.canvas.world.entities.ViewerChanges.MAY_REST) {
++                    tracker.canvas$startPass(nearbyPlayers);
++                } else {
++                    tracker.canvas$updateChanged(slots, word, changes.changed(i));
++                }
++            } else {
++                // a plugin changed who sees it since, or it was never known
++                canvas$pair(nearbyPlayers, entities[index]);
++                paired = index;
++            }
++        }
++    }
++    // Canvas end - calculate who sees whom on helper threads
  
-@@ -1080,6 +_,7 @@
+     private void newSendEntityChanges() {
+         // Canvas start - region threading
          final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData();
          worldData.iteratingTrackerEntities = true;
          // Canvas end - region threading
