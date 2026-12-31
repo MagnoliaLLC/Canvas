@@ -1,27 +1,16 @@
 --- a/net/minecraft/world/entity/player/PlayerEquipment.java
 +++ b/net/minecraft/world/entity/player/PlayerEquipment.java
-@@ -11,6 +_,50 @@
+@@ -11,6 +_,39 @@
          this.player = player;
      }
  
 +    // Canvas start - optimize equipment checks
 +    // the main hand is the inventory's, so both have to be unchanged
-+    private int canvas$version;
 +    private int canvas$comparedItems = -1;
 +    private int canvas$comparedSlot;
 +    private int canvas$verdictItems = -1;
 +    private int canvas$verdictSlot;
 +    private boolean canvas$mainHandMayTick;
-+
-+    public int canvas$version() {
-+        return this.canvas$version;
-+    }
-+
-+    @Override
-+    public void canvas$changed() {
-+        super.canvas$changed();
-+        this.canvas$version++;
-+    }
 +
 +    @Override
 +    public boolean canvas$unchangedSinceCompared() {

@@ -1,44 +1,30 @@
 --- a/net/minecraft/world/entity/EntityEquipment.java
 +++ b/net/minecraft/world/entity/EntityEquipment.java
-@@ -8,7 +_,7 @@
- import net.minecraft.world.entity.item.ItemEntity;
- import net.minecraft.world.item.ItemStack;
- 
--public class EntityEquipment {
-+public class EntityEquipment implements io.canvasmc.canvas.world.inventory.StackHolder { // Canvas - optimize equipment checks
-     public static final Codec<EntityEquipment> CODEC = Codec.unboundedMap(EquipmentSlot.CODEC, ItemStack.CODEC).xmap(items -> {
-         EnumMap<EquipmentSlot, ItemStack> map = new EnumMap<>(EquipmentSlot.class);
-         map.putAll((Map<? extends EquipmentSlot, ? extends ItemStack>)items);
-@@ -24,12 +_,84 @@
+@@ -24,12 +_,79 @@
          this.items = items;
      }
  
 +    // Canvas start - optimize equipment checks
-+    private boolean canvas$changedSinceCompared = true;
-+    private boolean canvas$tickVerdictKnown;
++    private final io.canvasmc.canvas.world.inventory.StackChanges canvas$changes = new io.canvasmc.canvas.world.inventory.StackChanges();
++    private int canvas$comparedVersion = -1;
++    private int canvas$verdictVersion = -1;
 +    private boolean canvas$mayTickEnchantments;
 +
-+    public void canvas$changed() {
-+        this.canvas$changedSinceCompared = true;
-+        this.canvas$tickVerdictKnown = false;
-+    }
-+
-+    @Override
-+    public void canvas$stackChanged() {
-+        this.canvas$changed();
++    public int canvas$version() {
++        return this.canvas$changes.version();
 +    }
 +
 +    public boolean canvas$unchangedSinceCompared() {
-+        if (!this.canvas$changedSinceCompared) {
-+            return true;
-+        }
-+        this.canvas$changedSinceCompared = false;
-+        return false;
++        final int version = this.canvas$version();
++        final boolean unchanged = this.canvas$comparedVersion == version;
++        this.canvas$comparedVersion = version;
++        return unchanged;
 +    }
 +
 +    public boolean canvas$mayTickEnchantments() {
-+        if (!this.canvas$tickVerdictKnown) {
-+            this.canvas$tickVerdictKnown = true;
++        final int version = this.canvas$version();
++        if (this.canvas$verdictVersion != version) {
++            this.canvas$verdictVersion = version;
 +            this.canvas$mayTickEnchantments = false;
 +            for (final ItemStack item : this.items.values()) {
 +                if (net.minecraft.world.item.enchantment.EnchantmentHelper.canvas$hasTickEffect(item)) {
@@ -51,7 +37,7 @@
 +    }
 +
 +    private void canvas$claim(final ItemStack item) {
-+        io.canvasmc.canvas.world.inventory.StackHolders.claim(item, this);
++        io.canvasmc.canvas.world.inventory.StackHolders.claim(item, this.canvas$changes);
 +    }
 +
 +    private void canvas$release(final ItemStack item) {
@@ -60,14 +46,14 @@
 +                return;
 +            }
 +        }
-+        io.canvasmc.canvas.world.inventory.StackHolders.release(item, this);
++        io.canvasmc.canvas.world.inventory.StackHolders.release(item, this.canvas$changes);
 +    }
 +
 +    private void canvas$claimAll() {
 +        for (final ItemStack item : this.items.values()) {
 +            this.canvas$claim(item);
 +        }
-+        this.canvas$changed();
++        this.canvas$changes.canvas$stackChanged();
 +    }
 +
 +    private void canvas$releaseAll(final java.util.Collection<ItemStack> items) {
@@ -89,7 +75,7 @@
 +        if (previous != null && previous != itemStack) {
 +            this.canvas$release(previous);
 +        }
-+        this.canvas$changed();
++        this.canvas$changes.canvas$stackChanged();
 +        return Objects.requireNonNullElse(previous, ItemStack.EMPTY);
 +        // Canvas end - optimize equipment checks
      }
@@ -114,7 +100,7 @@
 +        final java.util.List<ItemStack> previous = java.util.List.copyOf(this.items.values()); // Canvas - optimize equipment checks
          this.items.replaceAll((s, v) -> ItemStack.EMPTY);
 +        this.canvas$releaseAll(previous); // Canvas - optimize equipment checks
-+        this.canvas$changed(); // Canvas - optimize equipment checks
++        this.canvas$changes.canvas$stackChanged(); // Canvas - optimize equipment checks
      }
  
      // Paper start - EntityDeathEvent
