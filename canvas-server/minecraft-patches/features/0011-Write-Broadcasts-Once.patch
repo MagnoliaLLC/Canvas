@@ -97,10 +97,10 @@ index a5c6dfd5774515d58a54d99ef0453df8bd23d9ea..0da9d2fd34b22ff66bd082099681071c
          for (final TrackedChunk chunk : this.byChunk.values()) {
              chunk.canvas$viewers.holds(player.canvas$viewerSlot, false);
 diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
-index 6041f46269dc100d595687e35a536368ea311ec6..ea6feca36489370c5f4861930c800e9d6ba51b0e 100644
+index cbbefa59f47b1eca159b9e1e6925c696e1f4dc30..afc9670030b6a3b83820c85b5609429dfa004479 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -507,24 +507,21 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -510,24 +510,21 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
              final boolean suspended = runner.canvas$suspendFlushing();
              // Canvas end - optimize flush calls with region threading
  

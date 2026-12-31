@@ -11267,7 +11267,7 @@ diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/pape
 index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de10e1796f 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -1,10 +1,819 @@
+@@ -1,10 +1,822 @@
  package io.papermc.paper.threadedregions;
  
 -// placeholder class for Folia
@@ -11639,7 +11639,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        // Canvas start - region threading
 +        public final TicketContainer canvas$tickets = new TicketContainer(SaveAllTicket.class);
 +        private final ObjectHeapPriorityQueue<PacketSource> sources = new ObjectHeapPriorityQueue<>(16, OLDEST_PACKET_FIRST);
-+        private final List<org.bukkit.craftbukkit.entity.CraftPlayer> waiting = new java.util.ArrayList<>();
++        private final List<org.bukkit.craftbukkit.entity.CraftPlayer> waiting = new java.util.ArrayList<>(); // only used by the thread ticking this
 +
 +        private long lastTickEndNanos;
 +        // Canvas end - region threading
@@ -11703,7 +11703,8 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        }
 +
 +        private void waitAgain(final ServerPlayer player) {
-+            this.setHasPackets(player.getBukkitEntity());
++            this.waiting.add(player.getBukkitEntity());
++            this.setHasPackets();
 +        }
 +
 +        private void drainPackets(final boolean everyone, final int max) {
@@ -11713,6 +11714,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +            this.hasPackets.set(false);
 +            if (everyone) {
 +                this.waitingPlayers.clear();
++                this.waiting.clear();
 +                for (final ServerPlayer player : this.world.getCurrentWorldData().getLocalPlayers()) {
 +                    this.addSource(player, player.getBukkitEntity().packetProcessor, cutoff);
 +                }
@@ -11721,13 +11723,14 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +                for (org.bukkit.craftbukkit.entity.CraftPlayer waiting = this.waitingPlayers.poll(); waiting != null; waiting = this.waitingPlayers.poll()) {
 +                    this.waiting.add(waiting);
 +                }
-+                for (int index = 0, size = this.waiting.size(); index < size; ++index) {
++                final int size = this.waiting.size();
++                for (int index = 0; index < size; ++index) {
 +                    final org.bukkit.craftbukkit.entity.CraftPlayer waiting = this.waiting.get(index);
 +                    if (waiting.canvas$isTickedBy(this)) {
 +                        this.addSource(waiting.getHandle(), waiting.packetProcessor, cutoff);
 +                    }
 +                }
-+                this.waiting.clear();
++                this.waiting.subList(0, size).clear();
 +            }
 +
 +            int remaining = max;

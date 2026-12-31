@@ -1,6 +1,6 @@
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -501,9 +_,11 @@
+@@ -504,9 +_,11 @@
              }
          }
  
@@ -15,7 +15,7 @@
  
              final boolean hasMore;
              try {
-@@ -524,6 +_,7 @@
+@@ -527,6 +_,7 @@
                          break;
                      }
                  }
