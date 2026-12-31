@@ -896,7 +896,7 @@
      }
  
      public void setNoGravity(final boolean noGravity) {
-@@ -2185,11 +_,13 @@
+@@ -2185,11 +_,17 @@
          return false;
      }
  
@@ -908,7 +908,11 @@
 +            if (!this.canvas$supportChecked) this.checkSupportingBlock(onGround, movement); // Canvas - optimize supporting block search
              BlockPos pos = this.getOnPosLegacy();
 -            BlockState state = this.level().getBlockState(pos);
-+            BlockState state = this.canvas$getStateBelow(pos); // Canvas - optimize supporting block search
++            // Canvas start - optimize supporting block search
++            // only what lands after a fall asks what it landed on
++            final boolean lands = onGround && (movement.y < 0.0 || this.fallDistance > 0.0);
++            BlockState state = lands ? this.canvas$getStateBelow(pos) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
++            // Canvas end - optimize supporting block search
              this.updateFallDistanceAndCheckFallDamage(movement.y, onGround, state, pos);
          }
      }
