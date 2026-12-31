@@ -76,7 +76,7 @@
  
              if (!this.level().isClientSide() && this.age >= this.despawnRate) { // Spigot // Paper - Alternative item-despawn-rate
                  // CraftBukkit start - fire ItemDespawnEvent
-@@ -228,6 +_,179 @@
+@@ -228,6 +_,196 @@
          }
      }
  
@@ -115,9 +115,28 @@
 +            && this.getBoundingBox() == this.canvas$settledBox
 +            && this.canvas$isUndisturbed()
 +            && !this.getItem().isEmpty()
-+            && this.level().canvas$sectionChanges.in(this.canvas$settledSections) == this.canvas$restChanges
-+            && ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this.level()).moonrise$getEntityLookup().canvas$hardColliding.noneIn(this.canvas$settledChunks)
++            && this.canvas$settledAreaHolds()
++            && (((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this.level()).moonrise$getEntityLookup().canvas$hardColliding.noneIn(this.canvas$settledChunks) || !this.canvas$isInHardColliding())
 +            && this.level().getWorldBorder().getDistanceToBorder(this) > 2.0;
++    }
++
++    // blocks that are the same still do nothing to it, whatever changed elsewhere in their sections
++    private boolean canvas$settledAreaHolds() {
++        final int changes = this.level().canvas$sectionChanges.in(this.canvas$settledSections);
++        if (changes == this.canvas$restChanges) {
++            return true;
++        }
++        if (this.canvas$restStates == null || !this.canvas$restBlocksHold(this.canvas$restStates)) {
++            return false;
++        }
++        this.canvas$restChanges = changes;
++        return true;
++    }
++
++    private boolean canvas$isInHardColliding() {
++        return ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions(
++            this.level(), this, this.getBoundingBox().deflate(1.0E-7), null, ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_ONLY, null
++        );
 +    }
 +    // Canvas end - skip ticks of undisturbed items
 +
@@ -175,9 +194,7 @@
 +            || !this.getDeltaMovement().equals(this.canvas$restMovement)
 +            || !this.canvas$mayRest()
 +            || !this.canvas$restAreaHolds(states) // Canvas - only read blocks at rest again once they changed
-+            || ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions(
-+                this.level(), this, this.getBoundingBox().deflate(1.0E-7), null, ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_ONLY, null
-+            )) {
++            || this.canvas$isInHardColliding()) {
 +            this.canvas$restStates = null;
 +            return false;
 +        }
