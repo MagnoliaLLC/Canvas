@@ -438,7 +438,7 @@
      protected float nextStep() {
          return (int)this.moveDist + 1;
      }
-@@ -1898,8 +_,172 @@
+@@ -1898,8 +_,184 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -542,6 +542,12 @@
 +            return false;
 +        }
 +        final boolean airOnly = OVERRIDES_ON_INSIDE_BLOCK.get(this.getClass());
++        // Canvas start - optimize entities in open space
++        if (!airOnly && this.canvas$isKnownOpen(io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED, x0, y0, z0, x1, y1, z1)) {
++            return true;
++        }
++        // Canvas end - optimize entities in open space
++        final boolean burning = this.getRemainingFireTicks() > 0;
 +        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 +        for (int x = x0; x <= x1; ++x) {
 +            for (int z = z0; z <= z1; ++z) {
@@ -551,7 +557,7 @@
 +                }
 +                for (int y = y0; y <= y1; ++y) {
 +                    final BlockState state = chunk.getBlockState(cursor.set(x, y, z));
-+                    if (airOnly ? !state.isAir() : !state.canvas$noInsideEffect) {
++                    if (airOnly ? !state.isAir() : !state.canvas$noInsideEffect && (burning || !state.canvas$onlyPutsOut)) {
 +                        return false;
 +                    }
 +                }
@@ -603,9 +609,15 @@
 +        {
 +            // Canvas end - optimize checkInsideBlocks
 +            // Canvas start - optimize checkInsideBlocks
-+            final Boolean keptFree = this.canvas$insideEffectFreeAtRest(); // Canvas - optimize resting entities
-+            final boolean free = keptFree != null ? keptFree : this.canvas$insideEffectFree(movements); // Canvas - optimize resting entities
-+            this.canvas$noteInsideEffectFree(free); // Canvas - optimize resting entities
++            // Canvas start - optimize resting entities
++            // what puts out fires only does something to those that burn
++            final boolean burning = this.getRemainingFireTicks() > 0;
++            final Boolean keptFree = burning ? null : this.canvas$insideEffectFreeAtRest();
++            final boolean free = keptFree != null ? keptFree : this.canvas$insideEffectFree(movements);
++            if (!burning) {
++                this.canvas$noteInsideEffectFree(free);
++            }
++            // Canvas end - optimize resting entities
 +            if (free) { // Canvas - optimize resting entities
 +                return false;
 +            }
@@ -955,7 +967,7 @@
      }
  
      public boolean isInClouds() {
-@@ -2316,6 +_,26 @@
+@@ -2316,6 +_,37 @@
      }
  
      protected boolean updateFluidInteraction() {
@@ -966,6 +978,17 @@
 +        // Canvas end - optimize resting entities
 +        // Canvas start - only read blocks at rest again once they changed
 +        final AABB box = this.getBoundingBox();
++        // Canvas start - optimize entities in open space
++        final int minX = Mth.floor(box.minX);
++        final int minY = Mth.floor(box.minY);
++        final int minZ = Mth.floor(box.minZ);
++        final int maxX = Mth.floor(box.maxX);
++        final int maxY = Mth.floor(box.maxY);
++        final int maxZ = Mth.floor(box.maxZ);
++        if (this.canvas$dry && this.canvas$isKnownOpen(io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED, minX, minY, minZ, maxX, maxY, maxZ) && this.getVehicle() == null) {
++            return false;
++        }
++        // Canvas end - optimize entities in open space
 +        final int changes = this.level.canvas$sectionChanges.around(box);
 +        final long sections = io.canvasmc.canvas.world.chunk.SectionChanges.sectionsAround(box);
 +        if (this.canvas$fluidSections != sections || this.canvas$fluidChanges != changes) {
@@ -975,14 +998,14 @@
 +            this.canvas$dryBox = null;
 +            this.canvas$touchedFluids = null;
 +        }
-+        if (this.canvas$dry && (!this.canvas$fluidAround || this.canvas$dryBox == box) && this.getVehicle() == null) {
++        if (this.canvas$dry && (!this.canvas$fluidAround || this.canvas$dryBox == box || this.canvas$isOpen(io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED, minX, minY, minZ, maxX, maxY, maxZ)) && this.getVehicle() == null) { // Canvas - optimize entities in open space
 +            return false;
 +        }
 +        // Canvas end - only read blocks at rest again once they changed
          boolean inAnyFluid = this.fluidInteraction.update(this, !this.isPushedByFluid());
          if (!this.firstTick) {
              this.fluidInteraction.forEnteredFluids(this::onEnterFluid);
-@@ -2325,10 +_,52 @@
+@@ -2325,10 +_,124 @@
              this.fluidInteraction.applyCurrentsTo(this);
          }
          if (!isInLava()) this.lastLavaContact = null; // Paper - update last laval contact field
@@ -1021,6 +1044,11 @@
 +    private boolean canvas$fluidAround;
 +    private io.canvasmc.canvas.world.entities.@Nullable TouchedFluids canvas$touchedFluids; // null once anything in the sections changed
 +
++    // it was only told of them in loaded chunks with fluids
++    final boolean canvas$touchesSameFluids(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        return this.canvas$touchedFluids != null && this.canvas$touchedFluids.areIn(minX, minY, minZ, maxX, maxY, maxZ);
++    }
++
 +    final io.canvasmc.canvas.world.entities.TouchedFluids canvas$getTouchedFluids(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
 +        io.canvasmc.canvas.world.entities.TouchedFluids fluids = this.canvas$touchedFluids;
 +        if (fluids == null || !fluids.areIn(minX, minY, minZ, maxX, maxY, maxZ)) {
@@ -1031,6 +1059,73 @@
 +        return fluids;
 +    }
 +    // Canvas end - only read blocks at rest again once they changed
++
++    // Canvas start - optimize entities in open space
++    // the last blocks it was in that do nothing to it, which holds for all in between as long as no block around them changes
++    private int canvas$openMinX = Integer.MIN_VALUE;
++    private int canvas$openMinY;
++    private int canvas$openMinZ;
++    private int canvas$openMaxX = Integer.MIN_VALUE;
++    private int canvas$openMaxY;
++    private int canvas$openMaxZ;
++    private int canvas$openChanges;
++    private int canvas$openness;
++    private int canvas$openLook = -1; // when it last looked
++    private long canvas$openSections;
++
++    private boolean canvas$isKnownOpen(final int kind, final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        return (this.canvas$openness & kind) != 0
++            && maxX <= this.canvas$openMaxX && minX >= this.canvas$openMinX
++            && maxY <= this.canvas$openMaxY && minY >= this.canvas$openMinY
++            && maxZ <= this.canvas$openMaxZ && minZ >= this.canvas$openMinZ
++            && this.level.canvas$sectionChanges.in(this.canvas$openSections) == this.canvas$openChanges;
++    }
++
++    // more blocks can't be more open than some of them
++    private boolean canvas$isKnownClosed(final int kind, final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        return (this.canvas$openness & kind) == 0
++            && maxX >= this.canvas$openMaxX && minX <= this.canvas$openMinX
++            && maxY >= this.canvas$openMaxY && minY <= this.canvas$openMinY
++            && maxZ >= this.canvas$openMaxZ && minZ <= this.canvas$openMinZ
++            && this.level.canvas$sectionChanges.in(this.canvas$openSections) == this.canvas$openChanges;
++    }
++
++    // looks at them only once each tick, and then at those it may get to in the next ones as well
++    private boolean canvas$isOpen(final int kind, final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        if (this.canvas$isKnownOpen(kind, minX, minY, minZ, maxX, maxY, maxZ)) {
++            return true;
++        }
++        if (this.canvas$openLook == this.tickCount || maxX - minX > 8 || maxY - minY > 8 || maxZ - minZ > 8
++            || this.canvas$isKnownClosed(kind, minX, minY, minZ, maxX, maxY, maxZ)) {
++            return false;
++        }
++
++        this.canvas$openLook = this.tickCount;
++        this.canvas$lookAt(minX - 1, this.onGround ? minY : minY - 2, minZ - 1, maxX + 1, this.onGround ? maxY : maxY + 1, maxZ + 1);
++        if ((this.canvas$openness & kind) == 0) {
++            this.canvas$lookAt(minX, minY, minZ, maxX, maxY, maxZ);
++        }
++        return (this.canvas$openness & kind) != 0;
++    }
++
++    private void canvas$lookAt(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        this.canvas$openMinX = minX;
++        this.canvas$openMinY = minY;
++        this.canvas$openMinZ = minZ;
++        this.canvas$openMaxX = maxX;
++        this.canvas$openMaxY = maxY;
++        this.canvas$openMaxZ = maxZ;
++        this.canvas$openness = io.canvasmc.canvas.world.chunk.OpenSpace.look(this.level, minX, minY, minZ, maxX, maxY, maxZ);
++        this.canvas$openSections = io.canvasmc.canvas.world.chunk.SectionChanges.sectionsAround(minX, minY, minZ, maxX, maxY, maxZ);
++        this.canvas$openChanges = this.level.canvas$sectionChanges.in(this.canvas$openSections);
++    }
++
++    // nothing is collided with in any part of the blocks
++    public final boolean canvas$isOpenToMove(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        return this.canvas$isOpen(io.canvasmc.canvas.world.chunk.OpenSpace.UNHINDERED, minX, minY, minZ, maxX, maxY, maxZ)
++            && ((this.canvas$openness & io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED) != 0 || !(this instanceof LivingEntity mob && mob.canvas$mayStandOnFluids()));
++    }
++    // Canvas end - optimize entities in open space
 +
      protected void onEnterFluid(final Holder<Fluid> fluid) {
          if (fluid.is(FluidIds.WATER)) {
@@ -1344,12 +1439,14 @@
          }
          // Paper end - Block invalid positions and bounding box
      }
-@@ -7190,6 +_,11 @@
+@@ -7190,6 +_,13 @@
  
      public void setLevel(final Level level) {
          this.level = level;
 +        // Canvas start - only read blocks at rest again once they changed
 +        this.canvas$fluidSections = -1L;
++        this.canvas$openMaxX = Integer.MIN_VALUE; // Canvas - optimize entities in open space
++        this.canvas$openMinX = Integer.MIN_VALUE; // Canvas - optimize entities in open space
 +        this.inBlockState = null;
 +        // Canvas end - only read blocks at rest again once they changed
 +        this.canvas$fullBlock = null; // Canvas - optimize supporting block search

@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/EntityFluidInteraction.java
 +++ b/net/minecraft/world/entity/EntityFluidInteraction.java
-@@ -25,19 +_,44 @@
+@@ -25,20 +_,45 @@
  public class EntityFluidInteraction {
      private final List<EntityFluidInteraction.Tracker> fluidTrackers = new ArrayList<>();
  
@@ -44,6 +44,7 @@
 -        int x1 = Mth.ceil(box.maxX) - 1;
 -        int y1 = Mth.ceil(box.maxY) - 1;
 -        int z1 = Mth.ceil(box.maxZ) - 1;
+-        if (!hasFluidAndLoaded(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1)) {
 +        int x0 = Mth.floor(minX);
 +        int y0 = Mth.floor(minY);
 +        int z0 = Mth.floor(minZ);
@@ -51,9 +52,10 @@
 +        int y1 = Mth.ceil(maxY) - 1;
 +        int z1 = Mth.ceil(maxZ) - 1;
 +        // Canvas end - optimize fluid trackers
-         if (!hasFluidAndLoaded(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1)) {
++        if (!entity.canvas$touchesSameFluids(x0, y0, z0, x1, y1, z1) && !hasFluidAndLoaded(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1)) { // Canvas - only read blocks at rest again once they changed
              return false;
          }
+ 
 @@ -50,17 +_,16 @@
          EntityFluidInteraction.Tracker tracker = null;
          EntityFluidInteraction.CurrentAccumulator current = null;

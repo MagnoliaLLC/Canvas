@@ -64,12 +64,34 @@ public final class SectionChanges {
      * @return the sections in one number, the same one for each box around which they are the same
      */
     public static long sectionsAround(final AABB box) {
-        final long minX = Mth.floor(box.minX) - 1 >> 4;
-        final long minY = Mth.floor(box.minY) - 2 >> 4;
-        final long minZ = Mth.floor(box.minZ) - 1 >> 4;
-        final long moreX = (Mth.floor(box.maxX) + 1 >> 4) - minX;
-        final long moreY = (Mth.floor(box.maxY) + 1 >> 4) - minY;
-        final long moreZ = (Mth.floor(box.maxZ) + 1 >> 4) - minZ;
+        return sectionsAround(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ), Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ));
+    }
+
+    /**
+     * Gets which sections something in some blocks may read blocks of, which are those it touches or stands on
+     *
+     * @param minBlockX
+     *     the lowest X coordinate of the blocks
+     * @param minBlockY
+     *     the lowest Y coordinate of the blocks
+     * @param minBlockZ
+     *     the lowest Z coordinate of the blocks
+     * @param maxBlockX
+     *     the highest X coordinate of the blocks, at most 64 more than the lowest one
+     * @param maxBlockY
+     *     the highest Y coordinate of the blocks, at most 64 more than the lowest one
+     * @param maxBlockZ
+     *     the highest Z coordinate of the blocks, at most 64 more than the lowest one
+     *
+     * @return the sections in one number, the same one for all blocks around which they are the same
+     */
+    public static long sectionsAround(final int minBlockX, final int minBlockY, final int minBlockZ, final int maxBlockX, final int maxBlockY, final int maxBlockZ) {
+        final long minX = minBlockX - 1 >> 4;
+        final long minY = minBlockY - 2 >> 4;
+        final long minZ = minBlockZ - 1 >> 4;
+        final long moreX = (maxBlockX + 1 >> 4) - minX;
+        final long moreY = (maxBlockY + 1 >> 4) - minY;
+        final long moreZ = (maxBlockZ + 1 >> 4) - minZ;
         return minX & 0x3FFFFF | (minZ & 0x3FFFFF) << 22 | (minY & 0x7FF) << 44 | moreX << 55 | moreY << 58 | moreZ << 61;
     }
 

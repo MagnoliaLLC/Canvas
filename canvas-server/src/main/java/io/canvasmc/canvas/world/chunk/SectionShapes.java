@@ -26,6 +26,8 @@ public final class SectionShapes {
 
     // two rows of blocks along the X axis each, a layer of blocks after the other
     private final long[] rows = new long[16 << 3];
+    // four rows of blocks along the X axis each, with a bit for each block that is open
+    private final long[] open = new long[16 << 2];
     private int changes;
 
     private SectionShapes(final PalettedContainer<BlockState> blocks) {
@@ -36,10 +38,14 @@ public final class SectionShapes {
 
         for (int row = 0; row < 16 * 16; ++row) {
             long shapes = 0L;
+            long open = 0L;
             for (int x = 0; x < 16; ++x) {
-                shapes |= (long) palette.valueFor(storage.get(row << 4 | x)).canvas$shape() << (x << 1);
+                final BlockState state = palette.valueFor(storage.get(row << 4 | x));
+                shapes |= (long) state.canvas$shape() << (x << 1);
+                open |= (isOpen(state) ? 1L : 0L) << x;
             }
             this.rows[row >> 1] |= shapes << ((row & 1) << 5);
+            this.open[row >> 2] |= open << ((row & 3) << 4);
         }
     }
 
@@ -79,7 +85,106 @@ public final class SectionShapes {
         final int row = y << 3 | z >> 1;
         final int shift = (z & 1) << 5 | x << 1;
         this.rows[row] = this.rows[row] & ~(3L << shift) | (long) state.canvas$shape() << shift;
+        final int place = (z & 3) << 4 | x;
+        this.open[y << 2 | z >> 2] = this.open[y << 2 | z >> 2] & ~(1L << place) | (isOpen(state) ? 1L : 0L) << place;
         ++this.changes;
+    }
+
+    // nobody collides with it, it isn't in a fluid and does nothing to those in it
+    private static boolean isOpen(final BlockState state) {
+        return state.canvas$shape() == EMPTY && state.canvas$noInsideEffect;
+    }
+
+    /**
+     * Gets if some blocks neither hold anything to collide with, nor any fluid, nor anything that acts on those in them
+     *
+     * @param minX
+     *     the lowest X coordinate of the blocks in the section
+     * @param minY
+     *     the lowest Y coordinate of the blocks in the section
+     * @param minZ
+     *     the lowest Z coordinate of the blocks in the section
+     * @param maxX
+     *     the highest X coordinate of the blocks in the section
+     * @param maxY
+     *     the highest Y coordinate of the blocks in the section
+     * @param maxZ
+     *     the highest Z coordinate of the blocks in the section
+     *
+     * @return {@code true} if all of them are that open, {@code false} otherwise
+     */
+    public boolean areOpen(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        final long wanted = (1L << maxX + 1) - (1L << minX);
+        for (int y = minY; y <= maxY; ++y) {
+            for (int z = minZ; z <= maxZ; ++z) {
+                if ((this.open[y << 2 | z >> 2] >>> ((z & 3) << 4) & wanted) != wanted) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Gets if one of some blocks may be collided with by those who don't stand on fluids
+     *
+     * @param minX
+     *     the lowest X coordinate of the blocks in the section
+     * @param minY
+     *     the lowest Y coordinate of the blocks in the section
+     * @param minZ
+     *     the lowest Z coordinate of the blocks in the section
+     * @param maxX
+     *     the highest X coordinate of the blocks in the section
+     * @param maxY
+     *     the highest Y coordinate of the blocks in the section
+     * @param maxZ
+     *     the highest Z coordinate of the blocks in the section
+     *
+     * @return {@code true} if there is one, {@code false} otherwise
+     */
+    public boolean haveSolid(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        for (int y = minY; y <= maxY; ++y) {
+            for (int z = minZ; z <= maxZ; ++z) {
+                if ((this.row(y, z, minX, maxX) & EVERY_BLOCK) != 0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Gets if what one of some blocks is to someone moving is only told by the block, as with all that reach out of theirs
+     *
+     * @param minX
+     *     the lowest X coordinate of the blocks in the section
+     * @param minY
+     *     the lowest Y coordinate of the blocks in the section
+     * @param minZ
+     *     the lowest Z coordinate of the blocks in the section
+     * @param maxX
+     *     the highest X coordinate of the blocks in the section
+     * @param maxY
+     *     the highest Y coordinate of the blocks in the section
+     * @param maxZ
+     *     the highest Z coordinate of the blocks in the section
+     *
+     * @return {@code true} if there is one, {@code false} otherwise
+     */
+    public boolean haveOther(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        for (int y = minY; y <= maxY; ++y) {
+            for (int z = minZ; z <= maxZ; ++z) {
+                final int row = this.row(y, z, minX, maxX);
+                if ((row & ~(row >>> 1) & EVERY_BLOCK) != 0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

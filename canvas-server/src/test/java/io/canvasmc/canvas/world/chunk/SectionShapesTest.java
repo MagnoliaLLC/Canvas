@@ -89,6 +89,25 @@ public class SectionShapesTest {
                 assertEquals(wanted ? blocks.get(at, y, z).canvas$shape() : SectionShapes.EMPTY, row >>> (at << 1) & 3);
                 assertEquals(wanted ? SectionShapes.OTHER : SectionShapes.EMPTY, unknown >>> (at << 1) & 3);
             }
+
+            final int maxY = Math.min(y + random.nextInt(3), 15);
+            final int maxZ = Math.min(z + random.nextInt(3), 15);
+            boolean open = true;
+            boolean other = false;
+            boolean solid = false;
+            for (int atX = minX; atX <= maxX; ++atX) {
+                for (int atY = y; atY <= maxY; ++atY) {
+                    for (int atZ = z; atZ <= maxZ; ++atZ) {
+                        final BlockState there = blocks.get(atX, atY, atZ);
+                        open &= there.moonrise$emptyContextCollisionShape() && there.canvas$noInsideEffect && there.getFluidState().isEmpty();
+                        other |= there.canvas$shape() == SectionShapes.OTHER;
+                        solid |= there.canvas$shape() == SectionShapes.OTHER || there.canvas$shape() == SectionShapes.CUBE;
+                    }
+                }
+            }
+            assertEquals(open, shapes.areOpen(minX, y, z, maxX, maxY, maxZ));
+            assertEquals(other, shapes.haveOther(minX, y, z, maxX, maxY, maxZ));
+            assertEquals(solid, shapes.haveSolid(minX, y, z, maxX, maxY, maxZ));
         }
     }
 }

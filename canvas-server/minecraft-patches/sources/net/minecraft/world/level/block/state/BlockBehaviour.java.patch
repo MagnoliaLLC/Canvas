@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -498,6 +_,71 @@
+@@ -498,6 +_,73 @@
          private boolean emptyConstantCollisionShape;
          private VoxelShape constantCollisionShape;
          private boolean isSpecialCollidingBlock;
@@ -12,6 +12,7 @@
 +
 +        // Canvas start - optimize checkInsideBlocks
 +        public boolean canvas$noInsideEffect;
++        public boolean canvas$onlyPutsOut; // does nothing to those in it that don't burn
 +
 +        private static final ClassValue<Boolean> OVERRIDES_ENTITY_INSIDE = new ClassValue<>() {
 +            @Override
@@ -57,6 +58,7 @@
 +        public void canvas$initCaches() {
 +            this.tagFlag = io.canvasmc.canvas.world.block.BlockTags.init(asState());
 +            this.canvas$noInsideEffect = (this.tagFlag & io.canvasmc.canvas.world.block.BlockTags.FLUID) == 0 && !OVERRIDES_ENTITY_INSIDE.get(this.getBlock().getClass()); // Canvas - optimize checkInsideBlocks
++            this.canvas$onlyPutsOut = this.asState().getFluidState().getType() instanceof net.minecraft.world.level.material.WaterFluid && !OVERRIDES_ENTITY_INSIDE.get(this.getBlock().getClass()); // Canvas - optimize checkInsideBlocks
 +            this.pathType = (byte) net.minecraft.world.level.pathfinder.WalkNodeEvaluator.canvas$getPathTypeFromBlockState(this.asState()).ordinal();
 +            this.canvas$neighborDanger = net.minecraft.world.level.pathfinder.WalkNodeEvaluator.canvas$isNeighborDanger(net.minecraft.world.level.pathfinder.PathType.values()[this.pathType]); // Canvas - optimize pathfinding
 +        }

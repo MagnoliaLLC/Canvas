@@ -101,6 +101,26 @@
  
      // assume !target.isEmpty() && abs(source_move) >= COLLISION_EPSILON
      public static double collideX(final VoxelShape target, final AABB source, final double source_move) {
+@@ -1916,6 +_,19 @@
+         final int minBlockZ = Mth.floor(aabb.minZ - COLLISION_EPSILON) - 1;
+         final int maxBlockZ = Mth.floor(aabb.maxZ + COLLISION_EPSILON) + 1;
+ 
++        // Canvas start - optimize entities in open space
++        // blocks it only touches aren't in its way, so what stands on something is asked for unless it wants to go down
++        final int lowestY = Mth.floor(aabb.minY);
++        if (entity != null && entity.level() == world && (checkOnly || !entity.onGround() || lowestY == Mth.floor(entity.getY()))
++            && entity.canvas$isOpenToMove(
++                Mth.floor(aabb.minX), lowestY, Mth.floor(aabb.minZ), Mth.ceil(aabb.maxX) - 1, Mth.ceil(aabb.maxY) - 1, Mth.ceil(aabb.maxZ) - 1
++            )
++            && !LazyEntityCollisionContext.useEntityCollisionShape(world, entity)
++            && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, minBlockX >> 4, minBlockZ >> 4, maxBlockX >> 4, maxBlockZ >> 4, 4)) {
++            return ret;
++        }
++        // Canvas end - optimize entities in open space
++
+         final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
+         final CollisionContext collisionShape = new LazyEntityCollisionContext(entity);
+         final boolean useEntityCollisionShape = LazyEntityCollisionContext.useEntityCollisionShape(world, entity);
 @@ -2005,11 +_,27 @@
                      final int minYIterate = currChunkY == minChunkY ? (minBlockY & 15) + sectionAdjust : 0;
                      final int maxYIterate = currChunkY == maxChunkY ? (maxBlockY & 15) - sectionAdjust : 15;
