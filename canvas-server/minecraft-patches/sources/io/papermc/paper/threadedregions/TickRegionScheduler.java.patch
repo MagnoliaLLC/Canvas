@@ -72,7 +72,7 @@
 +        // Canvas end - optimize flush calls with region threading
 +
 +        // Canvas start - reduce chunk lookups
-+        private static final int CHUNKS_PER_SIDE = 16;
++        private static final int CHUNKS_PER_SIDE = 32;
 +
 +        // the full chunks last looked up, one per position a chunk can have in a square of them
 +        private final net.minecraft.world.level.chunk.LevelChunk[] canvas$lastChunks = new net.minecraft.world.level.chunk.LevelChunk[CHUNKS_PER_SIDE * CHUNKS_PER_SIDE];
