@@ -33,8 +33,6 @@ public final class WaypointReceiver {
     private static final int RUN = 64;
     private static final int FEW = 12; // of a run, up to which it is cheaper to go through them one by one
     private static final int LONGEST_REST = 1 << 27;
-    private static final double SHORTEST_REST = 8.0; // worth to be found out before the next update
-    private static final double FAR_APART = 1024.0;
     private static final float ANGLE_STEP = 0.008726646F;
     private static final double ANGLE_ERROR = 1.0E-4; // of the arc tangent's lookup table
     private static final double DISTANCE_ERROR = 2.5E-7; // of the float a distance is compared as
@@ -117,54 +115,118 @@ public final class WaypointReceiver {
      *     what is told to more players than one
      */
     public void tick(final int page, final WaypointUpdates updates) {
-        if (page >= this.pages.length) {
-            return;
-        }
+        final WaypointLooks looks = updates.looks();
+        looks.clear();
+        this.lookAhead(page, looks);
+        this.carryOut(page, looks, 0, updates);
+    }
 
-        final long[] awake = this.pages[page].awake;
-        final int[] limits = this.pages[page].limits;
-        final int[] known = this.pages[page].steps;
-        final int[] travelled = this.slots.travelledIn(page);
-        final int[] steps = this.slots.stepsIn(page);
-        final int[] waits = this.pages[page].waits;
+    /**
+     * Works out what is to be done about one page without doing it, which any thread may as long as the region changes nothing
+     *
+     * @param page
+     *     the page
+     * @param looks
+     *     where to write it down
+     */
+    public void lookAhead(final int page, final WaypointLooks looks) {
+        if (page < this.pages.length) {
+            this.lookAhead(this.pages[page], page << WaypointSlots.PAGE_BITS, this.slots.travelledIn(page), this.slots.stepsIn(page), looks);
+        }
+        looks.endReceiver();
+    }
+
+    private void lookAhead(final Page page, final int firstSlot, final int[] travelled, final int[] steps, final WaypointLooks looks) {
+        final int[] limits = page.limits;
+        final int[] known = page.steps;
+        final int[] waits = page.waits;
         final int own = this.travelled;
         final int next = this.player.tickCount + 1;
         for (int run = 0; run < WaypointSlots.PAGE_SIZE; run += RUN) {
-            long few = awake[run / RUN];
-            if (Long.bitCount(few) <= FEW) {
-                for (; few != 0L; few &= few - 1L) {
-                    final int index = run + Long.numberOfTrailingZeros(few);
-                    if ((limits[index] - own - travelled[index] | waits[index] - next) < 0) {
-                        this.look((page << WaypointSlots.PAGE_BITS) + index, false, false);
-                    } else if (known[index] - steps[index] < 0) {
-                        this.follow(page, index, updates);
-                    }
+            long awake = page.awake[run / RUN];
+            if (Long.bitCount(awake) > FEW) {
+                int any = 0;
+                for (int index = run; index < run + RUN; ++index) {
+                    any |= limits[index] - own - travelled[index] | waits[index] - next | known[index] - steps[index];
                 }
-                continue;
+                if (any >= 0) {
+                    continue;
+                }
             }
 
-            int left = 0;
-            int moved = 0;
-            for (int index = run; index < run + RUN; ++index) {
-                left |= limits[index] - own - travelled[index] | waits[index] - next;
-                moved |= known[index] - steps[index];
-            }
-            if (left < 0) {
-                for (int index = run; index < run + RUN; ++index) {
-                    if ((limits[index] - own - travelled[index] | waits[index] - next) < 0) {
-                        this.look((page << WaypointSlots.PAGE_BITS) + index, false, false);
+            for (; awake != 0L; awake &= awake - 1L) {
+                final int index = run + Long.numberOfTrailingZeros(awake);
+                if ((limits[index] - own - travelled[index] | waits[index] - next) < 0) {
+                    if (!this.lookAheadAtFar(page, index, firstSlot + index, looks)) {
+                        looks.look(index);
                     }
+                } else if (known[index] - steps[index] < 0) {
+                    looks.follow(index);
                 }
             }
-            if (moved < 0) {
-                long told = 0L;
-                for (int index = 0; index < RUN; ++index) {
-                    final int at = run + index;
-                    told |= (long) ((known[at] - steps[at] & ~(limits[at] - own - travelled[at])) >>> 31) << index;
+        }
+    }
+
+    // comes to the same as looking at it, for one that stays shown at an angle
+    private boolean lookAheadAtFar(final Page page, final int index, final int slot, final WaypointLooks looks) {
+        final int travelled = this.slots.travelled(slot) + this.travelled;
+        final int steps = this.slots.steps(slot) + LONGEST_REST;
+        final LivingEntity source = this.slots.transmitter(slot);
+        if (page.shown[index] != AZIMUTH || source == null || page.sources[index] != source) {
+            return false;
+        }
+
+        final double distanceSqr = this.player.distanceToSqr(source);
+        if (!(distanceSqr > WaypointTransmitter.REALLY_FAR_DISTANCE * WaypointTransmitter.REALLY_FAR_DISTANCE)) {
+            return false;
+        }
+        final int wait = this.untilUpdate(source, distanceSqr);
+        if (wait != 0) {
+            looks.rest(index, travelled + unitsUntilClose(distanceSqr), steps, this.player.tickCount + wait);
+            return true;
+        }
+        if (WaypointTransmitter.doesSourceIgnoreReceiver(source, this.player) || !WaypointTransmitter.isReallyFar(source, this.player) || this.mayHaveSentChunk(source)) {
+            return false;
+        }
+
+        final int last = (int) page.where[index];
+        final float angle = this.angleTo(source);
+        final boolean turned = Mth.abs(angle - Float.intBitsToFloat(last)) > ANGLE_STEP;
+        final double rest = this.restAtAngle(source, source.distanceTo(this.player), turned ? angle : Float.intBitsToFloat(last), angle);
+        final int limit = travelled + Mth.floor(Math.min(rest * WaypointSlots.UNITS_PER_BLOCK, LONGEST_REST));
+        if (turned) {
+            looks.tell(index, limit, steps, Float.floatToRawIntBits(angle), ClientboundTrackedWaypointPacket.updateWaypointAzimuth(source.getUUID(), this.slots.icon(slot, source), angle));
+        } else {
+            looks.rest(index, limit, steps, Page.NO_WAIT);
+        }
+        return true;
+    }
+
+    /**
+     * Does what was worked out
+     *
+     * @param page
+     *     the page
+     * @param looks
+     *     what is to be done, since which nothing the player is shown of the page has changed
+     * @param receiver
+     *     which of the receivers in it this is
+     * @param updates
+     *     what is told to more players than one
+     */
+    public void carryOut(final int page, final WaypointLooks looks, final int receiver, final WaypointUpdates updates) {
+        for (int look = looks.start(receiver), end = looks.end(receiver); look < end; ++look) {
+            final Page shown = this.pages[page];
+            final int index = looks.index(look);
+            switch (looks.kind(look)) {
+                case WaypointLooks.LOOK -> this.look((page << WaypointSlots.PAGE_BITS) + index, false, false);
+                case WaypointLooks.FOLLOW -> this.follow(page, index, updates);
+                case WaypointLooks.TELL -> {
+                    this.player.connection.send(looks.takePacket(look));
+                    shown.where[index] = looks.angle(look);
+                    shown.rest(index, looks.limit(look), looks.steps(look), Page.NO_WAIT);
                 }
-                for (; told != 0L; told &= told - 1L) {
-                    this.follow(page, run + Long.numberOfTrailingZeros(told), updates);
-                }
+                default -> shown.rest(index, looks.limit(look), looks.steps(look), looks.tick(look));
             }
         }
     }
@@ -340,7 +402,7 @@ public final class WaypointReceiver {
         final Page page = this.pages[slot >>> WaypointSlots.PAGE_BITS];
         final int index = slot & WaypointSlots.PAGE_SIZE - 1;
         this.leaveAudience(page, index);
-        page.endWait(index);
+        page.wait(index, Page.NO_WAIT);
         final int travelled = this.slots.travelled(slot) + this.travelled;
         final int steps = this.slots.steps(slot);
         final LivingEntity source = this.slots.transmitter(slot);
@@ -355,24 +417,10 @@ public final class WaypointReceiver {
         if (!now) {
             final double distanceSqr = this.player.distanceToSqr(source);
             if (distanceSqr > WaypointTransmitter.REALLY_FAR_DISTANCE * WaypointTransmitter.REALLY_FAR_DISTANCE) {
-                final int interval = (int) Math.min(MAX_UPDATE_INTERVAL, 1.0 + distanceSqr / this.scaleSqr);
-                final int since = (this.player.tickCount + source.getId()) % interval;
-                if (since != 0) {
-                    if (page.shown[index] == AZIMUTH && distanceSqr > FAR_APART * FAR_APART) {
-                        // mostly went to and fro, and is still seen at the angle it is shown at
-                        final double rest = this.rest(page, index, source, false);
-                        if (rest > SHORTEST_REST) {
-                            page.limits[index] = travelled + Mth.floor(Math.min(rest * WaypointSlots.UNITS_PER_BLOCK, LONGEST_REST));
-                            page.steps[index] = steps + LONGEST_REST;
-                            return;
-                        }
-                    }
+                final int wait = this.untilUpdate(source, distanceSqr);
+                if (wait != 0) {
                     if (page.shown[index] != BLOCK) {
-                        // unless the two come close enough for it to be shown otherwise
-                        final double apart = Math.sqrt(distanceSqr) - WaypointTransmitter.REALLY_FAR_DISTANCE;
-                        page.limits[index] = travelled + Mth.floor(Math.min(apart * WaypointSlots.UNITS_PER_BLOCK, LONGEST_REST));
-                        page.steps[index] = steps + LONGEST_REST;
-                        page.wait(index, this.player.tickCount + interval - since);
+                        page.rest(index, travelled + unitsUntilClose(distanceSqr), steps + LONGEST_REST, this.player.tickCount + wait);
                     }
                     return;
                 }
@@ -401,6 +449,18 @@ public final class WaypointReceiver {
             default -> LONGEST_REST;
         };
         page.awake[index / RUN] |= 1L << index;
+    }
+
+    // the ticks until one far away is told of again
+    private int untilUpdate(final LivingEntity source, final double distanceSqr) {
+        final int interval = (int) Math.min(MAX_UPDATE_INTERVAL, 1.0 + distanceSqr / this.scaleSqr);
+        final int since = (this.player.tickCount + source.getId()) % interval;
+        return since == 0 ? 0 : interval - since;
+    }
+
+    // how far the two can move before it may have to be shown otherwise, whatever tick that is in
+    private static int unitsUntilClose(final double distanceSqr) {
+        return Mth.floor(Math.min((Math.sqrt(distanceSqr) - WaypointTransmitter.REALLY_FAR_DISTANCE) * WaypointSlots.UNITS_PER_BLOCK, LONGEST_REST));
     }
 
     // wherever the two go, until a change is written for the source or the player rechecks it
@@ -505,9 +565,12 @@ public final class WaypointReceiver {
 
     // only looked up if the chunk is close enough
     private boolean isChunkVisible(final LivingEntity source) {
+        return this.mayHaveSentChunk(source) && WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player);
+    }
+
+    private boolean mayHaveSentChunk(final LivingEntity source) {
         final RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ChunkSystemServerPlayer) this.player).moonrise$getChunkLoader();
-        return loader != null && loader.canvas$mayHaveSent(Mth.floor(source.getX()) >> 4, Mth.floor(source.getZ()) >> 4)
-            && WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player);
+        return loader != null && loader.canvas$mayHaveSent(Mth.floor(source.getX()) >> 4, Mth.floor(source.getZ()) >> 4);
     }
 
     private void hide(final Page page, final int index) {
@@ -547,25 +610,26 @@ public final class WaypointReceiver {
             return near <= 0.0 ? -1.0 : Math.max(0.0, Math.min(inRange, near));
         }
 
-        double rest = inRange;
         if (shown == CHUNK) {
-            if (WaypointTransmitter.isChunkVisible(ChunkPos.unpack(page.where[index]), this.player)) {
-                return -1.0; // it is shown at its block from the next tick on
-            }
-        } else {
-            final int chunks = source.chunkPosition().getChessboardDistance(this.player.chunkPosition());
-            if (chunks <= this.viewDistance + 1) {
-                return -1.0; // the player may be sent the chunk any time
-            }
-
-            final float last = Float.intBitsToFloat((int) page.where[index]);
-            final float angle = this.angleTo(source);
-            // the angle also jumps where it goes from half a turn to minus half a turn
-            final double turn = Math.min(ANGLE_STEP - Mth.abs(angle - last), Math.PI - Mth.abs(angle)) - ANGLE_ERROR;
-            rest = Math.min(rest, SectionPos.sectionToBlockCoord(chunks - this.viewDistance - 2));
-            rest = Math.min(rest, distance - WaypointTransmitter.REALLY_FAR_DISTANCE - distance * DISTANCE_ERROR);
-            rest = Math.min(rest, Math.sqrt(source.distanceToSqr(this.player.getX(), source.getY(), this.player.getZ())) * Math.sin(turn));
+            // from the next tick on it is shown at its block if the player sees that
+            return WaypointTransmitter.isChunkVisible(ChunkPos.unpack(page.where[index]), this.player) ? -1.0 : Math.max(0.0, inRange);
         }
+        return this.restAtAngle(source, distance, Float.intBitsToFloat((int) page.where[index]), this.angleTo(source));
+    }
+
+    // the same for one that is shown at an angle, now at the other one
+    private double restAtAngle(final LivingEntity source, final double distance, final float shown, final float angle) {
+        final int chunks = source.chunkPosition().getChessboardDistance(this.player.chunkPosition());
+        if (chunks <= this.viewDistance + 1) {
+            return -1.0; // the player may be sent the chunk any time
+        }
+
+        // the angle also jumps where it goes from half a turn to minus half a turn
+        final double turn = Math.min(ANGLE_STEP - Mth.abs(angle - shown), Math.PI - Mth.abs(angle)) - ANGLE_ERROR;
+        double rest = this.spectator ? Double.MAX_VALUE : Math.min(source.waypointTransmitRangeCached, this.range) - distance - distance * DISTANCE_ERROR;
+        rest = Math.min(rest, SectionPos.sectionToBlockCoord(chunks - this.viewDistance - 2));
+        rest = Math.min(rest, distance - WaypointTransmitter.REALLY_FAR_DISTANCE - distance * DISTANCE_ERROR);
+        rest = Math.min(rest, Math.sqrt(source.distanceToSqr(this.player.getX(), source.getY(), this.player.getZ())) * Math.sin(turn));
         return Math.max(0.0, rest);
     }
 
@@ -594,17 +658,20 @@ public final class WaypointReceiver {
         private final long[] awake = new long[WaypointSlots.PAGE_SIZE / RUN]; // which have to be looked at again some time
         private int[] waits = NO_WAITS; // the tick from which those far away are told again, everyone's until one of them is
 
+        private void rest(final int index, final int limit, final int steps, final int tick) {
+            this.limits[index] = limit;
+            this.steps[index] = steps;
+            this.wait(index, tick);
+        }
+
         private void wait(final int index, final int tick) {
             if (this.waits == NO_WAITS) {
+                if (tick == NO_WAIT) {
+                    return;
+                }
                 this.waits = NO_WAITS.clone();
             }
             this.waits[index] = tick;
-        }
-
-        private void endWait(final int index) {
-            if (this.waits != NO_WAITS) {
-                this.waits[index] = NO_WAIT;
-            }
         }
 
         private void sleep(final int index, final int travelled, final int steps) {

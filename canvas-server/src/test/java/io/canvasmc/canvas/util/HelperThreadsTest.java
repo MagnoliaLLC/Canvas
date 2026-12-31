@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -45,6 +46,27 @@ public class HelperThreadsTest {
                 }
                 assertEquals(value, written[part]);
             }
+        }
+    }
+
+    @Test
+    void whatIsDoneCanBeUsedWhileTheRestIsCalculated() {
+        for (int round = 0; round < 2000; ++round) {
+            final int[] written = new int[PARTS];
+            final AtomicIntegerArray calculated = new AtomicIntegerArray(PARTS);
+            final HelperThreads.Split split = new HelperThreads.Split(PARTS, part -> {
+                written[part] = part + 1;
+                calculated.incrementAndGet(part);
+            });
+            split.begin();
+            for (int part = 0; part < PARTS; ++part) {
+                while (!split.isDone(part)) {
+                    split.calculateNext();
+                }
+                assertEquals(part + 1, written[part]);
+                assertEquals(1, calculated.get(part));
+            }
+            assertFalse(split.calculateNext());
         }
     }
 

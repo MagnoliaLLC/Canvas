@@ -6,6 +6,7 @@ import ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunk
 import io.canvasmc.canvas.world.entities.ViewerSlots;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundTrackedWaypointPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -17,6 +18,8 @@ import org.bukkit.support.environment.Normal;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
@@ -168,7 +171,8 @@ public class WaypointReceiverTest {
             waypoints.tick(0, new WaypointUpdates(this.slots, this.players));
         }
         this.sent(1);
-        Mockito.verify(this.receiver, Mockito.atMost(10)).distanceToSqr(this.source);
+        // it would be 20 if it was looked at whenever it may be told again
+        Mockito.verify(this.receiver, Mockito.atMost(15)).distanceToSqr(this.source);
     }
 
     @Test
@@ -189,5 +193,54 @@ public class WaypointReceiverTest {
         waypoints.move();
         waypoints.tick(0, new WaypointUpdates(this.slots, this.players));
         this.sent(2);
+    }
+
+    @Test
+    public void tellsNobodyBeforeItIsCarriedOut() {
+        final WaypointReceiver waypoints = this.receiveFrom(5000.0);
+        Mockito.when(this.source.getZ()).thenReturn(5000.0);
+        this.tick(waypoints, 1);
+        this.sent(1);
+
+        this.receiver.tickCount = 20;
+        Mockito.when(this.receiver.getX()).thenReturn(1000.0);
+        this.slots.moved(this.source, 1000.0, 1);
+        waypoints.move();
+        final WaypointLooks looks = new WaypointLooks();
+        looks.endReceiver(); // of someone with nothing to be told
+        waypoints.lookAhead(0, looks);
+        this.sent(1);
+
+        final WaypointUpdates updates = new WaypointUpdates(this.slots, this.players);
+        waypoints.carryOut(0, looks, 0, updates);
+        this.sent(1);
+        waypoints.carryOut(0, looks, 1, updates);
+        this.sent(2);
+
+        looks.clear();
+        waypoints.lookAhead(0, looks);
+        waypoints.carryOut(0, looks, 0, updates);
+        this.sent(2);
+    }
+
+    @Test
+    public void looksCanBeMoreThanThereIsRoomForAtFirst() {
+        final WaypointLooks looks = new WaypointLooks();
+        final ClientboundTrackedWaypointPacket packet = ClientboundTrackedWaypointPacket.removeWaypoint(new UUID(0L, 0L));
+        for (int receiver = 0; receiver < 100; ++receiver) {
+            looks.rest(receiver, receiver, 1, 2);
+            looks.tell(511 - receiver, -receiver, 3, 4, packet);
+            looks.endReceiver();
+        }
+        for (int receiver = 0; receiver < 100; ++receiver) {
+            final int look = looks.start(receiver);
+            assertEquals(look + 2, looks.end(receiver));
+            assertEquals(WaypointLooks.REST, looks.kind(look));
+            assertEquals(receiver, looks.index(look));
+            assertEquals(WaypointLooks.TELL, looks.kind(look + 1));
+            assertEquals(511 - receiver, looks.index(look + 1));
+            assertEquals(-receiver, looks.limit(look + 1));
+            assertSame(packet, looks.takePacket(look + 1));
+        }
     }
 }

@@ -7,8 +7,9 @@ import java.util.concurrent.LinkedTransferQueue;
 /**
  * Threads that calculate alongside a region's thread, which takes part itself and never waits for one of them.
  *
- * @implNote The region changes nothing the parts read until it has called {@link Split#calculate}. A helper may still be
- *     busy with its part by then and read what changes under it, so nothing it says counts unless it was done in time.
+ * @implNote The region changes nothing the parts read until it has called {@link Split#calculate}, or only what no other part
+ *     reads than one that is done. A helper may still be busy with its part by then and read what changes under it, so nothing
+ *     it says counts unless it was done in time.
  */
 public final class HelperThreads {
     private static final int MAX_THREADS = 4;
@@ -74,11 +75,31 @@ public final class HelperThreads {
          * Calculates until every part is taken, which leaves the parts helpers are still busy with
          */
         public void calculate() {
+            this.begin();
+            while (this.calculateNext()) ;
+        }
+
+        /**
+         * Has the helpers begin, for a region that goes through the parts while they are calculated
+         */
+        public void begin() {
             this.callHelper();
-            for (int part = this.take(); part < this.done.length; part = this.take()) {
-                this.parts.calculate(part);
-                DONE.setRelease(this.done, part, true);
+        }
+
+        /**
+         * Calculates the next part nobody has taken
+         *
+         * @return {@code true} if there was one, {@code false} if every part is taken
+         */
+        public boolean calculateNext() {
+            final int part = this.take();
+            if (part >= this.done.length) {
+                return false;
             }
+
+            this.parts.calculate(part);
+            DONE.setRelease(this.done, part, true);
+            return true;
         }
 
         /**

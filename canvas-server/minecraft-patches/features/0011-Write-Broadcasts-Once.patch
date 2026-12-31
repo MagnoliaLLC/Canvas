@@ -5,10 +5,10 @@ Subject: [PATCH] Write Broadcasts Once
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index b66bcb2b487b2190f2282262cb8fc7615ed2d95e..2ac56903560b49f978c7b2b8cd8d2cc9f794bfd0 100644
+index e9f321ae5ef54d963520c3e2a18c50eca3389f77..658ddf51ce19661f788d04c66851963667c06135 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -150,6 +150,67 @@ public final class NearbyPlayers {
+@@ -164,6 +164,67 @@ public final class NearbyPlayers {
      }
      // Canvas end - track viewers by mask
  
@@ -76,7 +76,7 @@ index b66bcb2b487b2190f2282262cb8fc7615ed2d95e..2ac56903560b49f978c7b2b8cd8d2cc9
      // Canvas start - rest unchanged tracked entities
      private long canvas$wakes;
      private long canvas$createdChunks;
-@@ -283,6 +344,19 @@ public final class NearbyPlayers {
+@@ -297,6 +358,19 @@ public final class NearbyPlayers {
          for (final TrackedPlayer tracker : players) {
              tracker.remove();
          }

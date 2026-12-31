@@ -4860,15 +4860,17 @@ index 0000000000000000000000000000000000000000..6895b52f9cf84cd29355dfd1abb348f7
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..d22a65de75efef1e23026476842508dd0b698ef4
+index 0000000000000000000000000000000000000000..2f3c43451260160e7e1b79ba7a308f353f789d76
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,245 @@
 +package io.canvasmc.canvas.threadedregions.world.waypoints;
 +
 +import ca.spottedleaf.moonrise.common.util.TickThread;
 +import io.canvasmc.canvas.GlobalConfiguration;
++import io.canvasmc.canvas.util.HelperThreads;
 +import io.canvasmc.canvas.world.waypoints.WaypointAudience;
++import io.canvasmc.canvas.world.waypoints.WaypointLooks;
 +import io.canvasmc.canvas.world.waypoints.WaypointReceiver;
 +import io.canvasmc.canvas.world.waypoints.WaypointSlots;
 +import io.canvasmc.canvas.world.waypoints.WaypointUpdates;
@@ -4899,6 +4901,8 @@ index 0000000000000000000000000000000000000000..d22a65de75efef1e23026476842508dd
 +// TODO - PR to Paper
 +@NullMarked
 +public class RegionizedWaypointManager extends ServerWaypointManager {
++    private static final int RECEIVERS_PER_PART = 32;
++    private static final int MIN_PARTS = 8;
 +
 +    /**
 +     * A rough distance scale that defines how often waypoint updates happen between faraway players.
@@ -5022,11 +5026,50 @@ index 0000000000000000000000000000000000000000..d22a65de75efef1e23026476842508dd
 +        }
 +        if (receiving.isEmpty()) return;
 +
-+        for (int page = 0, pages = this.slots.pages(); page < pages; ++page) {
++        final int pages = this.slots.pages();
++        final int groups = (receiving.size() + RECEIVERS_PER_PART - 1) / RECEIVERS_PER_PART;
++        if (groups * pages >= MIN_PARTS) {
++            this.tickWithHelpers(receiving, groups, pages, worldData.getNearbyPlayers().canvas$waypointLooks(groups * pages), updates);
++            return;
++        }
++
++        for (int page = 0; page < pages; ++page) {
 +            for (final WaypointReceiver receiver : receiving) {
 +                receiver.tick(page, updates);
 +            }
 +            updates.send();
++        }
++    }
++
++    // each part is one page for some of the receivers, and carrying it out changes nothing that is read for another
++    private void tickWithHelpers(final List<WaypointReceiver> receiving, final int groups, final int pages, final WaypointLooks[] looks, final WaypointUpdates updates) {
++        final HelperThreads.Split split = new HelperThreads.Split(groups * pages, part -> lookAhead(receiving, part % groups, part / groups, looks[part]));
++        split.begin();
++        for (int page = 0; page < pages; ++page) {
++            for (int group = 0; group < groups; ++group) {
++                final int part = page * groups + group;
++                WaypointLooks found = looks[part];
++                while (!split.isDone(part) && split.calculateNext()) ;
++                if (!split.isDone(part)) {
++                    looks[part] = null; // a helper still writes to it
++                    found = new WaypointLooks();
++                    lookAhead(receiving, group, page, found);
++                }
++
++                final int first = group * RECEIVERS_PER_PART;
++                for (int index = first, end = Math.min(receiving.size(), first + RECEIVERS_PER_PART); index < end; ++index) {
++                    receiving.get(index).carryOut(page, found, index - first, updates);
++                }
++            }
++            updates.send();
++        }
++    }
++
++    private static void lookAhead(final List<WaypointReceiver> receiving, final int group, final int page, final WaypointLooks looks) {
++        looks.clear();
++        final int first = group * RECEIVERS_PER_PART;
++        for (int index = first, end = Math.min(receiving.size(), first + RECEIVERS_PER_PART); index < end; ++index) {
++            receiving.get(index).lookAhead(page, looks);
 +        }
 +    }
 +

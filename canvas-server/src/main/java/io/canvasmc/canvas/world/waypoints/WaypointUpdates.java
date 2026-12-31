@@ -30,6 +30,7 @@ public final class WaypointUpdates {
     private final long[] told;
     private final long[] followed;
     private final long[] anew;
+    private final WaypointLooks looks = new WaypointLooks();
 
     public WaypointUpdates(final WaypointSlots slots, final NearbyPlayers players) {
         this.slots = slots;
@@ -56,6 +57,11 @@ public final class WaypointUpdates {
 
     long[] anew() {
         return this.anew;
+    }
+
+    // for one receiver at a time
+    WaypointLooks looks() {
+        return this.looks;
     }
 
     @Nullable ChunkViewers viewersOf(final ChunkPos position) {
