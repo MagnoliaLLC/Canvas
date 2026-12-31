@@ -1772,10 +1772,10 @@ index 882230b79c6f4ebb612fb7999a62c88ef76fe897..b8f51a164aa6903f3bd6818d3d8343c3
  
      // Folia start - region threading
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index f3f076bb0743122c5fbc899f31b90bb204f2db87..7be860f5e15e34f5c7aa555e1ba8673c70947e99 100644
+index 4e9c6def495ec5fac77e65655a95ae7a3ea24e33..8e2e280c8550b531939e86c640b4c967592c3fee 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -858,6 +858,13 @@ public abstract class BlockBehaviour implements FeatureElement {
+@@ -878,6 +878,13 @@ public abstract class BlockBehaviour implements FeatureElement {
          public final boolean isAir() { // Paper - Perf: Final for inlining
              return this.isAir;
          }
@@ -1790,13 +1790,24 @@ index f3f076bb0743122c5fbc899f31b90bb204f2db87..7be860f5e15e34f5c7aa555e1ba8673c
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index a8ff35ab2f87a89f3309a4a0407a9a2148d70d59..bfa73cc36a6cf8bc3abc9f6b6995e46b8ce3c89e 100644
+index cbaea76ec0efbcb1edbd83f327d3b5292ff73fe2..2f2df565f819cfcb7695b64067653cc5bafe1f9b 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -45,6 +45,16 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -45,6 +45,27 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
          }
      }
      // Canvas end - optimize random tick
++    // Canvas start - optimize collisions - tell the shapes of blocks without reading them
++    private io.canvasmc.canvas.world.chunk.@org.jspecify.annotations.Nullable SectionShapes canvas$shapes;
++    private int canvas$moves;
++
++    public io.canvasmc.canvas.world.chunk.@org.jspecify.annotations.Nullable SectionShapes canvas$shapesForMove() {
++        final io.canvasmc.canvas.world.chunk.SectionShapes shapes = io.canvasmc.canvas.world.chunk.SectionShapes.onMove(this.canvas$shapes, this.states, this.canvas$moves);
++        this.canvas$shapes = shapes;
++        this.canvas$moves = shapes == null ? this.canvas$moves + 1 : 0;
++        return shapes;
++    }
++    // Canvas end - optimize collisions - tell the shapes of blocks without reading them
 +    // Canvas start - extended view distance
 +    public final void canvas$emptiedPlainBlocks(final int count) {
 +        this.nonEmptyBlockCount -= (short)count;
@@ -1810,7 +1821,7 @@ index a8ff35ab2f87a89f3309a4a0407a9a2148d70d59..bfa73cc36a6cf8bc3abc9f6b6995e46b
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
-@@ -67,8 +77,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -67,8 +88,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
      }
  
      public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write

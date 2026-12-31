@@ -101,7 +101,7 @@
  
      // assume !target.isEmpty() && abs(source_move) >= COLLISION_EPSILON
      public static double collideX(final VoxelShape target, final AABB source, final double source_move) {
-@@ -2005,6 +_,15 @@
+@@ -2005,11 +_,27 @@
                      final int minYIterate = currChunkY == minChunkY ? (minBlockY & 15) + sectionAdjust : 0;
                      final int maxYIterate = currChunkY == maxChunkY ? (maxBlockY & 15) - sectionAdjust : 15;
  
@@ -113,15 +113,45 @@
 +                    final PalettedContainer.Data<BlockState> blocksData = blocks.data;
 +                    final net.minecraft.util.BitStorage blocksStorage = blocksData.storage();
 +                    // Canvas end - optimize collisions
++                    final io.canvasmc.canvas.world.chunk.SectionShapes shapes = section.canvas$shapesForMove(); // Canvas - optimize collisions - tell the shapes of blocks without reading them
 +
                      for (int currY = minYIterate; currY <= maxYIterate; ++currY) {
                          final int blockY = currY | (currChunkY << 4);
                          for (int currZ = minZIterate; currZ <= maxZIterate; ++currZ) {
-@@ -2020,13 +_,18 @@
+                             final int blockZ = currZ | (currChunkZ << 4);
+-                            for (int currX = minXIterate; currX <= maxXIterate; ++currX) {
++                            // Canvas start - optimize collisions - tell the shapes of blocks without reading them
++                            int row = shapes == null ? io.canvasmc.canvas.world.chunk.SectionShapes.unknownRow(minXIterate, maxXIterate) : shapes.row(currY, currZ, minXIterate, maxXIterate);
++                            while (row != 0) {
++                                final int currX = Integer.numberOfTrailingZeros(row) >> 1;
++                                final int shape = row >>> (currX << 1) & 3;
++                                row &= ~(3 << (currX << 1));
++                                // Canvas end - optimize collisions - tell the shapes of blocks without reading them
+                                 final int localBlockIndex = (currX) | (currZ << 4) | ((currY) << 8);
+                                 final int blockX = currX | (currChunkX << 4);
+ 
+@@ -2020,13 +_,35 @@
                                      continue;
                                  }
  
 -                                final BlockState blockData = blocks.get(localBlockIndex);
++                                // Canvas start - optimize collisions - tell the shapes of blocks without reading them
++                                if (shape == io.canvasmc.canvas.world.chunk.SectionShapes.CUBE && !useEntityCollisionShape && predicate == null) {
++                                    if (edgeCount != 0 || !aabb.intersects(blockX, blockY, blockZ, blockX + 1.0, blockY + 1.0, blockZ + 1.0)) {
++                                        continue;
++                                    }
++                                    if (checkOnly) {
++                                        return true;
++                                    }
++                                    ret = true;
++                                    intoAABB.add(new AABB(blockX, blockY, blockZ, blockX + 1.0, blockY + 1.0, blockZ + 1.0));
++                                    continue;
++                                }
++                                if (shape == io.canvasmc.canvas.world.chunk.SectionShapes.FLUID && !(entity instanceof net.minecraft.world.entity.LivingEntity mob && mob.canvas$mayStandOnFluids())) {
++                                    continue;
++                                }
++                                // Canvas end - optimize collisions - tell the shapes of blocks without reading them
++
 +                                final BlockState blockData = PalettedContainer.readPalette(blocksData, blocksStorage.get(localBlockIndex)); // Canvas - optimize collisions
  
                                  if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape()) {

@@ -86,7 +86,7 @@
          private boolean calculateSolid() {
              if (this.owner.properties.forceSolidOn) {
                  return SolidDebugger.logAndGet(this.typeHolder(), SolidDebugger.Reason.FORCE_SOLID_ON);
-@@ -627,8 +_,17 @@
+@@ -627,8 +_,36 @@
          }
  
          protected boolean shapeExceedsCube = true; // Paper - moved from actual method to here
@@ -98,6 +98,25 @@
 +            return this.canvas$isFluidBlock && !(entity instanceof net.minecraft.world.entity.LivingEntity mob && mob.canStandOnFluid(this.fluidState));
 +        }
 +        // Canvas end - optimize collisions
++        // Canvas start - optimize collisions - tell the shapes of blocks without reading them
++        private byte canvas$shape;
++
++        public final int canvas$shape() {
++            return this.canvas$shape;
++        }
++
++        private int canvas$tellShape() {
++            if (this.emptyConstantCollisionShape) {
++                return io.canvasmc.canvas.world.chunk.SectionShapes.EMPTY;
++            }
++            if (this.constantCollisionShape == null) {
++                return this.canvas$isFluidBlock ? io.canvasmc.canvas.world.chunk.SectionShapes.FLUID : io.canvasmc.canvas.world.chunk.SectionShapes.OTHER;
++            }
++            return this.constantCollisionShape == Shapes.block() && !this.isSpecialCollidingBlock
++                ? io.canvasmc.canvas.world.chunk.SectionShapes.CUBE : io.canvasmc.canvas.world.chunk.SectionShapes.OTHER;
++        }
++        // Canvas end - optimize collisions - tell the shapes of blocks without reading them
++
          public void initCache() {
              this.fluidState = this.owner.getFluidState(this.asState());
 +            this.canvas$isFluidBlock = this.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock; // Canvas - optimize collisions
@@ -113,3 +132,11 @@
                  }
                  this.occludesFullBlock = ((ca.spottedleaf.moonrise.patches.collisions.shape.CollisionVoxelShape)collisionShape).moonrise$occludesFullBlock();
                  this.emptyCollisionShape = collisionShape.isEmpty();
+@@ -678,6 +_,7 @@
+                 this.emptyConstantCollisionShape = false;
+                 this.constantCollisionShape = null;
+             }
++            this.canvas$shape = (byte) this.canvas$tellShape(); // Canvas - optimize collisions - tell the shapes of blocks without reading them
+ 
+             if (this.occlusionShape != null) {
+                 initCaches(this.occlusionShape, true);

@@ -254,6 +254,30 @@
                  break;
              case 65:
                  this.breakItem(this.getItemBySlot(EquipmentSlot.BODY));
+@@ -3133,6 +_,23 @@
+         return false;
+     }
+ 
++    // Canvas start - optimize collisions - tell the shapes of blocks without reading them
++    private static final ClassValue<Boolean> STANDS_ON_FLUIDS = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            try {
++                return type.getMethod("canStandOnFluid", FluidState.class).getDeclaringClass() != LivingEntity.class;
++            } catch (final NoSuchMethodException exception) {
++                throw new IllegalStateException(exception);
++            }
++        }
++    };
++
++    public final boolean canvas$mayStandOnFluids() {
++        return STANDS_ON_FLUIDS.get(this.getClass());
++    }
++    // Canvas end - optimize collisions - tell the shapes of blocks without reading them
++
+     @Override
+     public double getDefaultGravity() {
+         return this.getAttributeValue(Attributes.GRAVITY);
 @@ -3230,7 +_,7 @@
              waterWalker *= 0.5F;
          }
