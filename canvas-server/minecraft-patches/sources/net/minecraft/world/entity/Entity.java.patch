@@ -1,5 +1,29 @@
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
+@@ -334,6 +_,23 @@
+     public float yRotO;
+     public float xRotO;
+     private AABB bb = INITIAL_AABB;
++    // Canvas start - keep entity boxes together
++    private io.canvasmc.canvas.world.entities.@Nullable EntityBoxes canvas$boxes; // of the chunk this is in, null while it is in none
++    private int canvas$place;
++
++    public final void canvas$setBoxes(final io.canvasmc.canvas.world.entities.@Nullable EntityBoxes boxes) {
++        this.canvas$boxes = boxes;
++        this.canvas$place = boxes == null ? 0 : boxes.add(this.bb);
++    }
++
++    public final io.canvasmc.canvas.world.entities.@Nullable EntityBoxes canvas$getBoxes() {
++        return this.canvas$boxes;
++    }
++
++    public final int canvas$getPlace() {
++        return this.canvas$place;
++    }
++    // Canvas end - keep entity boxes together
+     public boolean onGround;
+     public boolean horizontalCollision;
+     public boolean verticalCollision;
 @@ -404,9 +_,10 @@
      public net.kyori.adventure.util.TriState visualFire = net.kyori.adventure.util.TriState.NOT_SET; // Paper - improve visual fire API
      private @Nullable BlockState inBlockState = null;
@@ -104,7 +128,7 @@
              return (!(offset <= 0.5) || !belowState.is(BlockTags.FENCES))
                      && !belowState.is(BlockTags.WALLS)
                      && !(belowState.getBlock() instanceof FenceGateBlock)
-@@ -1898,8 +_,143 @@
+@@ -1898,8 +_,156 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -122,6 +146,19 @@
 +            return canvas$declares(type, "makeBoundingBox", Vec3.class);
 +        }
 +    };
++
++    // Canvas start - only look for entities to touch where there are some
++    private static final ClassValue<Boolean> OVERRIDES_PLAYER_TOUCH = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            return canvas$declares(type, "playerTouch", Player.class);
++        }
++    };
++
++    public final boolean canvas$isTouchable() {
++        return OVERRIDES_PLAYER_TOUCH.get(this.getClass());
++    }
++    // Canvas end - only look for entities to touch where there are some
 +
 +    private static boolean canvas$declares(final Class<?> type, final String name, final Class<?>... parameterTypes) {
 +        for (Class<?> current = type; current != null && current != Entity.class; current = current.getSuperclass()) {

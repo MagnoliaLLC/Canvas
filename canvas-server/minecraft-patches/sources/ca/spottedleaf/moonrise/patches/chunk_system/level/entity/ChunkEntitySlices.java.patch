@@ -31,10 +31,27 @@
  
          this.status = status;
          this.chunkData = chunkData;
-@@ -262,6 +_,15 @@
+@@ -223,6 +_,10 @@
+             final Entity entity = entities[i];
+             slices.addEntity(entity, ((ChunkSystemEntity)entity).moonrise$getSectionY());
+         }
++        // Canvas start - these are given up with everything in them
++        this.canvas$countHardColliding(0);
++        this.canvas$countTouchable(-this.canvas$touchable);
++        // Canvas end - these are given up with everything in them
+     }
+ 
+     private boolean preventStatusUpdates;
+@@ -262,6 +_,21 @@
          }
          ((ChunkSystemEntity)entity).moonrise$setChunkStatus(this.status);
          ((ChunkSystemEntity)entity).moonrise$setChunkData(this.chunkData);
++        // Canvas start - keep entity boxes together
++        if (this.canvas$boxes == null) {
++            this.canvas$boxes = new io.canvasmc.canvas.world.entities.EntityBoxes();
++        }
++        entity.canvas$setBoxes(this.canvas$boxes);
++        // Canvas end - keep entity boxes together
 +        // Canvas start - optimize entity activation
 +        if (!entity.defaultActivationState) {
 +            if (this.canvas$deactivatable == null) {
@@ -47,6 +64,19 @@
          final int sectionIndex = chunkSection - this.minSection;
  
          this.allEntities.addEntity(entity, sectionIndex);
+@@ -286,6 +_,12 @@
+             this.entitiesByType.put(entity.getType(), byType = new EntityCollectionBySection(this));
+             byType.addEntity(entity, sectionIndex);
+         }
++        // Canvas start - only look for entities to touch where there are some
++        if (entity.canvas$isTouchable()) {
++            this.canvas$countTouchable(1);
++        }
++        // Canvas end - only look for entities to touch where there are some
++        this.canvas$countHardColliding(this.hardCollidingEntities.count); // Canvas - keep entity boxes together
+ 
+         return true;
+     }
 @@ -296,6 +_,11 @@
          }
          ((ChunkSystemEntity)entity).moonrise$setChunkStatus(null);
@@ -59,6 +89,50 @@
          final int sectionIndex = chunkSection - this.minSection;
  
          this.allEntities.removeEntity(entity, sectionIndex);
+@@ -315,9 +_,43 @@
+ 
+         final EntityCollectionBySection byType = this.entitiesByType.get(entity.getType());
+         byType.removeEntity(entity, sectionIndex);
++        // Canvas start - only look for entities to touch where there are some
++        if (entity.canvas$isTouchable()) {
++            this.canvas$countTouchable(-1);
++        }
++        // Canvas end - only look for entities to touch where there are some
++        // Canvas start - keep entity boxes together
++        this.canvas$countHardColliding(this.hardCollidingEntities.count);
++        if (entity.canvas$getBoxes() == this.canvas$boxes) {
++            this.canvas$boxes.remove(entity.canvas$getPlace());
++            entity.canvas$setBoxes(null);
++        }
++        // Canvas end - keep entity boxes together
+ 
+         return true;
+     }
++
++    // Canvas start - keep entity boxes together
++    private io.canvasmc.canvas.world.entities.@org.jspecify.annotations.Nullable EntityBoxes canvas$boxes; // created with the first entity
++    private int canvas$hardColliding;
++
++    private void canvas$countHardColliding(final int count) {
++        this.world.moonrise$getEntityLookup().canvas$hardColliding.count(this.chunkX, this.chunkZ, count - this.canvas$hardColliding);
++        this.canvas$hardColliding = count;
++    }
++
++    public boolean canvas$hasHardColliding() {
++        return this.canvas$hardColliding != 0;
++    }
++    // Canvas end - keep entity boxes together
++    // Canvas start - only look for entities to touch where there are some
++    private int canvas$touchable;
++
++    private void canvas$countTouchable(final int change) {
++        this.world.moonrise$getEntityLookup().canvas$touchable.count(this.chunkX, this.chunkZ, change);
++        this.canvas$touchable += change;
++    }
++    // Canvas end - only look for entities to touch where there are some
+ 
+     public void getHardCollidingEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
+         this.hardCollidingEntities.getEntities(except, box, into, predicate);
 @@ -376,27 +_,74 @@
          return ret;
      }
@@ -151,11 +225,50 @@
  
      private static final class BasicEntityList<E extends Entity> {
  
-@@ -516,6 +_,132 @@
-                 this.entitiesBySection[sectionIndex] = null;
+@@ -404,6 +_,7 @@
+         private static final int DEFAULT_CAPACITY = 4;
+ 
+         private E[] storage;
++        private int[] canvas$places = it.unimi.dsi.fastutil.ints.IntArrays.EMPTY_ARRAY; // Canvas - keep entity boxes together - where the box of each is
+         private int size;
+ 
+         public BasicEntityList() {
+@@ -412,6 +_,7 @@
+ 
+         public BasicEntityList(final int cap) {
+             this.storage = (E[])(cap <= 0 ? EMPTY : new Entity[cap]);
++            if (cap > 0) this.canvas$places = new int[cap]; // Canvas - keep entity boxes together
+         }
+ 
+         public boolean isEmpty() {
+@@ -428,6 +_,7 @@
+             } else {
+                 this.storage = Arrays.copyOf(this.storage, this.storage.length * 2);
+             }
++            this.canvas$places = Arrays.copyOf(this.canvas$places, this.storage.length); // Canvas - keep entity boxes together
+         }
+ 
+         public void add(final E entity) {
+@@ -438,6 +_,7 @@
+             } else {
+                 this.storage[idx] = entity;
+             }
++            this.canvas$places[idx] = entity.canvas$getPlace(); // Canvas - keep entity boxes together
+         }
+ 
+         public int indexOf(final E entity) {
+@@ -462,6 +_,7 @@
+             final E[] storage = this.storage;
+             if (idx != size) {
+                 System.arraycopy(storage, idx + 1, storage, idx, size - idx);
++                System.arraycopy(this.canvas$places, idx + 1, this.canvas$places, idx, size - idx); // Canvas - keep entity boxes together
+             }
+ 
+             storage[size] = null;
+@@ -517,6 +_,140 @@
              }
          }
-+
+ 
 +        // Canvas start - optimize hoppers
 +        public boolean canvas$noneIn(final AABB box) {
 +            if (this.count == 0) {
@@ -202,12 +315,16 @@
 +                }
 +
 +                final Entity[] storage = list.storage;
++                // Canvas start - keep entity boxes together
++                final int[] places = list.canvas$places;
++                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                // Canvas end - keep entity boxes together
 +
 +                for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
 +                    final Entity entity = storage[i];
 +
 +                    // another item type never merges, so skip it before the predicate
-+                    if (entity == null || !entity.getBoundingBox().intersects(box)
++                    if (entity == null || !boxes.intersects(places[i], box) // Canvas - keep entity boxes together
 +                        || ((net.minecraft.world.entity.item.ItemEntity)entity).getItem().getItem() != item || !predicate.test(entity)) {
 +                        continue;
 +                    }
@@ -250,11 +367,15 @@
 +                }
 +
 +                final Entity[] storage = list.storage;
++                // Canvas start - keep entity boxes together
++                final int[] places = list.canvas$places;
++                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                // Canvas end - keep entity boxes together
 +
 +                for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
 +                    final Entity entity = storage[i];
 +
-+                    if (entity == null || entity == except || !entity.getBoundingBox().intersects(box)) {
++                    if (entity == null || !boxes.intersects(places[i], box) || entity == except) { // Canvas - keep entity boxes together
 +                        continue;
 +                    }
 +
@@ -281,6 +402,41 @@
 +            return false;
 +        }
 +        // Canvas end - optimize pushing
- 
++
          public void getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
              if (this.count == 0) {
+                 return;
+@@ -539,11 +_,15 @@
+                 }
+ 
+                 final Entity[] storage = list.storage;
++                // Canvas start - keep entity boxes together
++                final int[] places = list.canvas$places;
++                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                // Canvas end - keep entity boxes together
+ 
+                 for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
+                     final Entity entity = storage[i];
+ 
+-                    if (entity == null || entity == except || !entity.getBoundingBox().intersects(box)) {
++                    if (entity == null || !boxes.intersects(places[i], box) || entity == except) { // Canvas - keep entity boxes together
+                         continue;
+                     }
+ 
+@@ -579,11 +_,15 @@
+                 }
+ 
+                 final Entity[] storage = list.storage;
++                // Canvas start - keep entity boxes together
++                final int[] places = list.canvas$places;
++                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                // Canvas end - keep entity boxes together
+ 
+                 for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
+                     final Entity entity = storage[i];
+ 
+-                    if (entity == null || entity == except || !entity.getBoundingBox().intersects(box)) {
++                    if (entity == null || !boxes.intersects(places[i], box) || entity == except) { // Canvas - keep entity boxes together
+                         continue;
+                     }
+ 

@@ -1,5 +1,23 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+@@ -51,6 +_,8 @@
+     protected final ConcurrentChainedInt2ReferenceHashTable<Entity> entityById = ConcurrentChainedInt2ReferenceHashTable.createWithCapacity(ConcurrentChainedInt2ReferenceHashTable.defaultCapacity(), 0.5f);
+     protected final ConcurrentHashMap<UUID, Entity> entityByUUID = new ConcurrentHashMap<>();
+     protected final EntityList accessibleEntities = new EntityList();
++    public final io.canvasmc.canvas.world.chunk.RareChunks canvas$hardColliding = new io.canvasmc.canvas.world.chunk.RareChunks(); // Canvas - optimize collisions
++    public final io.canvasmc.canvas.world.chunk.RareChunks canvas$touchable = new io.canvasmc.canvas.world.chunk.RareChunks(); // Canvas - only look for entities to touch where there are some
+ 
+     public EntityLookup(final Level world, final LevelCallback<Entity> worldCallback) {
+         this.world = world;
+@@ -648,7 +_,7 @@
+                 for (int currZ = minZ; currZ <= maxZ; ++currZ) {
+                     for (int currX = minX; currX <= maxX; ++currX) {
+                         final ChunkEntitySlices chunk = region.get(currX | (currZ << REGION_SHIFT));
+-                        if (chunk == null || !chunk.status.isOrAfter(FullChunkStatus.FULL)) {
++                        if (chunk == null || !chunk.canvas$hasHardColliding() || !chunk.status.isOrAfter(FullChunkStatus.FULL)) { // Canvas - keep entity boxes together
+                             continue;
+                         }
+ 
 @@ -701,6 +_,7 @@
  
      public <T extends Entity> void getEntities(final Class<? extends T> clazz, final Entity except, final AABB box, final List<? super T> into,
