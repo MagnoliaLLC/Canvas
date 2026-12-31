@@ -361,6 +361,10 @@ public final class WaypointReceiver {
         if (anew || page.shown[index] == NOTHING || !this.update(page, index, source, ignored, steps)) {
             this.show(page, index, source, ignored);
         }
+        if (ignored && this.isHidden(source)) {
+            page.sleep(index, travelled, steps);
+            return;
+        }
         if (this.joinAudience(page, index, slot, source, steps)) {
             this.shown(page, index, FOLLOWED);
             page.sleep(index, travelled, steps);
@@ -375,6 +379,11 @@ public final class WaypointReceiver {
             default -> LONGEST_REST;
         };
         page.awake[index / RUN] |= 1L << index;
+    }
+
+    // wherever the two go, until a change is written for the source or the player rechecks it
+    private boolean isHidden(final LivingEntity source) {
+        return !this.spectator && source.isSpectator() || !this.player.getBukkitEntity().canSeeNMS(source);
     }
 
     // the audience knows nothing of what only concerns this player and the source, so that must not be able to matter
