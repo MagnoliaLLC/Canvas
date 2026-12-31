@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
-@@ -67,57 +_,287 @@
+@@ -67,57 +_,312 @@
          final int spawnableChunkCount, final ServerLevel level, final NaturalSpawner.ChunkGetter chunkGetter, final LocalMobCapCalculator localMobCapCalculator
      ) {
          // Paper start - Optional per player mob spawns
@@ -63,33 +63,6 @@
 -                        !(entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL ||
 -                            entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN)) {
 -                        continue;
--                    }
--                    // Paper end - Only count natural spawns
--                    BlockPos pos = entity.blockPosition();
--                    chunkGetter.query(ChunkPos.pack(pos), chunk -> {
--                        MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
--                        MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
--                        if (mobSpawnCost != null) {
--                            spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
--                        }
--
--                        if (localMobCapCalculator != null && entity instanceof Mob) { // Paper - Optional per player mob spawns
--                            localMobCapCalculator.addMob(chunk.getPos(), category);
--                        }
--
--                        mobCounts.addTo(category, 1);
--                        // Paper start - Optional per player mob spawns
--                        if (countMobs) {
--                            ((ServerLevel) chunk.getLevel()).getChunkSource().chunkMap.updatePlayerMobTypeMap(entity);
--                        }
--                        // Paper end - Optional per player mob spawns
--                    });
--                }
--            }
--        }
--
--        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator);
--    }
 +                // Paper start - Only count natural spawns
 +                if (!entity.level().paperConfig().entities.spawning.countAllMobsForSpawning &&
 +                    !(entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL ||
@@ -119,7 +92,33 @@
 +                    MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
 +                    if (mobSpawnCost != null) {
 +                        spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
-+                    }
+                     }
+-                    // Paper end - Only count natural spawns
+-                    BlockPos pos = entity.blockPosition();
+-                    chunkGetter.query(ChunkPos.pack(pos), chunk -> {
+-                        MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
+-                        MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(entity.getType());
+-                        if (mobSpawnCost != null) {
+-                            spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
+-                        }
+-
+-                        if (localMobCapCalculator != null && entity instanceof Mob) { // Paper - Optional per player mob spawns
+-                            localMobCapCalculator.addMob(chunk.getPos(), category);
+-                        }
+-
+-                        mobCounts.addTo(category, 1);
+-                        // Paper start - Optional per player mob spawns
+-                        if (countMobs) {
+-                            ((ServerLevel) chunk.getLevel()).getChunkSource().chunkMap.updatePlayerMobTypeMap(entity);
+-                        }
+-                        // Paper end - Optional per player mob spawns
+-                    });
+-                }
+-            }
+-        }
+-
+-        return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, localMobCapCalculator);
+-    }
 +                }
 +
 +                // only runs if we are not doing per-player
@@ -178,6 +177,10 @@
 +            final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> byChunk = groupByChunk ? new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>() : null;
 +            for (int i = from; i < to; ++i) {
 +                final Entity entity = raw[i];
++                if (entity.getClass() == net.minecraft.server.level.ServerPlayer.class) {
++                    verdicts[i] = CANVAS$UNCOUNTED;
++                    continue;
++                }
 +                if (!CANVAS$SERVER_ENTITY.get(entity.getClass()) || entity.level() != level) {
 +                    verdicts[i] = CANVAS$ON_REGION;
 +                    continue;
@@ -189,10 +192,10 @@
 +                }
 +                verdicts[i] = (byte) category.ordinal();
 +                if (byChunk != null) {
-+                    ++byChunk.computeIfAbsent(entity.chunkPosition().pack(), key -> new int[CANVAS$CATEGORIES.length])[category.ordinal()];
++                    ++byChunk.computeIfAbsent(entity.chunkPosition().pack(), key -> new int[SPAWNING_CATEGORIES.length])[category.ordinal()];
 +                }
 +            }
-+            if (byChunk != null) {
++            if (byChunk != null && !byChunk.isEmpty()) {
 +                chunkCounts.add(byChunk);
 +            }
 +        });
@@ -230,23 +233,44 @@
 +            }
 +        }
 +
-+        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = worldData.getNearbyPlayers();
++        // the mobs of a chunk may be in many slices, go over the players near it once
++        final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> merged = chunkCounts.poll();
++        if (merged == null) {
++            return true;
++        }
 +        for (final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> byChunk : chunkCounts) {
 +            for (final it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<int[]> entry : byChunk.long2ObjectEntrySet()) {
-+                final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = nearbyPlayers.getChunk(ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey()));
-+                if (near == null) {
-+                    continue;
-+                }
-+                final int[] counts = entry.getValue();
-+                for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
-+                    final int[] playerCounts = near.canvas$player(slot).mobCounts;
-+                    for (int category = 0; category < counts.length; ++category) {
-+                        playerCounts[category] += counts[category];
-+                    }
++                final int[] counts = merged.putIfAbsent(entry.getLongKey(), entry.getValue());
++                for (int category = 0; counts != null && category < counts.length; ++category) {
++                    counts[category] += entry.getValue()[category];
 +                }
 +            }
 +        }
++
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = worldData.getNearbyPlayers();
++        for (final it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<int[]> entry : merged.long2ObjectEntrySet()) {
++            final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = nearbyPlayers.getChunk(ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey()));
++            if (near != null) {
++                canvas$countNear(near, entry.getValue());
++            }
++        }
 +        return true;
++    }
++
++    private static void canvas$countNear(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near, final int[] counts) {
++        int categories = 0;
++        for (int category = 0; category < counts.length; ++category) {
++            categories |= counts[category] == 0 ? 0 : 1 << category;
++        }
++
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType type = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE;
++        for (int slot = near.canvas$next(type, 0); slot != -1; slot = near.canvas$next(type, slot + 1)) {
++            final int[] playerCounts = near.canvas$player(slot).mobCounts;
++            for (int left = categories; left != 0; left &= left - 1) {
++                final int category = Integer.numberOfTrailingZeros(left);
++                playerCounts[category] += counts[category];
++            }
++        }
 +    }
 +
 +    private static @Nullable BlockPos canvas$countedAt(
