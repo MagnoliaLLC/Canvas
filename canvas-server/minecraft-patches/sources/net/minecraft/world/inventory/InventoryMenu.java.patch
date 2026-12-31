@@ -1,0 +1,34 @@
+--- a/net/minecraft/world/inventory/InventoryMenu.java
++++ b/net/minecraft/world/inventory/InventoryMenu.java
+@@ -84,6 +_,31 @@
+         });
+     }
+ 
++    // Canvas start - skip unchanged inventories
++    private int canvas$comparedItems;
++    private int canvas$comparedEquipment;
++    private int canvas$comparedGrid;
++    private int canvas$comparedResult;
++
++    @Override
++    protected boolean canvas$slotsUnchanged() {
++        final Inventory inventory = this.owner.getInventory();
++        return this.canvas$comparedItems == inventory.canvas$version()
++            && this.canvas$comparedEquipment == ((net.minecraft.world.entity.player.PlayerEquipment) inventory.equipment).canvas$version()
++            && this.canvas$comparedGrid == this.craftSlots.canvas$version()
++            && this.canvas$comparedResult == this.resultSlots.canvas$version();
++    }
++
++    @Override
++    protected void canvas$slotsCompared() {
++        final Inventory inventory = this.owner.getInventory();
++        this.canvas$comparedItems = inventory.canvas$version();
++        this.canvas$comparedEquipment = ((net.minecraft.world.entity.player.PlayerEquipment) inventory.equipment).canvas$version();
++        this.canvas$comparedGrid = this.craftSlots.canvas$version();
++        this.canvas$comparedResult = this.resultSlots.canvas$version();
++    }
++    // Canvas end - skip unchanged inventories
++
+     public static boolean isHotbarSlot(final int slot) {
+         return slot >= 36 && slot < 45 || slot == 45;
+     }

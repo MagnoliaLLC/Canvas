@@ -35,6 +35,19 @@
      }
  
      public static boolean matchesIgnoringComponents(final ItemStack a, final ItemStack b, final Predicate<DataComponentType<?>> ignoredPredicate) {
+@@ -933,6 +_,12 @@
+         return this.getCount() + " " + this.getItem();
+     }
+ 
++    // Canvas start - skip unchanged inventories
++    public boolean canvas$ticksInInventory() {
++        return !this.isEmpty() && (this.popTime > 0 || io.canvasmc.canvas.world.inventory.InventoryTicks.of(this.getItem()));
++    }
++    // Canvas end - skip unchanged inventories
++
+     public void inventoryTick(final Level level, final Entity owner, final @Nullable EquipmentSlot slot) {
+         if (this.popTime > 0) {
+             this.popTime--;
 @@ -983,15 +_,18 @@
  
      // CraftBukkit start
@@ -95,6 +108,14 @@
          this.applyComponents(patch);
          // Paper end - change base component prototype
      }
+@@ -1309,6 +_,7 @@
+ 
+     public void setPopTime(final int popTime) {
+         this.popTime = popTime;
++        this.canvas$changed(); // Canvas - skip unchanged inventories
+     }
+ 
+     public int getCount() {
 @@ -1320,7 +_,19 @@
          return this.getCount();
      }

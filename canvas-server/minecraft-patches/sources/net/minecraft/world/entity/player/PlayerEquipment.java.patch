@@ -1,10 +1,53 @@
 --- a/net/minecraft/world/entity/player/PlayerEquipment.java
 +++ b/net/minecraft/world/entity/player/PlayerEquipment.java
-@@ -9,6 +_,7 @@
- 
-     public PlayerEquipment(final Player player) {
+@@ -11,6 +_,50 @@
          this.player = player;
-+        this.canvas$alwaysCheck = true; // Canvas - optimize equipment checks
      }
  
++    // Canvas start - optimize equipment checks
++    // the main hand is the inventory's, so both have to be unchanged
++    private int canvas$version;
++    private int canvas$comparedItems = -1;
++    private int canvas$comparedSlot;
++    private int canvas$verdictItems = -1;
++    private int canvas$verdictSlot;
++    private boolean canvas$mainHandMayTick;
++
++    public int canvas$version() {
++        return this.canvas$version;
++    }
++
++    @Override
++    public void canvas$changed() {
++        super.canvas$changed();
++        this.canvas$version++;
++    }
++
++    @Override
++    public boolean canvas$unchangedSinceCompared() {
++        final Inventory inventory = this.player.getInventory();
++        final int items = inventory.canvas$version();
++        final int slot = inventory.getSelectedSlot();
++        final boolean sameHand = this.canvas$comparedItems == items && this.canvas$comparedSlot == slot;
++        this.canvas$comparedItems = items;
++        this.canvas$comparedSlot = slot;
++        return super.canvas$unchangedSinceCompared() && sameHand;
++    }
++
++    @Override
++    public boolean canvas$mayTickEnchantments() {
++        final Inventory inventory = this.player.getInventory();
++        final int items = inventory.canvas$version();
++        final int slot = inventory.getSelectedSlot();
++        if (this.canvas$verdictItems != items || this.canvas$verdictSlot != slot) {
++            this.canvas$verdictItems = items;
++            this.canvas$verdictSlot = slot;
++            this.canvas$mainHandMayTick = net.minecraft.world.item.enchantment.EnchantmentHelper.canvas$hasTickEffect(inventory.getSelectedItem());
++        }
++        return this.canvas$mainHandMayTick || super.canvas$mayTickEnchantments();
++    }
++    // Canvas end - optimize equipment checks
++
      @Override
+     public ItemStack set(final EquipmentSlot slot, final ItemStack itemStack) {
+         return slot == EquipmentSlot.MAINHAND ? this.player.getInventory().setSelectedItem(itemStack) : super.set(slot, itemStack);

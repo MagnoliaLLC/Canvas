@@ -1,0 +1,53 @@
+--- a/net/minecraft/world/entity/player/Inventory.java
++++ b/net/minecraft/world/entity/player/Inventory.java
+@@ -54,7 +_,7 @@
+         )
+     );
+     private static final Component DEFAULT_NAME = Component.translatable("container.inventory");
+-    private final NonNullList<ItemStack> items = NonNullList.withSize(36, ItemStack.EMPTY);
++    private final io.canvasmc.canvas.world.inventory.TrackedStackList items = io.canvasmc.canvas.world.inventory.TrackedStackList.withSize(36); // Canvas - skip unchanged inventories
+     private int selected;
+     public final Player player;
+     public final EntityEquipment equipment;
+@@ -346,8 +_,41 @@
+         return NOT_FOUND_INDEX;
+     }
+ 
++    // Canvas start - skip unchanged inventories
++    private int canvas$tickingVersion = -1;
++    private long canvas$tickingSlots;
++
++    public int canvas$version() {
++        return this.items.version();
++    }
++
++    // the slots whose stack does something when ticked
++    private long canvas$tickingSlots() {
++        final int version = this.items.version();
++        if (this.canvas$tickingVersion != version) {
++            long ticking = 0L;
++            for (int i = 0; i < this.items.size(); i++) {
++                if (this.items.get(i).canvas$ticksInInventory()) {
++                    ticking |= 1L << i;
++                }
++            }
++            this.canvas$tickingSlots = ticking;
++            this.canvas$tickingVersion = version;
++        }
++        return this.canvas$tickingSlots;
++    }
++    // Canvas end - skip unchanged inventories
++
+     public void tick() {
+         for (int i = 0; i < this.items.size(); i++) {
++            // Canvas start - skip unchanged inventories
++            // asked again at every slot: ticking one item can change another
++            final long ticking = this.canvas$tickingSlots() & (-1L << i);
++            if (ticking == 0L) {
++                break;
++            }
++            i = Long.numberOfTrailingZeros(ticking);
++            // Canvas end - skip unchanged inventories
+             ItemStack itemStack = this.getItem(i);
+             if (!itemStack.isEmpty()) {
+                 itemStack.inventoryTick(this.player.level(), this.player, i == this.selected ? EquipmentSlot.MAINHAND : null);

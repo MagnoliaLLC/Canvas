@@ -1,0 +1,24 @@
+--- a/net/minecraft/world/inventory/ResultContainer.java
++++ b/net/minecraft/world/inventory/ResultContainer.java
+@@ -9,7 +_,7 @@
+ import org.jspecify.annotations.Nullable;
+ 
+ public class ResultContainer implements Container, RecipeCraftingHolder {
+-    private final NonNullList<ItemStack> itemStacks = NonNullList.withSize(1, ItemStack.EMPTY);
++    private final io.canvasmc.canvas.world.inventory.TrackedStackList itemStacks = io.canvasmc.canvas.world.inventory.TrackedStackList.withSize(1); // Canvas - skip unchanged inventories
+     private @Nullable RecipeHolder<?> recipeUsed;
+     // CraftBukkit start
+     private int maxStack = MAX_STACK;
+@@ -76,6 +_,12 @@
+ 
+         return true;
+     }
++
++    // Canvas start - skip unchanged inventories
++    public int canvas$version() {
++        return this.itemStacks.version();
++    }
++    // Canvas end - skip unchanged inventories
+ 
+     @Override
+     public ItemStack getItem(final int slot) {

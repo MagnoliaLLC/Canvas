@@ -1,0 +1,37 @@
+--- a/net/minecraft/world/inventory/TransientCraftingContainer.java
++++ b/net/minecraft/world/inventory/TransientCraftingContainer.java
+@@ -8,7 +_,7 @@
+ import net.minecraft.world.item.ItemStack;
+ 
+ public class TransientCraftingContainer implements CraftingContainer {
+-    private final NonNullList<ItemStack> items;
++    private final io.canvasmc.canvas.world.inventory.TrackedStackList items; // Canvas - skip unchanged inventories
+     private final int width;
+     private final int height;
+     private final AbstractContainerMenu menu;
+@@ -78,10 +_,10 @@
+     // CraftBukkit end
+ 
+     public TransientCraftingContainer(final AbstractContainerMenu menu, final int width, final int height) {
+-        this(menu, width, height, NonNullList.withSize(width * height, ItemStack.EMPTY));
++        this(menu, width, height, io.canvasmc.canvas.world.inventory.TrackedStackList.withSize(width * height)); // Canvas - skip unchanged inventories
+     }
+ 
+-    private TransientCraftingContainer(final AbstractContainerMenu menu, final int width, final int height, final NonNullList<ItemStack> items) {
++    private TransientCraftingContainer(final AbstractContainerMenu menu, final int width, final int height, final io.canvasmc.canvas.world.inventory.TrackedStackList items) { // Canvas - skip unchanged inventories
+         this.items = items;
+         this.menu = menu;
+         this.width = width;
+@@ -103,6 +_,12 @@
+ 
+         return true;
+     }
++
++    // Canvas start - skip unchanged inventories
++    public int canvas$version() {
++        return this.items.version();
++    }
++    // Canvas end - skip unchanged inventories
+ 
+     @Override
+     public ItemStack getItem(final int slot) {

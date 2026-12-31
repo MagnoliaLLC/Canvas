@@ -1,11 +1,68 @@
 --- a/net/minecraft/world/inventory/AbstractContainerMenu.java
 +++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
-@@ -260,9 +_,11 @@
+@@ -157,6 +_,7 @@
+         slot.index = this.slots.size();
+         this.slots.add(slot);
+         this.lastSlots.add(ItemStack.EMPTY);
++        this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+         this.remoteSlots.add(this.synchronizer != null ? this.synchronizer.createSlot() : RemoteSlot.PLACEHOLDER);
+         return slot;
+     }
+@@ -173,6 +_,18 @@
+         }
+     }
+ 
++    // Canvas start - skip unchanged inventories
++    // set where the last seen or sent slots are written outside a full comparison
++    protected boolean canvas$recordRewritten = true;
++
++    protected boolean canvas$slotsUnchanged() {
++        return false;
++    }
++
++    protected void canvas$slotsCompared() {
++    }
++    // Canvas end - skip unchanged inventories
++
+     public void addSlotListener(final ContainerListener listener) {
+         if (!this.containerListeners.contains(listener)) {
+             this.containerListeners.add(listener);
+@@ -184,10 +_,12 @@
+         this.synchronizer = synchronizer;
+         this.remoteCarried = synchronizer.createSlot();
+         this.remoteSlots.replaceAll(ignored -> synchronizer.createSlot());
++        this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+         this.sendAllDataToRemote();
+     }
+ 
+     public void sendAllDataToRemote() {
++        this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+         List<ItemStack> itemsToSend = new ArrayList<>(this.slots.size());
+         int i = 0;
+ 
+@@ -228,6 +_,7 @@
+ 
+         final ItemStack item = this.slots.get(slotsIndex).getItem();
+         this.remoteSlots.get(slotsIndex).force(item);
++        this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+ 
+         if (this.synchronizer != null) {
+             this.synchronizer.sendSlotChange(this, slotsIndex, item.copy());
+@@ -260,9 +_,19 @@
      }
  
      public void broadcastChanges() {
+-        for (int i = 0; i < this.slots.size(); i++) {
++        // Canvas start - skip unchanged inventories
++        final boolean unchanged = !this.canvas$recordRewritten && this.canvas$slotsUnchanged();
++        if (!unchanged) {
++            // taken first: a listener can change a slot that was already compared
++            this.canvas$slotsCompared();
++            this.canvas$recordRewritten = this.suppressRemoteUpdates;
++        }
++        // Canvas end - skip unchanged inventories
 +        final CanvasSlotCopy currentCopy = new CanvasSlotCopy(); // Canvas - optimize container broadcasts
-         for (int i = 0; i < this.slots.size(); i++) {
++        for (int i = unchanged ? this.slots.size() : 0; i < this.slots.size(); i++) { // Canvas - skip unchanged inventories
              ItemStack current = this.slots.get(i).getItem();
 -            Supplier<ItemStack> currentCopy = Suppliers.memoize(current::copy);
 +            if (ItemStack.matches(this.lastSlots.get(i), current) && (this.suppressRemoteUpdates || this.remoteSlots.get(i).matches(current))) continue; // Canvas - optimize container broadcasts
@@ -13,6 +70,28 @@
              this.triggerSlotListeners(i, current, currentCopy);
              this.synchronizeSlotToRemote(i, current, currentCopy);
          }
+@@ -352,11 +_,13 @@
+ 
+     public void setRemoteSlot(final int slot, final ItemStack itemStack) {
+         this.remoteSlots.get(slot).force(itemStack);
++        this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+     }
+ 
+     public void setRemoteSlotUnsafe(final int slot, final HashedStack itemStack) {
+         if (slot >= 0 && slot < this.remoteSlots.size()) {
+             this.remoteSlots.get(slot).receive(itemStack);
++            this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+         } else {
+             LOGGER.debug("Incorrect slot index: {} available slots: {}", slot, this.remoteSlots.size());
+         }
+@@ -960,6 +_,7 @@
+     }
+ 
+     public void transferState(final AbstractContainerMenu otherContainer) {
++        this.canvas$recordRewritten = true; // Canvas - skip unchanged inventories
+         Table<Container, Integer, Integer> otherSlots = HashBasedTable.create();
+ 
+         for (int slotIndex = 0; slotIndex < otherContainer.slots.size(); slotIndex++) {
 @@ -1012,4 +_,24 @@
          return () -> context.createBlockHolder(this);
      }

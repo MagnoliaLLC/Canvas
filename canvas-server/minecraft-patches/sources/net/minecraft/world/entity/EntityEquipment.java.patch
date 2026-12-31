@@ -9,12 +9,11 @@
      public static final Codec<EntityEquipment> CODEC = Codec.unboundedMap(EquipmentSlot.CODEC, ItemStack.CODEC).xmap(items -> {
          EnumMap<EquipmentSlot, ItemStack> map = new EnumMap<>(EquipmentSlot.class);
          map.putAll((Map<? extends EquipmentSlot, ? extends ItemStack>)items);
-@@ -24,12 +_,88 @@
+@@ -24,12 +_,84 @@
          this.items = items;
      }
  
 +    // Canvas start - optimize equipment checks
-+    public boolean canvas$alwaysCheck;
 +    private boolean canvas$changedSinceCompared = true;
 +    private boolean canvas$tickVerdictKnown;
 +    private boolean canvas$mayTickEnchantments;
@@ -30,7 +29,7 @@
 +    }
 +
 +    public boolean canvas$unchangedSinceCompared() {
-+        if (!this.canvas$changedSinceCompared && !this.canvas$alwaysCheck) {
++        if (!this.canvas$changedSinceCompared) {
 +            return true;
 +        }
 +        this.canvas$changedSinceCompared = false;
@@ -38,9 +37,6 @@
 +    }
 +
 +    public boolean canvas$mayTickEnchantments() {
-+        if (this.canvas$alwaysCheck) {
-+            return true;
-+        }
 +        if (!this.canvas$tickVerdictKnown) {
 +            this.canvas$tickVerdictKnown = true;
 +            this.canvas$mayTickEnchantments = false;
