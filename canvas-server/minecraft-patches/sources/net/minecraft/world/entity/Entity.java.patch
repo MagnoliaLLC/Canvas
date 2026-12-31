@@ -24,14 +24,18 @@
      public boolean onGround;
      public boolean horizontalCollision;
      public boolean verticalCollision;
-@@ -404,9 +_,10 @@
+@@ -404,9 +_,13 @@
      public net.kyori.adventure.util.TriState visualFire = net.kyori.adventure.util.TriState.NOT_SET; // Paper - improve visual fire API
      private @Nullable BlockState inBlockState = null;
      public static final int MAX_MOVEMENTS_HANDELED_PER_TICK = 100;
 -    private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
-+    private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(2); // Canvas - reduce entity memory
-     private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
+-    private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
 -    private final LongSet visitedBlocks = new LongOpenHashSet();
++    // Canvas start - reduce entity memory - there is hardly ever more than one
++    private Entity.@Nullable Movement canvas$onlyMovement; // null if there are none or several
++    private @Nullable ArrayDeque<Entity.Movement> movementThisTick; // null if there aren't several
++    private List<Entity.Movement> finalMovementsThisTick = List.of();
++    // Canvas end - reduce entity memory
 +    private final LongSet visitedBlocks = new LongOpenHashSet(2); // Canvas - reduce entity memory
 +    private @Nullable InsideBlockScan canvas$insideBlockScan; // Canvas - optimize checkInsideBlocks
      protected final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
@@ -82,6 +86,104 @@
          }
  
          this.firstTick = false;
+@@ -1183,6 +_,15 @@
+ 
+     protected void checkSupportingBlock(final boolean onGround, final @Nullable Vec3 movement) {
+         if (onGround) {
++            // Canvas start - optimize supporting block search
++            if (this.canvas$isOnFullBlock() || this.canvas$findFullBlock()) {
++                if (this.mainSupportingBlockPos.orElse(null) != this.canvas$fullBlock) {
++                    this.mainSupportingBlockPos = Optional.of(this.canvas$fullBlock);
++                }
++                this.onGroundNoBlocks = false;
++                return;
++            }
++            // Canvas end - optimize supporting block search
+             AABB boundingBox = this.getBoundingBox();
+             AABB testArea = new AABB(boundingBox.minX, boundingBox.minY - 1.0E-6, boundingBox.minZ, boundingBox.maxX, boundingBox.minY, boundingBox.maxZ);
+             Optional<BlockPos> supportingBlock = this.level.findSupportingBlock(this, testArea);
+@@ -1203,6 +_,72 @@
+         }
+     }
+ 
++    // Canvas start - optimize supporting block search
++    // a full block right below the middle of an entity that stands on it is nearer than any other one that could support it
++    private @Nullable BlockPos canvas$fullBlock; // the last one found
++    private @Nullable BlockState canvas$fullBlockState;
++    private int canvas$fullBlockChanges;
++
++    private static int canvas$sectionOf(final int x, final int y, final int z) {
++        return io.canvasmc.canvas.world.chunk.SectionChanges.index(x >> 4, y >> 4, z >> 4);
++    }
++
++    private int canvas$changesFrom(final BlockPos below) {
++        final io.canvasmc.canvas.world.chunk.SectionChanges changes = this.level.canvas$sectionChanges;
++        return changes.at(canvas$sectionOf(below.getX(), below.getY(), below.getZ())) + changes.at(canvas$sectionOf(below.getX(), below.getY() + 1, below.getZ()));
++    }
++
++    // the last one found is still the supporting one
++    private boolean canvas$isOnFullBlock() {
++        final BlockPos below = this.canvas$fullBlock;
++        return below != null
++            && this.bb.minY == below.getY() + 1.0
++            && this.position.x > below.getX() && this.position.x < below.getX() + 1.0
++            && this.position.z > below.getZ() && this.position.z < below.getZ() + 1.0
++            && this.canvas$fullBlockChanges == this.canvas$changesFrom(below);
++    }
++
++    private boolean canvas$findFullBlock() {
++        this.canvas$fullBlock = null;
++        final int x = Mth.floor(this.position.x);
++        final int y = Mth.floor(this.bb.minY);
++        final int z = Mth.floor(this.position.z);
++        if (y != this.bb.minY || x == this.position.x || z == this.position.z || this.bb.minX >= this.bb.maxX) {
++            return false;
++        }
++
++        final net.minecraft.world.level.chunk.ChunkAccess chunk = this.level.getChunkSource().getChunk(x >> 4, z >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
++        if (chunk == null || this.level.isOutsideBuildHeight(y - 1)) {
++            return false;
++        }
++
++        final BlockPos below = new BlockPos(x, y - 1, z);
++        final BlockState state = chunk.getBlockState(below);
++        // something moving through the block above may be as near
++        if (state.canvas$shape() != io.canvasmc.canvas.world.chunk.SectionShapes.CUBE
++            || chunk.getBlockState(x, y, z).canvas$shape() == io.canvasmc.canvas.world.chunk.SectionShapes.OTHER) {
++            return false;
++        }
++
++        this.canvas$fullBlock = below;
++        this.canvas$fullBlockState = state;
++        this.canvas$fullBlockChanges = this.canvas$changesFrom(below);
++        return true;
++    }
++
++    // falling onto it changes nothing
++    protected final boolean canvas$restsOnFullBlock() {
++        return !this.onGroundNoBlocks
++            && this.canvas$isOnFullBlock()
++            && this.mainSupportingBlockPos.orElse(null) == this.canvas$fullBlock
++            && this.canvas$fullBlockState.getBlock().getBounceRestitution() == 0.0F;
++    }
++
++    protected final BlockState canvas$getStateBelow(final BlockPos pos) {
++        return pos == this.canvas$fullBlock && this.canvas$isOnFullBlock() ? this.canvas$fullBlockState : this.level().getBlockState(pos);
++    }
++    // Canvas end - optimize supporting block search
++
+     public boolean onGround() {
+         return this.onGround;
+     }
+@@ -1315,7 +_,7 @@
+             }
+ 
+             BlockPos effectPos = this.getOnPosLegacy();
+-            BlockState effectState = this.level().getBlockState(effectPos);
++            BlockState effectState = this.canvas$getStateBelow(effectPos); // Canvas - optimize supporting block search
+             if (this.canSimulateMovement() && (movedVertically && this.verticalCollision || this.horizontalCollision)) {
+                 this.restituteMovementAfterCollisions(effectState, xCollision, zCollision, movement);
+             }
 @@ -1348,8 +_,10 @@
                  }
              }
@@ -93,6 +195,19 @@
          }
      }
  
+@@ -1360,8 +_,11 @@
+     }
+ 
+     private void restituteMovementAfterCollisions(final BlockState effectState, final boolean xCollision, final boolean zCollision, final Vec3 movement) {
+-        double restitution = this.isSuppressingBounce() ? 0.0 : this.getEntityBounciness();
+         Vec3 currentMovement = this.getDeltaMovement();
++        // Canvas start - optimize entity movement - it only bounces off what it lands on if it falls onto it
++        final boolean onlyRests = !xCollision && !zCollision && this.verticalCollision && this.verticalCollisionBelow && -currentMovement.y <= this.getEffectiveGravity();
++        double restitution = onlyRests || this.isSuppressingBounce() ? 0.0 : this.getEntityBounciness();
++        // Canvas end - optimize entity movement
+         Vec3 movementAfterBounce = currentMovement;
+         if (xCollision) {
+             movementAfterBounce = movementAfterBounce.with(Direction.Axis.X, -currentMovement.x * restitution);
 @@ -1374,11 +_,15 @@
          boolean bounced = restitution > 0.0 && (xCollision || zCollision);
          if (this.verticalCollision) {
@@ -111,6 +226,109 @@
              }
  
              double gravityCompensation;
+@@ -1433,7 +_,7 @@
+         float movedDistance = (float)(clippedMovement.length() * 0.6F);
+         float horizontalMovedDistance = (float)(clippedMovement.horizontalDistance() * 0.6F);
+         BlockPos supportingPos = this.getOnPos();
+-        BlockState supportingState = this.level().getBlockState(supportingPos);
++        BlockState supportingState = this.canvas$getStateBelow(supportingPos); // Canvas - optimize supporting block search
+         boolean climbing = this.isStateClimbable(supportingState);
+         this.moveDist += climbing ? movedDistance : horizontalMovedDistance;
+         this.flyDist += movedDistance;
+@@ -1464,14 +_,25 @@
+     }
+ 
+     protected void applyEffectsFromBlocks() {
+-        this.finalMovementsThisTick.clear();
+-        this.finalMovementsThisTick.addAll(this.movementThisTick);
+-        this.movementThisTick.clear();
+-        if (this.finalMovementsThisTick.isEmpty()) {
+-            this.finalMovementsThisTick.add(new Entity.Movement(this.oldPosition(), this.position()));
+-        } else if (this.finalMovementsThisTick.getLast().to.distanceToSqr(this.position()) > 9.9999994E-11F) {
+-            this.finalMovementsThisTick.add(new Entity.Movement(this.finalMovementsThisTick.getLast().to, this.position()));
++        // Canvas start - reduce entity memory
++        final Entity.Movement only = this.canvas$onlyMovement;
++        final ArrayDeque<Entity.Movement> several = this.movementThisTick;
++        this.clearMovementThisTick();
++        if (only == null && several == null) {
++            this.finalMovementsThisTick = List.of(new Entity.Movement(this.oldPosition(), this.position()));
++        } else {
++            final Entity.Movement last = only == null ? several.getLast() : only;
++            final Entity.Movement rest = last.to.distanceToSqr(this.position()) > 9.9999994E-11F ? new Entity.Movement(last.to, this.position()) : null;
++            if (only == null) {
++                this.finalMovementsThisTick = new ObjectArrayList<>(several);
++                if (rest != null) {
++                    this.finalMovementsThisTick.add(rest);
++                }
++            } else {
++                this.finalMovementsThisTick = rest == null ? List.of(only) : List.of(only, rest);
++            }
+         }
++        // Canvas end - reduce entity memory
+ 
+         this.applyEffectsFromBlocks(this.finalMovementsThisTick, true);
+     }
+@@ -1481,6 +_,17 @@
+     }
+ 
+     private void addMovementThisTick(final Entity.Movement movement) {
++        // Canvas start - reduce entity memory
++        if (this.movementThisTick == null) {
++            if (this.canvas$onlyMovement == null) {
++                this.canvas$onlyMovement = movement;
++                return;
++            }
++            this.movementThisTick = new ArrayDeque<>(4);
++            this.movementThisTick.add(this.canvas$onlyMovement);
++            this.canvas$onlyMovement = null;
++        }
++        // Canvas end - reduce entity memory
+         if (this.movementThisTick.size() >= 100) {
+             Entity.Movement first = this.movementThisTick.removeFirst();
+             Entity.Movement second = this.movementThisTick.removeFirst();
+@@ -1492,13 +_,22 @@
+     }
+ 
+     public void removeLatestMovementRecording() {
+-        if (!this.movementThisTick.isEmpty()) {
++        // Canvas start - reduce entity memory
++        this.canvas$onlyMovement = null;
++        if (this.movementThisTick != null) {
+             this.movementThisTick.removeLast();
++            if (this.movementThisTick.isEmpty()) {
++                this.movementThisTick = null;
++            }
+         }
++        // Canvas end - reduce entity memory
+     }
+ 
+     protected void clearMovementThisTick() {
+-        this.movementThisTick.clear();
++        // Canvas start - reduce entity memory
++        this.canvas$onlyMovement = null;
++        this.movementThisTick = null;
++        // Canvas end - reduce entity memory
+     }
+ 
+     public boolean hasMovedHorizontallyRecently() {
+@@ -1512,7 +_,7 @@
+     protected void applyEffectsFromBlocks(final List<Entity.Movement> movements, final boolean accumulateFallDistace) {
+         if (this.isAffectedByBlocks()) {
+             BlockPos effectPos = this.getOnPosLegacy();
+-            BlockState effectState = this.level().getBlockState(effectPos);
++            BlockState effectState = this.canvas$getStateBelow(effectPos); // Canvas - optimize supporting block search
+             if (this.onGround()) {
+                 effectState.getBlock().stepOn(this.level(), effectPos, effectState, this);
+             }
+@@ -1520,7 +_,7 @@
+             boolean wasOnFire = this.isOnFire();
+             boolean wasFreezing = this.isFreezing();
+             int previousRemainingFireTicks = this.getRemainingFireTicks();
+-            this.checkInsideBlocks(movements, this.insideEffectCollector);
++            if (this.canvas$checkInsideBlocks(movements, this.insideEffectCollector)) // Canvas - optimize checkInsideBlocks
+             this.insideEffectCollector.applyAndClear(this);
+             if (this.isLocalInstanceAuthoritative() && accumulateFallDistace) {
+                 double y = 0.0;
 @@ -1532,7 +_,7 @@
                  this.updateFallDistanceAndCheckFallDamage(y, this.onGround(), effectState, effectPos);
              }
@@ -184,10 +402,12 @@
  
          ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getCollisionsForBlocksOrWorldBorder(
              this.level, (Entity)(Object)this, initialCollisionBox, potentialCollisionsVoxel, potentialCollisionsBB,
-@@ -1898,8 +_,158 @@
+@@ -1898,8 +_,163 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
+-    private void checkInsideBlocks(final List<Entity.Movement> movements, final InsideBlockEffectApplier.StepBasedCollector effectCollector) {
+-        if (this.isAffectedByBlocks()) {
 +    // Canvas start - optimize checkInsideBlocks
 +    // only blocks in the swept boxes can act, so skip the walk when none can
 +    private static final ClassValue<Boolean> OVERRIDES_ON_INSIDE_BLOCK = new ClassValue<>() {
@@ -330,19 +550,32 @@
 +    }
 +    // Canvas end - optimize resting entities
 +
-     private void checkInsideBlocks(final List<Entity.Movement> movements, final InsideBlockEffectApplier.StepBasedCollector effectCollector) {
-         if (this.isAffectedByBlocks()) {
++    // Canvas start - optimize checkInsideBlocks - false if there can't be any effects
++    private boolean canvas$checkInsideBlocks(final List<Entity.Movement> movements, final InsideBlockEffectApplier.StepBasedCollector effectCollector) {
++        if (!this.isAffectedByBlocks()) {
++            return false;
++        }
++        {
++            // Canvas end - optimize checkInsideBlocks
 +            // Canvas start - optimize checkInsideBlocks
 +            final Boolean keptFree = this.canvas$insideEffectFreeAtRest(); // Canvas - optimize resting entities
 +            final boolean free = keptFree != null ? keptFree : this.canvas$insideEffectFree(movements); // Canvas - optimize resting entities
 +            this.canvas$noteInsideEffectFree(free); // Canvas - optimize resting entities
 +            if (free) { // Canvas - optimize resting entities
-+                return;
++                return false;
 +            }
 +            // Canvas end - optimize checkInsideBlocks
              LongSet visitedBlocks = this.visitedBlocks;
  
              for (Entity.Movement movement : movements) {
+@@ -1926,6 +_,7 @@
+ 
+             visitedBlocks.clear();
+         }
++        return true; // Canvas - optimize checkInsideBlocks
+     }
+ 
+     private int checkInsideBlocks(
 @@ -1935,80 +_,169 @@
          final LongSet visitedBlocks,
          final int maxMovementIterations
@@ -606,7 +839,7 @@
      }
  
      public void setNoGravity(final boolean noGravity) {
-@@ -2185,9 +_,11 @@
+@@ -2185,11 +_,13 @@
          return false;
      }
  
@@ -617,8 +850,19 @@
 -            this.checkSupportingBlock(onGround, movement);
 +            if (!this.canvas$supportChecked) this.checkSupportingBlock(onGround, movement); // Canvas - optimize supporting block search
              BlockPos pos = this.getOnPosLegacy();
-             BlockState state = this.level().getBlockState(pos);
+-            BlockState state = this.level().getBlockState(pos);
++            BlockState state = this.canvas$getStateBelow(pos); // Canvas - optimize supporting block search
              this.updateFallDistanceAndCheckFallDamage(movement.y, onGround, state, pos);
+         }
+     }
+@@ -2199,6 +_,7 @@
+             this.fallDistance -= movementY;
+         }
+ 
++        if (this.fallDistance != 0.0) // Canvas - optimize entity movement
+         this.fallDistance = this.fallDistance * this.fluidInteraction.getFallDistanceMultiplier();
+         this.checkFallDamage(onGround, state, pos);
+     }
 @@ -2316,6 +_,18 @@
      }
  
@@ -842,6 +1086,19 @@
              }
          }
  
+@@ -4691,9 +_,10 @@
+     // We add additional logic to reset these before teleporting to prevent issues with them possibly tripping thread checks.
+     protected void resetStoredPositions() {
+         this.mainSupportingBlockPos = Optional.empty();
++        this.canvas$fullBlock = null; // Canvas - optimize supporting block search
+         // this is copied from teleportSetPosition
+-        this.movementThisTick.clear();
+-        this.finalMovementsThisTick.clear(); // Canvas - region threading
++        this.clearMovementThisTick(); // Canvas - reduce entity memory
++        this.finalMovementsThisTick = List.of(); // Canvas - region threading // Canvas - reduce entity memory
+     }
+ 
+     protected void teleportSyncSameRegion(
 @@ -5823,6 +_,15 @@
          return true;
      }
@@ -901,6 +1158,28 @@
          // CraftBukkit end
      }
  
+@@ -6970,7 +_,12 @@
+         // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
+         // hanging has its own special logic
+         if (!(this instanceof net.minecraft.world.entity.decoration.HangingEntity) && (forceBoundingBoxUpdate || posChanged)) { // Folia - region threading
+-            this.setBoundingBox(this.makeBoundingBox());
++            // Canvas start - move players once per packet - most are only put where they are already
++            final AABB box = this.makeBoundingBox();
++            if (posChanged || !box.equals(this.bb)) {
++                this.setBoundingBox(box);
++            }
++            // Canvas end - move players once per packet
+         }
+         // Paper end - Block invalid positions and bounding box
+     }
+@@ -7190,6 +_,7 @@
+ 
+     public void setLevel(final Level level) {
+         this.level = level;
++        this.canvas$fullBlock = null; // Canvas - optimize supporting block search
+     }
+ 
+     public DamageSources damageSources() {
 @@ -7288,6 +_,19 @@
  
          return box;

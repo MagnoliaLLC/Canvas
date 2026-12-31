@@ -678,10 +678,10 @@ index 10951aef2067fdfff72408be9b31c33bf22bf485..8482efe26d210f6acc430d08608b9007
      public final void moonrise$setRealPlayer(final boolean real) {
          this.isRealPlayer = real;
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 057102ff84b273aee6342cbb16b829d55406d864..75d693a2d021a63a65601b7ff50fe30bec0ac619 100644
+index cf96d0b15cb1984b066c4edf2365dac4b8b63b1f..f745e6fa6e5d3f169b98bcb285e5e66088dfe97b 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -7340,6 +7340,7 @@ public abstract class Entity
+@@ -7460,6 +7460,7 @@ public abstract class Entity
          // Folia end - region threading
              final Vec3 oldPosition = this.position; // Canvas - region threading
              this.position = new Vec3(x, y, z);

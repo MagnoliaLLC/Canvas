@@ -29,6 +29,7 @@ public class SectionChangesTest {
             final AABB box = new AABB(x, y, z, x + width, y + random.nextDouble(0.1, 20.0), z + width);
             final int before = changes.around(box);
             assertEquals(before, changes.around(box));
+            assertEquals(before, changes.in(SectionChanges.sectionsAround(box)));
 
             final int blockX = random.nextInt(Mth.floor(box.minX) - 1, Mth.floor(box.maxX) + 2);
             final int blockY = random.nextInt(Mth.floor(box.minY) - 2, Mth.floor(box.maxY) + 2);

@@ -44,6 +44,36 @@ public final class SectionChanges {
     }
 
     /**
+     * Gets how often the blocks in a section changed
+     *
+     * @param index
+     *     the index of the section's count
+     *
+     * @return the count, only good to be compared with an earlier one
+     */
+    public int at(final int index) {
+        return this.counts.getPlain(index);
+    }
+
+    /**
+     * Gets which sections something in the box may read blocks of, which are those it touches or stands on
+     *
+     * @param box
+     *     the box, at most 64 blocks wide
+     *
+     * @return the sections in one number, the same one for each box around which they are the same
+     */
+    public static long sectionsAround(final AABB box) {
+        final long minX = Mth.floor(box.minX) - 1 >> 4;
+        final long minY = Mth.floor(box.minY) - 2 >> 4;
+        final long minZ = Mth.floor(box.minZ) - 1 >> 4;
+        final long moreX = (Mth.floor(box.maxX) + 1 >> 4) - minX;
+        final long moreY = (Mth.floor(box.maxY) + 1 >> 4) - minY;
+        final long moreZ = (Mth.floor(box.maxZ) + 1 >> 4) - minZ;
+        return minX & 0x3FFFFF | (minZ & 0x3FFFFF) << 22 | (minY & 0x7FF) << 44 | moreX << 55 | moreY << 58 | moreZ << 61;
+    }
+
+    /**
      * Gets the count of all sections something in the box may read blocks of, which are those it touches or stands on
      *
      * @param box
@@ -64,6 +94,34 @@ public final class SectionChanges {
             for (int sectionZ = minZ; sectionZ <= maxZ; ++sectionZ) {
                 for (int sectionX = minX; sectionX <= maxX; ++sectionX) {
                     count += this.counts.getPlain(index(sectionX, sectionY, sectionZ));
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /**
+     * Gets the count of all of the sections, the same one as around any box that has them around it
+     *
+     * @param sections
+     *     what {@link #sectionsAround(AABB)} gave
+     *
+     * @return the count, only good to be compared with an earlier one of the same sections
+     */
+    public int in(final long sections) {
+        final int minX = (int) sections;
+        final int minZ = (int) (sections >>> 22);
+        final int minY = (int) (sections >>> 44);
+        final int moreX = (int) (sections >>> 55) & 0x7;
+        final int moreY = (int) (sections >>> 58) & 0x7;
+        final int moreZ = (int) (sections >>> 61);
+        int count = 0;
+
+        for (int y = 0; y <= moreY; ++y) {
+            for (int z = 0; z <= moreZ; ++z) {
+                for (int x = 0; x <= moreX; ++x) {
+                    count += this.counts.getPlain(index(minX + x, minY + y, minZ + z));
                 }
             }
         }

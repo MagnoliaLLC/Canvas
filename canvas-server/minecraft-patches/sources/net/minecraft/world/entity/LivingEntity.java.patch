@@ -278,6 +278,24 @@
      @Override
      public double getDefaultGravity() {
          return this.getAttributeValue(Attributes.GRAVITY);
+@@ -3145,7 +_,7 @@
+     }
+ 
+     public void travel(final Vec3 input) {
+-        if (this.shouldTravelInFluid(this.level().getFluidState(this.blockPosition()))) {
++        if (this.isInLiquid() && this.shouldTravelInFluid(this.level().getFluidState(this.blockPosition()))) { // Canvas - optimize entity movement
+             this.travelInFluid(input);
+         } else if (this.isFallFlying()) {
+             this.travelFallFlying(input);
+@@ -3177,7 +_,7 @@
+         BlockPos posBelow = this.getBlockPosBelowThatAffectsMyMovement();
+         float blockFriction = this.onGround()
+             ? computeModifiedFriction(
+-                this.level().getBlockState(posBelow).getBlock().getFriction(), (float)this.getAttributeValue(Attributes.FRICTION_MODIFIER)
++                this.canvas$getStateBelow(posBelow).getBlock().getFriction(), (float)this.getAttributeValue(Attributes.FRICTION_MODIFIER) // Canvas - optimize supporting block search
+             )
+             : 1.0F;
+         Vec3 movement = this.handleRelativeFrictionAndCalculateMovement(input, blockFriction);
 @@ -3230,7 +_,7 @@
              waterWalker *= 0.5F;
          }
