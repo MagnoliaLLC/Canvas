@@ -17,6 +17,23 @@
          this.itemSwapTicker++;
          ItemStack mainHandItemStack = this.getMainHandItem();
          if (!ItemStack.matches(this.lastItemInMainHand, mainHandItemStack)) {
+@@ -519,6 +_,8 @@
+                 pickupArea = this.getBoundingBox().inflate(1.0, 0.5, 1.0);
+             }
+ 
++            // Canvas - only look for entities to touch where there are some
++            if (!((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel) this.level()).moonrise$getEntityLookup().canvas$touchable.noneAround(pickupArea)) {
+             List<Entity> entities = this.level().getEntities(this, pickupArea);
+             List<Entity> orbs = new ArrayList<>();
+ 
+@@ -533,6 +_,7 @@
+             if (!orbs.isEmpty()) {
+                 this.touch(Util.getRandom(orbs, this.random));
+             }
++            } // Canvas - only look for entities to touch where there are some
+         }
+ 
+         this.handleShoulderEntities();
 @@ -1118,9 +_,10 @@
                      baseDamage += attackingItemStack.getItem().getAttackDamageBonus(entity, baseDamage, damageSource);
                      boolean criticalAttack = fullStrengthAttack && this.canCriticalAttack(entity);

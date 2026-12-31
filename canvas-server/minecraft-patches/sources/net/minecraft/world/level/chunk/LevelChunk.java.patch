@@ -140,7 +140,7 @@
  
      @Override
      public TickContainerAccess<Block> getBlockTicks() {
-@@ -261,11 +_,41 @@
+@@ -261,11 +_,61 @@
  
      @Override
      public GameEventListenerRegistry getListenerRegistry(final int section) {
@@ -160,6 +160,7 @@
 +            if (registry == null) {
 +                registry = new EuclideanGameEventListenerRegistry(serverLevel, section, this::removeGameEventListenerRegistry);
 +                this.gameEventListenerRegistrySections[sectionIndex] = registry;
++                this.canvas$countListenerRegistries(serverLevel, 1);
 +            }
 +            return registry;
 +        }
@@ -169,11 +170,30 @@
 +            outside = new Int2ObjectOpenHashMap<>();
 +            this.gameEventListenerRegistrySectionsOutside = outside;
 +        }
-+        return outside.computeIfAbsent(section, key -> new EuclideanGameEventListenerRegistry(serverLevel, section, this::removeGameEventListenerRegistry));
++        return outside.computeIfAbsent(section, key -> {
++            this.canvas$countListenerRegistries(serverLevel, 1);
++            return new EuclideanGameEventListenerRegistry(serverLevel, section, this::removeGameEventListenerRegistry);
++        });
 +        // Canvas end - optimize game events
 +    }
 +
 +    // Canvas start - optimize game events
++    private int canvas$listenerRegistries; // -1 once it is unloaded
++
++    private void canvas$countListenerRegistries(final ServerLevel level, final int change) {
++        if (this.canvas$listenerRegistries >= 0) {
++            this.canvas$listenerRegistries += change;
++            level.canvas$listening.count(this.locX, this.locZ, change);
++        }
++    }
++
++    public void canvas$giveUpListenerRegistries(final ServerLevel level) {
++        if (this.canvas$listenerRegistries >= 0) {
++            level.canvas$listening.count(this.locX, this.locZ, -this.canvas$listenerRegistries);
++            this.canvas$listenerRegistries = -1;
++        }
++    }
++
 +    public @Nullable GameEventListenerRegistry canvas$getListenerRegistryIfPresent(final int section) {
 +        final int sectionIndex = section - this.minSection;
 +        if (sectionIndex >= 0 && sectionIndex < this.gameEventListenerRegistrySections.length) {
@@ -269,7 +289,7 @@
              // CraftBukkit start - SPIGOT-5561: Also remove from pending map
              if (!this.pendingBlockEntities.isEmpty()) {
                  this.pendingBlockEntities.remove(pos);
-@@ -593,7 +_,18 @@
+@@ -593,7 +_,21 @@
      }
  
      private void removeGameEventListenerRegistry(final int sectionY) {
@@ -277,13 +297,16 @@
 +        // Canvas start - optimize game events
 +        final int sectionIndex = sectionY - this.minSection;
 +        if (sectionIndex >= 0 && sectionIndex < this.gameEventListenerRegistrySections.length) {
-+            this.gameEventListenerRegistrySections[sectionIndex] = null;
++            if (this.gameEventListenerRegistrySections[sectionIndex] != null) {
++                this.gameEventListenerRegistrySections[sectionIndex] = null;
++                this.canvas$countListenerRegistries((ServerLevel) this.level, -1);
++            }
 +            return;
 +        }
 +
 +        final Int2ObjectMap<GameEventListenerRegistry> outside = this.gameEventListenerRegistrySectionsOutside;
-+        if (outside != null) {
-+            outside.remove(sectionY);
++        if (outside != null && outside.remove(sectionY) != null) {
++            this.canvas$countListenerRegistries((ServerLevel) this.level, -1);
 +        }
 +        // Canvas end - optimize game events
      }

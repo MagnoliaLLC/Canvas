@@ -1741,10 +1741,10 @@ index 36d7478deaf81f5ddeab8929c2c252b1201404a4..23de30b598c1f6b3ddca17955961c3cd
          // Canvas start - region threading
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 729ff2eb48938a1616ea33d5732c4ee046e652fe..3b8b18898894a8fcb3178ca9af6b7caf410c027a 100644
+index 34e0606ffc79c275c0b0f2af9372f37ace22a3ac..17c7a7d279853ed70de081b3c6ff1698a7532f7a 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -374,6 +374,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -375,6 +375,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          return this.chunkTaskScheduler;
      }
  
@@ -1759,7 +1759,7 @@ index 729ff2eb48938a1616ea33d5732c4ee046e652fe..3b8b18898894a8fcb3178ca9af6b7caf
      @Override
      public final ca.spottedleaf.moonrise.patches.chunk_system.io.MoonriseRegionFileIO.RegionDataController  moonrise$getChunkDataController() {
          return this.chunkDataController;
-@@ -709,6 +717,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -710,6 +718,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          // Paper end - rewrite chunk system
          this.getCraftServer().addWorld(this.getWorld()); // CraftBukkit
          this.updateTickData(); // Folia - region threading - make sure it is initialised before ticked

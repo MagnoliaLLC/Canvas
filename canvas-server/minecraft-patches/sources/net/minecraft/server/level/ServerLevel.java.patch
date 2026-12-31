@@ -1,5 +1,13 @@
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
+@@ -200,6 +_,7 @@
+     private EnvironmentAttributeSystem environmentAttributes;
+     // Paper - rewrite chunk system
+     private final GameEventDispatcher gameEventDispatcher;
++    public final io.canvasmc.canvas.world.chunk.RareChunks canvas$listening = new io.canvasmc.canvas.world.chunk.RareChunks(); // Canvas - optimize game events
+     public boolean noSave;
+     private final SleepStatus sleepStatus;
+     private int emptyTime;
 @@ -332,7 +_,7 @@
      private final ca.spottedleaf.moonrise.patches.chunk_system.io.datacontroller.ChunkDataController chunkDataController;
      private final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler chunkTaskScheduler;
@@ -257,7 +265,15 @@
              if (blockEntity instanceof net.minecraft.world.Container) {
                  // Paper start - this area looks like it can load chunks, change the behavior
                  // chests for example can apply physics to the world
-@@ -1850,14 +_,14 @@
+@@ -1838,6 +_,7 @@
+         }
+         // Spigot end
+         levelChunk.clearAllBlockEntities();
++        levelChunk.canvas$giveUpListenerRegistries(this); // Canvas - optimize game events
+         levelChunk.unregisterTickContainerFromLevel(this);
+         this.debugSynchronizers().dropChunk(levelChunk.getPos()); // Canvas - region threading
+     }
+@@ -1880,14 +_,14 @@
                  .callEvent();
          }
          // Paper end - Add BlockBreakProgressUpdateEvent

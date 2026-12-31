@@ -9,6 +9,14 @@
  
      public EntityLookup(final Level world, final LevelCallback<Entity> worldCallback) {
          this.world = world;
+@@ -621,6 +_,7 @@
+     }
+ 
+     public void getHardCollidingEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
++        if (this.canvas$hardColliding.noneAround(box)) return; // Canvas - optimize collisions
+         final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
+         final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
+         final int maxChunkX = (Mth.floor(box.maxX) + 2) >> 4;
 @@ -648,7 +_,7 @@
                  for (int currZ = minZ; currZ <= maxZ; ++currZ) {
                      for (int currX = minX; currX <= maxX; ++currX) {
