@@ -5,10 +5,10 @@ Subject: [PATCH] Rest Unchanged Tracked Entities
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index d4dd7848932f5a14ff1dc39f90d75aa77fcc1fdc..49266c3ddff9f76cf2095f8a605678c8dfe2150b 100644
+index 1899c71b7c3e5c7289f67feb344b3fc39964adef..477eaa7b22bbb3c168ab00264981fdec75354b90 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -63,6 +63,64 @@ public final class NearbyPlayers {
+@@ -43,6 +43,64 @@ public final class NearbyPlayers {
          this.world = world;
      }
  
@@ -73,7 +73,7 @@ index d4dd7848932f5a14ff1dc39f90d75aa77fcc1fdc..49266c3ddff9f76cf2095f8a605678c8
      public void addPlayer(final ServerPlayer player) {
          final TrackedPlayer[] newTrackers = new TrackedPlayer[TOTAL_MAP_TYPES];
          if (this.players.putIfAbsent(player, newTrackers) != null) {
-@@ -164,6 +222,7 @@ public final class NearbyPlayers {
+@@ -144,6 +202,7 @@ public final class NearbyPlayers {
          private final io.canvasmc.canvas.world.entities.NearbySlots canvas$near; // Canvas - keep nearby players by slot
          private long updateCount;
          private boolean canvas$removed; // Canvas - optimize entity tracker
@@ -81,7 +81,7 @@ index d4dd7848932f5a14ff1dc39f90d75aa77fcc1fdc..49266c3ddff9f76cf2095f8a605678c8
  
          public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
              this.chunkKey = chunkKey;
-@@ -184,6 +243,13 @@ public final class NearbyPlayers {
+@@ -164,6 +223,13 @@ public final class NearbyPlayers {
          }
          // Canvas end - optimize entity tracker
  
@@ -95,14 +95,14 @@ index d4dd7848932f5a14ff1dc39f90d75aa77fcc1fdc..49266c3ddff9f76cf2095f8a605678c8
          public ReferenceList<ServerPlayer> getPlayers(final NearbyMapType type) {
              return this.canvas$near.players(type.ordinal());
          }
-@@ -244,6 +310,8 @@ public final class NearbyPlayers {
+@@ -224,6 +290,8 @@ public final class NearbyPlayers {
              } else {
                  final TrackedChunk created = new TrackedChunk(chunkKey, NearbyPlayers.this);
                  NearbyPlayers.this.byChunk.put(chunkKey, created);
 +                ++NearbyPlayers.this.canvas$createdChunks; // Canvas - rest unchanged tracked entities
 +                NearbyPlayers.this.canvas$readHolders(created); // Canvas - track viewers by mask
                  created.addPlayer(parameter, type);
-                 type.addTo(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
+                 // Canvas - don't call the world for each chunk near a player
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 index 6d6779859074bdfd0c9d4d4ed5f1d78e178acc37..4339b2b87b2570cfee7b0af7aaad059b80cb4ef0 100644

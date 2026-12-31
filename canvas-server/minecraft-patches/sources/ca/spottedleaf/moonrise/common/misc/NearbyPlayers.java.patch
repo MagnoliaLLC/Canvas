@@ -8,7 +8,7 @@
  import ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel;
  import ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData;
  import ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickConstants;
-@@ -19,9 +_,9 @@
+@@ -19,54 +_,26 @@
  public final class NearbyPlayers {
  
      public static enum NearbyMapType {
@@ -19,8 +19,30 @@
 +        GENERAL_REALLY_REALLY_SMALL, // Canvas - add really, really, small nearby map
          TICK_VIEW_DISTANCE,
          VIEW_DISTANCE,
-         // Moonrise start - chunk tick iteration
-@@ -50,23 +_,15 @@
+-        // Moonrise start - chunk tick iteration
+-        SPAWN_RANGE {
+-            @Override
+-            void addTo(final ServerPlayer player, final ServerLevel world, final int chunkX, final int chunkZ) {
+-                ((ChunkTickServerLevel)world).moonrise$addPlayerTickingRequest(chunkX, chunkZ);
+-            }
+-
+-            @Override
+-            void removeFrom(final ServerPlayer player, final ServerLevel world, final int chunkX, final int chunkZ) {
+-                ((ChunkTickServerLevel)world).moonrise$removePlayerTickingRequest(chunkX, chunkZ);
+-            }
+-        };
+-        // Moonrise end - chunk tick iteration
+-
+-        void addTo(final ServerPlayer player, final ServerLevel world, final int chunkX, final int chunkZ) {
+-
+-        }
+-
+-        void removeFrom(final ServerPlayer player, final ServerLevel world, final int chunkX, final int chunkZ) {
+-
+-        }
++        SPAWN_RANGE // Moonrise - chunk tick iteration // Canvas - don't call the world for each chunk near a player - it counts nothing with region threading
+     }
+ 
      private static final NearbyMapType[] MAP_TYPES = NearbyMapType.values();
      public static final int TOTAL_MAP_TYPES = MAP_TYPES.length;
  
@@ -203,7 +225,27 @@
              }
          }
      }
-@@ -264,6 +_,7 @@
+@@ -238,12 +_,12 @@
+             final NearbyMapType type = this.type;
+             if (chunk != null) {
+                 chunk.addPlayer(parameter, type);
+-                type.addTo(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
++                // Canvas - don't call the world for each chunk near a player
+             } else {
+                 final TrackedChunk created = new TrackedChunk(chunkKey, NearbyPlayers.this);
+                 NearbyPlayers.this.byChunk.put(chunkKey, created);
+                 created.addPlayer(parameter, type);
+-                type.addTo(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
++                // Canvas - don't call the world for each chunk near a player
+ 
+                 // ((ChunkSystemLevel)NearbyPlayers.this.world).moonrise$requestChunkData(chunkKey).nearbyPlayers = created; // Folia - region threading
+             }
+@@ -260,10 +_,11 @@
+ 
+             final NearbyMapType type = this.type;
+             chunk.removePlayer(parameter, type);
+-            type.removeFrom(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
++            // Canvas - don't call the world for each chunk near a player
  
              if (chunk.isEmpty()) {
                  NearbyPlayers.this.byChunk.remove(chunkKey);
