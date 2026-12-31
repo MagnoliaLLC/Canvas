@@ -1,5 +1,17 @@
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
+@@ -67,6 +_,11 @@
+     private volatile Connection.ClientboundDisconnectPacketType disconnectPacketType = Connection.ClientboundDisconnectPacketType.NONE;
+     private volatile boolean canvas$switchingOutbound; // Canvas - region threading
+     private final Queue<WrappedConsumer> pendingActions = new ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<>(); // Paper - Optimize network // Folia - region threading - connection fixes
++    // Canvas start - only flush what is queued
++    // set after each time something is queued, and cleared before the queue is read
++    private volatile boolean canvas$unflushed;
++    private static final java.lang.invoke.VarHandle CANVAS$UNFLUSHED = ca.spottedleaf.concurrentutil.util.ConcurrentUtil.getVarHandle(Connection.class, "canvas$unflushed", boolean.class);
++    // Canvas end - only flush what is queued
+     public Channel channel;
+     public SocketAddress address;
+     // Spigot start
 @@ -176,6 +_,10 @@
      public void channelActive(final ChannelHandlerContext ctx) throws Exception {
          super.channelActive(ctx);
@@ -121,6 +133,14 @@
              try {
                  if (!set) {
                      // we didn't acquire the lock, break
+@@ -626,6 +_,7 @@
+ 
+                 final ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<WrappedConsumer>
+                     queue = (ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<WrappedConsumer>)this.pendingActions;
++                this.canvas$unflushed = false; // Canvas - only flush what is queued
+ 
+                 // Canvas start - batch queued packet writes
+ 
 @@ -648,9 +_,10 @@
                              break;
                          }
@@ -158,10 +178,15 @@
                          holder.accept(this);
                      }
                  } finally {
-@@ -675,6 +_,6 @@
+@@ -675,6 +_,11 @@
                  // Canvas end - batch queued packet writes
              } finally {
 -                if (set) {
++                // Canvas start - only flush what is queued
++                if (set && !this.pendingActions.isEmpty()) {
++                    this.canvas$unflushed = true;
++                }
++                // Canvas end - only flush what is queued
 +                if (set && !handedOver) { // Canvas - optimize packet sending
                      this.flushingQueue.set(false);
                  }
@@ -213,6 +238,14 @@
      }
      // Canvas end - batch queued packet writes
      // Paper end - Optimize network
+@@ -712,6 +_,7 @@
+     private static int joinAttemptsThisTick; // Paper - Buffer joins to world
+     private static int currTick; // Paper - Buffer joins to world
+     public void tick() {
++        if (this.canvas$unflushed) // Canvas - only flush what is queued
+         this.flushQueue();
+         // Folia start - this is broken
+         // // Paper start - Buffer joins to world
 @@ -803,7 +_,19 @@
  
          if (this.isConnected()) {
