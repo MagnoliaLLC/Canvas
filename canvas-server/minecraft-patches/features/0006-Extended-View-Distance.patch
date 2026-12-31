@@ -1801,10 +1801,10 @@ index 9a59f533df0020257254101067c6165b3c7c779c..4cf3c8c1cb76d7fb5996bf5de4c07bdc
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index cbaea76ec0efbcb1edbd83f327d3b5292ff73fe2..2f2df565f819cfcb7695b64067653cc5bafe1f9b 100644
+index 6d1022a4893fd52bb9caea60e84ac6e7f4c75249..b04190023485515bb1caafbb23c3d81becd48d58 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -45,6 +45,27 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -55,6 +55,27 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
          }
      }
      // Canvas end - optimize random tick
@@ -1832,7 +1832,7 @@ index cbaea76ec0efbcb1edbd83f327d3b5292ff73fe2..2f2df565f819cfcb7695b64067653cc5
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
-@@ -67,8 +88,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -77,8 +98,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
      }
  
      public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write

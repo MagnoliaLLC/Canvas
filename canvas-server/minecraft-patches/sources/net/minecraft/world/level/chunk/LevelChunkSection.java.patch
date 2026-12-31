@@ -1,9 +1,21 @@
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -29,6 +_,22 @@
+@@ -28,7 +_,33 @@
+     private boolean isClient;
      private static final short CLIENT_FORCED_SPECIAL_COLLIDING_BLOCKS = (short)9999;
      private short specialCollidingBlocks;
-     private final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = new ca.spottedleaf.moonrise.common.list.ShortList();
+-    private final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = new ca.spottedleaf.moonrise.common.list.ShortList();
++    // Canvas start - reduce chunk memory
++    private static final ca.spottedleaf.moonrise.common.list.ShortList CANVAS$NOTHING_TICKS = new ca.spottedleaf.moonrise.common.list.ShortList(); // never added to
++    private ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = CANVAS$NOTHING_TICKS;
++
++    private ca.spottedleaf.moonrise.common.list.ShortList canvas$ownTickingBlocks() {
++        if (this.tickingBlocks == CANVAS$NOTHING_TICKS) {
++            this.tickingBlocks = new ca.spottedleaf.moonrise.common.list.ShortList();
++        }
++        return this.tickingBlocks;
++    }
++    // Canvas end - reduce chunk memory
 +    // Canvas start - optimize random tick
 +    private io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$randomTickSchedule;
 +    private int canvas$sectionIndex;
@@ -23,6 +35,15 @@
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
+@@ -114,7 +_,7 @@
+         final boolean oldTicking = oldState.isRandomlyTicking();
+         final boolean newTicking = newState.isRandomlyTicking();
+         if (oldTicking != newTicking) {
+-            final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = this.tickingBlocks;
++            final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = this.canvas$ownTickingBlocks(); // Canvas - reduce chunk memory
+             final short position = (short)(x | (z << 4) | (y << (4+4)));
+ 
+             if (oldTicking) {
 @@ -165,6 +_,12 @@
          }
  
@@ -36,19 +57,33 @@
  
          return previous;
      }
-@@ -230,11 +_,10 @@
+@@ -197,7 +_,7 @@
+         this.tickingBlockCount = (short)0;
+         this.tickingFluidCount = (short)0;
+         this.specialCollidingBlocks = (short)0;
+-        this.tickingBlocks.clear();
++        this.tickingBlocks = CANVAS$NOTHING_TICKS; // Canvas - reduce chunk memory
+ 
+         if (this.maybeHas((final BlockState state) -> !state.isAir())) {
+             final PalettedContainer.Data<BlockState> data = this.states.data;
+@@ -230,16 +_,9 @@
                      final it.unimi.dsi.fastutil.shorts.ShortArrayList coordinates = blockCountingEntry.coords;
                      this.tickingBlockCount += (short) paletteCount;
                      final short[] raw = coordinates.elements();
 -                    final int rawLen = raw.length;
- 
-                     final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = this.tickingBlocks;
- 
+-
+-                    final ca.spottedleaf.moonrise.common.list.ShortList tickingBlocks = this.tickingBlocks;
+-
 -                    tickingBlocks.setMinCapacity(Math.min((rawLen + tickingBlocks.size()) * 3 / 2, 16 * 16 * 16));
-+                    tickingBlocks.setMinCapacity(Math.min(paletteCount + tickingBlocks.size(), 16 * 16 * 16)); // Canvas - reduce chunk memory
  
                      java.util.Objects.checkFromToIndex(0, paletteCount, raw.length);
-                     for (int k = 0; k < paletteCount; ++k) {
+-                    for (int k = 0; k < paletteCount; ++k) {
+-                        tickingBlocks.add(raw[k]);
+-                    }
++                    this.canvas$ownTickingBlocks().canvas$addNew(raw, paletteCount); // Canvas - reduce chunk memory
+                 }
+ 
+                 final FluidState fluid = state.getFluidState();
 @@ -252,6 +_,7 @@
                  }
              }

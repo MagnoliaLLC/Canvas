@@ -1,0 +1,34 @@
+--- a/net/minecraft/world/level/chunk/Strategy.java
++++ b/net/minecraft/world/level/chunk/Strategy.java
+@@ -21,6 +_,23 @@
+     protected final int globalPaletteBitsInMemory;
+     private final int bitsPerAxis;
+     private final int entryCount;
++    // Canvas start - reduce chunk memory - what holds only one value is the same wherever it is
++    private final java.util.concurrent.atomic.AtomicReferenceArray<PalettedContainer.@org.jspecify.annotations.Nullable Data<T>> canvas$uniform; // by the value's id
++
++    // never changed, as another value makes a container grow into data of its own
++    PalettedContainer.Data<T> canvas$uniformData(final T value) {
++        final int id = this.globalMap.getId(value);
++        final boolean known = id >= 0 && id < this.canvas$uniform.length();
++        PalettedContainer.Data<T> data = known ? this.canvas$uniform.getAcquire(id) : null;
++        if (data == null || data.palette().valueFor(0) != value) {
++            data = new PalettedContainer.Data<>(ZERO_BITS, new net.minecraft.util.ZeroBitStorage(this.entryCount), ZERO_BITS.createPalette(this, java.util.List.of(value)));
++            if (known) {
++                this.canvas$uniform.setRelease(id, data);
++            }
++        }
++        return data;
++    }
++    // Canvas end - reduce chunk memory
+ 
+     private Strategy(final IdMap<T> globalMap, final int bitsPerAxis) {
+         this.globalMap = globalMap;
+@@ -28,6 +_,7 @@
+         this.globalPaletteBitsInMemory = minimumBitsRequiredForDistinctValues(globalMap.size());
+         this.bitsPerAxis = bitsPerAxis;
+         this.entryCount = 1 << bitsPerAxis * 3;
++        this.canvas$uniform = new java.util.concurrent.atomic.AtomicReferenceArray<>(globalMap.size()); // Canvas - reduce chunk memory
+     }
+ 
+     public static <T> Strategy<T> createForBlockStates(final IdMap<T> registry) {

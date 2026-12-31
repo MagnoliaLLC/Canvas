@@ -26,6 +26,28 @@
      //private final ThreadingDetector threadingDetector = new ThreadingDetector("PalettedContainer"); // Paper - unused
  
      public void acquire() {
+@@ -88,7 +_,7 @@
+         this.presetValues = presetValues;
+         // Paper end - Anti-Xray - Add preset values
+         this.strategy = strategy;
+-        this.data = new PalettedContainer.Data<>(dataConfiguration, storage, palette);
++        this.data = dataConfiguration.bitsInMemory() == 0 ? strategy.canvas$uniformData(palette.valueFor(0)) : new PalettedContainer.Data<>(dataConfiguration, storage, palette); // Canvas - reduce chunk memory
+         // Paper start - Anti-Xray
+         if (presetValues != null
+             && (dataConfiguration instanceof Configuration.Simple simpleFactory && simpleFactory.factory() == Strategy.SINGLE_VALUE_PALETTE_FACTORY
+@@ -147,6 +_,12 @@
+         this.presetValues = presetValues;
+         // Paper end - Anti-Xray - Add preset values
+         this.strategy = strategy;
++        // Canvas start - reduce chunk memory
++        if (dataBits == 0) {
++            this.data = strategy.canvas$uniformData(initialValue);
++            return;
++        }
++        // Canvas end - reduce chunk memory
+         this.data = this.createOrReuseData(null, dataBits);
+         this.data.palette.idFor(initialValue, this);
+     }
 @@ -233,6 +_,7 @@
      }
  
@@ -64,6 +86,15 @@
          return readPalette(data, data.storage.get(index));
          // Paper end - optimise palette reads
      }
+@@ -297,7 +_,7 @@
+ 
+         try {
+             int newBits = buffer.readByte();
+-            PalettedContainer.Data<T> newData = this.createOrReuseData(this.data, newBits);
++            PalettedContainer.Data<T> newData = this.createOrReuseData(newBits == 0 ? null : this.data, newBits); // Canvas - reduce chunk memory - others may have the data too
+             newData.palette.read(buffer, this.strategy.globalMap());
+             buffer.readFixedSizeLongArray(newData.storage.getRaw());
+             this.data = newData;
 @@ -395,8 +_,11 @@
      }
      // Paper end - optimise PalettedContainer packing
@@ -147,3 +178,11 @@
          public void copyFrom(final Palette<T> oldPalette, final BitStorage oldStorage) {
              PaletteResize<T> dummyResizer = PaletteResize.noResizeExpected();
              if (oldPalette.getSize() == 1) {
+@@ -592,6 +_,7 @@
+         }
+ 
+         public PalettedContainer.Data<T> copy() {
++            if (this.canvas$mask == 0 && this.palette.getSize() == 1) return this; // Canvas - reduce chunk memory - never changed
+             return new PalettedContainer.Data<>(this.configuration, this.storage.copy(), this.palette.copy());
+         }
+     }
