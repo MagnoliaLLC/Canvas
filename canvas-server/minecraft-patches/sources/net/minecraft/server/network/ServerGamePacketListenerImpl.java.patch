@@ -1,5 +1,44 @@
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -277,11 +_,35 @@
+     public final PlayerChunkSender chunkSender;
+     private int tickCount;
+     private int ackBlockChangesUpTo = -1;
+-    private final TickThrottler dropSpamThrottler = new TickThrottler(20, 1480);
++    // Canvas start - only tick throttlers that count
++    private volatile boolean canvas$throttling = true;
++    private final TickThrottler dropSpamThrottler = new TickThrottler(20, 1480, this::canvas$startThrottling);
++
++    private void canvas$startThrottling() {
++        this.canvas$throttling = true;
++    }
++
++    private void canvas$tickThrottlers() {
++        if (!this.canvas$throttling) {
++            return;
++        }
++        this.canvas$throttling = false; // whatever counts from here on sets it again
++        this.chatSpamThrottler.tick();
++        this.commandSpamThrottler.tick();
++        this.dropSpamThrottler.tick();
++        this.tabSpamThrottler.tick(); // Paper - configurable tab spam limits
++        this.recipeSpamPackets.tick(); // Paper - auto recipe limit
++        this.commandSuggestionsProvider.tick(); // Canvas - only take a request that waits
++        if (this.commandSuggestionsProvider.canvas$waits() || this.chatSpamThrottler.canvas$isCounting() || this.commandSpamThrottler.canvas$isCounting() || this.dropSpamThrottler.canvas$isCounting()
++            || this.tabSpamThrottler.canvas$isCounting() || this.recipeSpamPackets.canvas$isCounting()) {
++            this.canvas$throttling = true;
++        }
++    }
++    // Canvas end - only tick throttlers that count
+     private final TickThrottler chatSpamThrottler;
+     private final TickThrottler commandSpamThrottler;
+-    private final TickThrottler tabSpamThrottler = new TickThrottler(io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.tabSpamIncrement, io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.tabSpamLimit); // Paper - configurable tab spam limits
+-    private final TickThrottler recipeSpamPackets = new TickThrottler(io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.recipeSpamIncrement, io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.recipeSpamLimit);
++    private final TickThrottler tabSpamThrottler = new TickThrottler(io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.tabSpamIncrement, io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.tabSpamLimit, this::canvas$startThrottling); // Paper - configurable tab spam limits // Canvas - only tick throttlers that count
++    private final TickThrottler recipeSpamPackets = new TickThrottler(io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.recipeSpamIncrement, io.papermc.paper.configuration.GlobalConfiguration.get().spamLimiter.recipeSpamLimit, this::canvas$startThrottling); // Canvas - only tick throttlers that count
+     private double firstGoodX;
+     private double firstGoodY;
+     private double firstGoodZ;
 @@ -340,6 +_,7 @@
      private int vehiclePositionLastResetAt;
      private static final int MAX_SIGN_LINE_LENGTH = Integer.getInteger("Paper.maxSignLength", 80); // Paper - Limit client sign length
@@ -8,15 +47,42 @@
      public final io.papermc.paper.connection.PaperPlayerGameConnection playerGameConnection; // Paper
  
      // Folia start - region threading
-@@ -358,7 +_,7 @@
+@@ -351,16 +_,16 @@
+     // Folia end - region threading
+     public ServerGamePacketListenerImpl(final MinecraftServer server, final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie) {
+         super(server, connection, cookie);
+-        this.commandSpamThrottler = new TickThrottler(20, 20 * server.getCommandSpamThresholdSeconds());
+-        this.chatSpamThrottler = new TickThrottler(20, 20 * server.getChatSpamThresholdSeconds());
++        this.commandSpamThrottler = new TickThrottler(20, 20 * server.getCommandSpamThresholdSeconds(), this::canvas$startThrottling); // Canvas - only tick throttlers that count
++        this.chatSpamThrottler = new TickThrottler(20, 20 * server.getChatSpamThresholdSeconds(), this::canvas$startThrottling); // Canvas - only tick throttlers that count
+         this.restartClientLoadTimerAfterRespawn();
+         this.chunkSender = new PlayerChunkSender(connection.isMemoryConnection());
          this.player = player;
          player.connection = this;
          player.getTextFilter().join();
 -        this.signedMessageDecoder = SignedMessageChain.Decoder.unsigned(player.getUUID(), server::enforceSecureProfile);
 +        this.signedMessageDecoder = SignedMessageChain.Decoder.unsigned(player.getUUID(), server::canvas$ncrEnforceSecureProfile); // Canvas - no chat reports
          this.chatMessageChain = new FutureChain(server.chatExecutor); // CraftBukkit - async chat
-         this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player);
+-        this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player);
++        this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player, this::canvas$startThrottling); // Canvas - only take a request that waits
          this.tickEndEvent = new io.papermc.paper.event.packet.ClientTickEndEvent(player.getBukkitEntity()); // Paper - add client tick end event
+         this.playerGameConnection = new io.papermc.paper.connection.PaperPlayerGameConnection(this); // Paper
+     }
+@@ -392,12 +_,8 @@
+ 
+         if (this.server.isPaused() || !this.tickPlayer()) {
+             // this.keepConnectionAlive(); // Folia - region threading - moved to beginning of method
+-            this.chatSpamThrottler.tick();
+-            this.commandSpamThrottler.tick();
+-            this.dropSpamThrottler.tick();
+-            this.commandSuggestionsProvider.tick();
+-            this.tabSpamThrottler.tick(); // Paper - configurable tab spam limits
+-            this.recipeSpamPackets.tick(); // Paper - auto recipe limit
++            this.canvas$tickThrottlers(); // Canvas - only tick throttlers that count
++            // Canvas - only take a request that waits - ticked with the throttlers
+             if (this.player.getLastActionTime() > 0L
+                 && this.server.playerIdleTimeout() > 0
+                 && Util.getMillis() - this.player.getLastActionTime() > TimeUnit.MINUTES.toMillis(this.server.playerIdleTimeout())
 @@ -1638,7 +_,26 @@
          }
      }

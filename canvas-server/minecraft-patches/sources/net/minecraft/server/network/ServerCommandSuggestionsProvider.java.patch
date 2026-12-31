@@ -1,0 +1,39 @@
+--- a/net/minecraft/server/network/ServerCommandSuggestionsProvider.java
++++ b/net/minecraft/server/network/ServerCommandSuggestionsProvider.java
+@@ -20,9 +_,18 @@
+     private final AtomicReference<ServerCommandSuggestionsProvider.@Nullable Request> lastRequest = new AtomicReference<>();
+     private volatile boolean hasBudget;
+ 
+-    public ServerCommandSuggestionsProvider(final ServerPlayer player) {
++    // Canvas start - only take a request that waits
++    private final Runnable canvas$onWait;
++
++    public ServerCommandSuggestionsProvider(final ServerPlayer player, final Runnable onWait) {
+         this.player = player;
+-    }
++        this.canvas$onWait = onWait;
++    }
++
++    public boolean canvas$waits() {
++        return !this.hasBudget || this.lastRequest.get() != null;
++    }
++    // Canvas end - only take a request that waits
+ 
+     public void tick() {
+         if (this.player.tickCount % 1 == 0) {
+@@ -36,6 +_,7 @@
+             ServerCommandSuggestionsProvider.Request request = this.lastRequest.getAndSet(null);
+             if (request != null) {
+                 this.hasBudget = false;
++                this.canvas$onWait.run(); // Canvas - only take a request that waits
+ 
+                 try {
+                     StringReader reader = new StringReader(request.command);
+@@ -85,6 +_,7 @@
+     public CompletableFuture<Suggestions> request(final String command) {
+         ServerCommandSuggestionsProvider.Request request = new ServerCommandSuggestionsProvider.Request(command);
+         ServerCommandSuggestionsProvider.Request oldRequest = this.lastRequest.getAndSet(request);
++        this.canvas$onWait.run(); // Canvas - only take a request that waits
+         if (oldRequest == null) {
+             this.trySchedule();
+         }

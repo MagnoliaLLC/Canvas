@@ -1,0 +1,50 @@
+--- a/net/minecraft/util/TickThrottler.java
++++ b/net/minecraft/util/TickThrottler.java
+@@ -5,13 +_,36 @@
+     private final int threshold;
+     private final java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger(); // CraftBukkit - multithreaded field
+ 
++    // Canvas start - only tick throttlers that count
++    private final Runnable canvas$onCount;
++
+     public TickThrottler(final int incrementStep, final int threshold) {
++        this(incrementStep, threshold, () -> {});
++    }
++
++    /**
++     * @param onCount told after every increment, on the thread of the increment, that this throttler has something to
++     *                count down
++     */
++    public TickThrottler(final int incrementStep, final int threshold, final Runnable onCount) {
+         this.incrementStep = incrementStep;
+         this.threshold = threshold;
+-    }
++        this.canvas$onCount = onCount;
++    }
++
++    public boolean canvas$isCounting() {
++        return this.count.get() > 0;
++    }
++
++    private int canvas$add(final int step) {
++        final int count = this.count.addAndGet(step);
++        this.canvas$onCount.run();
++        return count;
++    }
++    // Canvas end - only tick throttlers that count
+ 
+     public void increment() {
+-        this.count.addAndGet(this.incrementStep); // CraftBukkit - use thread-safe field access instead
++        this.canvas$add(this.incrementStep); // CraftBukkit - use thread-safe field access instead // Canvas - only tick throttlers that count
+     }
+ 
+     public void tick() {
+@@ -35,7 +_,7 @@
+     }
+ 
+     public boolean isIncrementAndUnderThreshold(int incrementStep, int threshold) {
+-        return threshold <= 0 || this.count.addAndGet(incrementStep) < threshold;
++        return threshold <= 0 || this.canvas$add(incrementStep) < threshold; // Canvas - only tick throttlers that count
+         // CraftBukkit end
+     }
+ }
