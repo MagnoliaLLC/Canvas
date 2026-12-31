@@ -1,0 +1,21 @@
+--- a/net/minecraft/network/chat/LastSeenMessages.java
++++ b/net/minecraft/network/chat/LastSeenMessages.java
+@@ -26,7 +_,17 @@
+     }
+ 
+     public LastSeenMessages.Packed pack(final MessageSignatureCache cache) {
+-        return new LastSeenMessages.Packed(this.entries.stream().map(entry -> entry.pack(cache)).toList());
++        // Canvas start - pack last seen messages without streams - each receiver of a message has its own
++        final int size = this.entries.size();
++        if (size == 0) {
++            return LastSeenMessages.Packed.EMPTY;
++        }
++        final MessageSignature.Packed[] packed = new MessageSignature.Packed[size];
++        for (int index = 0; index < size; ++index) {
++            packed[index] = this.entries.get(index).pack(cache);
++        }
++        return new LastSeenMessages.Packed(java.util.Collections.unmodifiableList(java.util.Arrays.asList(packed)));
++        // Canvas end - pack last seen messages without streams
+     }
+ 
+     public byte computeChecksum() {
