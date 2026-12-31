@@ -7721,7 +7721,7 @@ index 0000000000000000000000000000000000000000..59255d5c05a1d8918051dab3dc4ba301
 +}
 diff --git a/io/papermc/paper/threadedregions/RegionizedWorldData.java b/io/papermc/paper/threadedregions/RegionizedWorldData.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b08506b15c31
+index 0000000000000000000000000000000000000000..cb8c90b88cf6a55dfe03ad5883f6955eed6dd9c7
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
 @@ -0,0 +1,1008 @@
@@ -8204,7 +8204,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +    public int wakeupInactiveRemainingMonsters;
 +    public int wakeupInactiveRemainingVillagers;
 +    // Paper end
-+    public final io.canvasmc.canvas.util.ChunkMarks canvas$activated = new io.canvasmc.canvas.util.ChunkMarks(); // Canvas - optimize entity activation
++    public final io.canvasmc.canvas.world.entities.InactiveEntities canvas$inactive = new io.canvasmc.canvas.world.entities.InactiveEntities(); // Canvas - optimize entity activation
 +    public int currentPrimedTnt = 0; // Spigot
 +    @VisibleForDebug
 +    public NaturalSpawner.@Nullable SpawnState lastSpawnState;

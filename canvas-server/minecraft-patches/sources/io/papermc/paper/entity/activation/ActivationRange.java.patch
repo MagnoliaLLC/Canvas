@@ -9,14 +9,21 @@
      private ActivationRange() {
      }
  
-@@ -146,8 +_,14 @@
+@@ -146,8 +_,21 @@
          maxRange = Math.max(maxRange, villagerActivationRange);
          maxRange = Math.min((world.paperConfig().chunks.simulationDistance.or(world.getServer().getPlayerList().getSimulationDistance()) << 4) - 8, maxRange);
  
 +        // Canvas start - optimize entity activation
-+        // chunks a player looked in and left nothing to activate in, which goes for whoever looks after it
-+        final io.canvasmc.canvas.util.ChunkMarks activated = worldData.canvas$activated;
-+        activated.clear();
++        // what the players that looked before left inactive, nobody has to look at anything else
++        final io.canvasmc.canvas.world.entities.InactiveEntities inactive = worldData.canvas$inactive;
++        final int[] rangeByType = new int[ActivationType.values().length];
++        rangeByType[ActivationType.MISC.ordinal()] = miscActivationRange;
++        rangeByType[ActivationType.RAIDER.ordinal()] = raiderActivationRange;
++        rangeByType[ActivationType.ANIMAL.ordinal()] = animalActivationRange;
++        rangeByType[ActivationType.MONSTER.ordinal()] = monsterActivationRange;
++        rangeByType[ActivationType.WATER.ordinal()] = waterActivationRange;
++        rangeByType[ActivationType.FLYING_MONSTER.ordinal()] = flyingActivationRange;
++        rangeByType[ActivationType.VILLAGER.ordinal()] = villagerActivationRange;
 +        // Canvas end - optimize entity activation
          for (final Player player : worldData.getLocalPlayers()) { // Folia & Canvas - region threading
              player.activatedTick = currentTick; // Folia & Canvas - region threading
@@ -24,7 +31,7 @@
              if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
                  continue;
              }
-@@ -165,23 +_,56 @@
+@@ -165,23 +_,77 @@
              bbByType[ActivationType.VILLAGER.ordinal()] = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
              // Folia end - region threading
  
@@ -42,18 +49,19 @@
 -                if (!tickMarkers && entity instanceof Marker) {
 -                    continue;
 -                }
--
--                ActivationRange.activateEntity(entity, bbByType, currentTick); // Folia & Canvas - region threading
--            }
--        }
--    }
++            final AABB playerBox = player.getBoundingBox();
 +            final int minChunkX = (net.minecraft.util.Mth.floor(maxBB.minX) - 2) >> 4;
 +            final int minChunkZ = (net.minecraft.util.Mth.floor(maxBB.minZ) - 2) >> 4;
 +            final int maxChunkX = (net.minecraft.util.Mth.floor(maxBB.maxX) + 2) >> 4;
 +            final int maxChunkZ = (net.minecraft.util.Mth.floor(maxBB.maxZ) + 2) >> 4;
 +            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
 +                for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
-+                    if (activated.isMarked(chunkX, chunkZ)) {
++                    if (inactive.noneInRange(chunkX, chunkZ, playerBox)) {
++                        continue;
++                    }
++                    final Entity[] left = inactive.left(chunkX, chunkZ);
++                    if (left != null) {
++                        canvas$activateEntities(left, inactive.count(chunkX, chunkZ), inactive, chunkX, chunkZ, rangeByType, maxBB, bbByType, tickMarkers, currentTick);
 +                        continue;
 +                    }
 +                    final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices slices = entityLookup.getChunk(chunkX, chunkZ);
@@ -62,37 +70,52 @@
 +                    // an entity is owned by the region that owns the chunk it is in
 +                    if (deactivatable == null || deactivatable.size() == 0
 +                        || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ)
-+                        || !slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL)
-+                        || canvas$activateEntities(deactivatable, maxBB, bbByType, tickMarkers, currentTick)) {
-+                        activated.mark(chunkX, chunkZ);
++                        || !slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL)) {
++                        inactive.leaveNone(chunkX, chunkZ);
++                        continue;
 +                    }
++                    canvas$activateEntities(deactivatable.getRawData(), deactivatable.size(), inactive, chunkX, chunkZ, rangeByType, maxBB, bbByType, tickMarkers, currentTick);
 +                }
 +            }
 +            // Canvas end - optimize entity activation
 +        }
++        inactive.clear(); // Canvas - optimize entity activation
 +    }
-+
+ 
 +    // Canvas start - optimize entity activation
-+    // gets if every one of them is active until the player looks again
-+    private static boolean canvas$activateEntities(final ca.spottedleaf.moonrise.common.list.EntityList entities, final AABB maxBB, final AABB[] bbByType, final boolean tickMarkers, final long currentTick) {
-+        final Entity[] raw = entities.getRawData();
++    // leaves those that aren't active until the player looks again to the next one
++    private static void canvas$activateEntities(final Entity[] entities, final int count, final io.canvasmc.canvas.world.entities.InactiveEntities inactive, final int chunkX, final int chunkZ,
++                                                final int[] rangeByType, final AABB maxBB, final AABB[] bbByType, final boolean tickMarkers, final long currentTick) {
++        final Entity[] left = inactive.room(chunkX, chunkZ, count);
++        int leftCount = 0;
 +        final long activeUntil = currentTick + CHECK_INTERVAL - 1;
-+        boolean active = true;
-+        for (int i = 0, len = entities.size(); i < len; ++i) {
-+            final Entity entity = raw[i];
++        double minX = Double.POSITIVE_INFINITY;
++        double minZ = Double.POSITIVE_INFINITY;
++        double maxX = Double.NEGATIVE_INFINITY;
++        double maxZ = Double.NEGATIVE_INFINITY;
++        for (int i = 0; i < count; ++i) {
++            final Entity entity = entities[i];
 +            if (activeUntil <= entity.activatedTick || (!tickMarkers && entity instanceof Marker)) {
 +                continue;
 +            }
-+            if (!maxBB.intersects(entity.getBoundingBox())) {
-+                active = false;
-+                continue;
-+            }
++            final AABB box = entity.getBoundingBox();
++            if (maxBB.intersects(box)) {
+                 ActivationRange.activateEntity(entity, bbByType, currentTick); // Folia & Canvas - region threading
++                if (activeUntil <= entity.activatedTick) {
++                    continue;
++                }
+             }
 +
-+            ActivationRange.activateEntity(entity, bbByType, currentTick); // Folia & Canvas - region threading
-+            active &= activeUntil <= entity.activatedTick;
-+        }
-+        return active;
-+    }
++            left[leftCount++] = entity;
++            // a little more than its range, for the one that is right at its edge
++            final double range = rangeByType[entity.activationType.ordinal()] + 0.01D;
++            minX = Math.min(minX, box.minX - range);
++            minZ = Math.min(minZ, box.minZ - range);
++            maxX = Math.max(maxX, box.maxX + range);
++            maxZ = Math.max(maxZ, box.maxZ + range);
+         }
++        inactive.leave(chunkX, chunkZ, leftCount, minX, minZ, maxX, maxZ);
+     }
 +    // Canvas end - optimize entity activation
  
      /**
