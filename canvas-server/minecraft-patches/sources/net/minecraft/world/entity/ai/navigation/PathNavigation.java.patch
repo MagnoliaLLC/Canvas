@@ -1,5 +1,13 @@
 --- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
 +++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -101,6 +_,7 @@
+         } else if (this.targetPos != null) {
+             this.path = null;
+             this.path = this.createPath(this.targetPos, this.reachRange);
++            this.mob.canvas$addPathFollower(); // Canvas - optimize navigation updates
+             this.timeLastRecompute = this.tick; // Folia - region threading
+             this.hasDelayedRecomputation = false;
+         }
 @@ -177,6 +_,7 @@
                  !this.mob.level().getWorldBorder().isWithinBounds(possibleTarget) || // Paper - don't path out of world border
                  // thread check before event call as to not pass out of region targets to the event
@@ -8,3 +16,11 @@
                  !new com.destroystokyo.paper.event.entity.EntityPathfindEvent(this.mob.getBukkitEntity(), org.bukkit.craftbukkit.util.CraftLocation.toBukkit(possibleTarget, this.mob.level()), target == null ? null : target.getBukkitEntity()).callEvent()
              ) {
              // Canvas end - region threading
+@@ -251,6 +_,7 @@
+         boolean pathChanged = !newPath.sameAs(this.path);
+         if (pathChanged) {
+             this.path = newPath;
++            this.mob.canvas$addPathFollower(); // Canvas - optimize navigation updates
+         }
+ 
+         if (this.isDone()) {

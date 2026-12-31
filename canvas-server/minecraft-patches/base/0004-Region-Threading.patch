@@ -7724,7 +7724,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b08506b15c31
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
-@@ -0,0 +1,964 @@
+@@ -0,0 +1,1007 @@
 +package io.papermc.paper.threadedregions;
 +
 +import alternate.current.wire.WireHandler;
@@ -7874,6 +7874,11 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +            for (final Iterator<Mob> iterator = from.navigatingMobs.unsafeIterator(); iterator.hasNext();) {
 +                into.navigatingMobs.add(iterator.next());
 +            }
++            // Canvas start - optimize navigation updates
++            for (final Mob mob : from.canvas$pathFollowers) {
++                into.canvas$pathFollowers.add(mob);
++            }
++            // Canvas end - optimize navigation updates
 +            for (final Entity trackerEntity : from.trackerEntities) {
 +                into.trackerEntities.add(trackerEntity);
 +            }
@@ -7988,6 +7993,11 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +                // note: navigatingMobs is a subset of allEntities
 +                if (entity instanceof Mob mob && from.navigatingMobs.contains(mob)) {
 +                    into.navigatingMobs.add(mob);
++                    // Canvas start - optimize navigation updates
++                    if (from.canvas$pathFollowers.contains(mob)) {
++                        into.canvas$pathFollowers.add(mob);
++                    }
++                    // Canvas end - optimize navigation updates
 +                }
 +                if (from.trackerEntities.contains(entity)) {
 +                    into.trackerEntities.add(entity);
@@ -8551,6 +8561,11 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +            throw new IllegalArgumentException("Entity " + mob + " is not under this region's control");
 +        }
 +        this.navigatingMobs.add(mob);
++        // Canvas start - optimize navigation updates
++        if (mob.canvas$mayFollowPath()) {
++            this.canvas$pathFollowers.add(mob);
++        }
++        // Canvas end - optimize navigation updates
 +    }
 +
 +    public void removeNavigatingMob(final Mob mob) {
@@ -8558,7 +8573,35 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +            throw new IllegalArgumentException("Entity " + mob + " is not under this region's control");
 +        }
 +        this.navigatingMobs.remove(mob);
++        this.canvas$pathFollowers.remove(mob); // Canvas - optimize navigation updates
 +    }
++
++    // Canvas start - optimize navigation updates
++    // every navigating mob that may follow a path, and some that no longer do
++    private final ReferenceList<Mob> canvas$pathFollowers = new ReferenceList<>(new Mob[0]);
++
++    public void canvas$addPathFollower(final Mob mob) {
++        if (this.navigatingMobs.contains(mob)) {
++            this.canvas$pathFollowers.add(mob);
++        }
++    }
++
++    public void canvas$findPathsNear(final BlockPos pos, final List<net.minecraft.world.entity.ai.navigation.PathNavigation> found) {
++        // backwards, as the last one takes the place of a removed one
++        for (int index = this.canvas$pathFollowers.size() - 1; index >= 0; --index) {
++            final Mob mob = this.canvas$pathFollowers.getUnchecked(index);
++            if (!mob.canvas$mayFollowPath()) {
++                this.canvas$pathFollowers.remove(mob);
++                continue;
++            }
++
++            final net.minecraft.world.entity.ai.navigation.PathNavigation navigation = mob.getNavigation();
++            if (navigation.shouldRecomputePath(pos)) {
++                found.add(navigation);
++            }
++        }
++    }
++    // Canvas end - optimize navigation updates
 +
 +    public void checkIteratingTrackerEntities() {
 +        if (!this.iteratingTrackerEntities) {

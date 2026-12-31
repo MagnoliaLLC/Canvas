@@ -1,5 +1,27 @@
 --- a/net/minecraft/world/entity/Mob.java
 +++ b/net/minecraft/world/entity/Mob.java
+@@ -246,6 +_,21 @@
+         return this.getControlledVehicle() instanceof Mob riding ? riding.getNavigation() : this.navigation;
+     }
+ 
++    // Canvas start - optimize navigation updates
++    // whoever rides something may at any time answer with the path of its vehicle
++    public boolean canvas$mayFollowPath() {
++        return this.isPassenger() || this.navigation.getPath() != null;
++    }
++
++    // to be called whenever the above may have become true
++    public void canvas$addPathFollower() {
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.canvas$worldData;
++        if (worldData != null) {
++            worldData.canvas$addPathFollower(this);
++        }
++    }
++    // Canvas end - optimize navigation updates
++
+     public void disableLookControlThisTick() {
+         this.overrideLookControl = true;
+     }
 @@ -383,6 +_,7 @@
              this.resetAmbientSoundTime();
              this.playAmbientSound();

@@ -347,6 +347,21 @@
          if (this.paperConfig().misc.updatePathfindingOnBlockUpdate) { // Paper - option to disable pathfinding updates
          VoxelShape oldShape = old.getCollisionShape(this, pos);
          VoxelShape newShape = current.getCollisionShape(this, pos);
+@@ -2015,13 +_,7 @@
+             List<PathNavigation> navigationsToUpdate = new ObjectArrayList<>();
+ 
+             try { // Paper - catch CME see below why
+-            for (java.util.Iterator<Mob> iterator = regionizedWorldData.getNavigatingMobs(); iterator.hasNext();) { // Folia - region threading
+-                Mob navigatingMob = iterator.next(); // Folia - region threading
+-                PathNavigation pathNavigation = navigatingMob.getNavigation();
+-                if (pathNavigation.shouldRecomputePath(pos)) {
+-                    navigationsToUpdate.add(pathNavigation);
+-                }
+-            }
++            regionizedWorldData.canvas$findPathsNear(pos, navigationsToUpdate); // Folia - region threading // Canvas - optimize navigation updates
+             // Paper start - catch CME see below why
+             } catch (final java.util.ConcurrentModificationException concurrentModificationException) {
+                 // This can happen because the pathfinder update below may trigger a chunk load, which in turn may cause more navigators to register
 @@ -2184,7 +_,7 @@
          Optional<ParticleOptions> explosionParticle = Optional.ofNullable(explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles);
          Optional<Holder<SoundEvent>> effectiveExplosionSound = source != null && source.isSilent() ? Optional.empty() : Optional.ofNullable(explosionSound);

@@ -685,6 +685,30 @@
  
      public void push(final Vec3 impulse) {
          if (impulse.isFinite()) {
+@@ -3541,6 +_,11 @@
+ 
+             this.setPose(Pose.STANDING);
+             this.vehicle = entityToRide;
++            // Canvas start - optimize navigation updates
++            if (this instanceof Mob mob) {
++                mob.canvas$addPathFollower();
++            }
++            // Canvas end - optimize navigation updates
+             this.vehicle.addPassenger(this);
+             if (sendEventAndTriggers) {
+                 if (!this.hasNullCallback()) this.level().gameEvent(this, GameEvent.ENTITY_MOUNT, this.vehicle.position); // Folia - region threading - do not fire game events for entities not added
+@@ -3588,6 +_,11 @@
+             Entity oldVehicle = this.vehicle;
+             this.vehicle = null;
+             if (!oldVehicle.removePassenger(this, suppressCancellation)) this.vehicle = oldVehicle; // CraftBukkit // Paper - Force entity dismount during teleportation
++            // Canvas start - optimize navigation updates
++            if (this instanceof Mob mob) {
++                mob.canvas$addPathFollower();
++            }
++            // Canvas end - optimize navigation updates
+             Entity.RemovalReason removalReason = this.getRemovalReason();
+             if (removalReason == null || removalReason.shouldDestroy()) {
+                 if (!this.hasNullCallback()) this.level().gameEvent(this, GameEvent.ENTITY_DISMOUNT, oldVehicle.position); // Folia - region threading - do not fire game events for entities not added
 @@ -3622,6 +_,7 @@
  
              this.passengers = ImmutableList.copyOf(newPassengers);
@@ -761,7 +785,15 @@
          if (level instanceof ServerLevel serverLevel) {
              RandomSource random = level.getRandom();
  
-@@ -4374,6 +_,7 @@
+@@ -4371,9 +_,15 @@
+                     queue.add(passenger);
+                     newPassengers.add(passenger.root);
+                     passenger.root.vehicle = curr.root;
++                    // Canvas start - optimize navigation updates
++                    if (passenger.root instanceof Mob mob) {
++                        mob.canvas$addPathFollower();
++                    }
++                    // Canvas end - optimize navigation updates
                  }
  
                  curr.root.passengers = ImmutableList.copyOf(newPassengers);
