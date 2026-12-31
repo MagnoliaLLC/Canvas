@@ -47,3 +47,51 @@
          int id = this.data.palette.idFor(value, this);
  
          for (int z = fromZ; z <= toZ; z++) {
+@@ -280,6 +_,15 @@
+     public T get(final int index) { // Paper - public
+         // Paper start - optimise palette reads
+         final PalettedContainer.Data<T> data = this.data;
++        // Canvas start - optimize block reads
++        final T[] values = data.canvas$values;
++        if (values != null) {
++            final T value = values[data.canvas$id(index)];
++            if (value != null) {
++                return value;
++            }
++        }
++        // Canvas end - optimize block reads
+         return readPalette(data, data.storage.get(index));
+         // Paper end - optimise palette reads
+     }
+@@ -551,7 +_,30 @@
+         void accept(final T entry, final int count);
+     }
+ 
+-    public record Data<T>(Configuration configuration, BitStorage storage, Palette<T> palette) { // Paper - public
++    // Canvas start - optimize block reads - with what a read needs of the storage and the palette, so it goes through neither
++    public record Data<T>(
++        Configuration configuration, BitStorage storage, Palette<T> palette, long[] canvas$raw, int canvas$magic, int canvas$mulBits, int canvas$mask, T @Nullable [] canvas$values
++    ) { // Paper - public
++        public Data(final Configuration configuration, final BitStorage storage, final Palette<T> palette) {
++            this(
++                configuration, storage, palette, storage.getRaw(),
++                storage instanceof net.minecraft.util.SimpleBitStorage simple ? simple.canvas$magic() : 0,
++                storage instanceof net.minecraft.util.SimpleBitStorage simple ? simple.canvas$mulBits() : 0,
++                (1 << storage.getBits()) - 1,
++                palette instanceof ca.spottedleaf.moonrise.patches.fast_palette.FastHashMapPalette<T> direct ? direct.canvas$values() : null
++            );
++        }
++
++        // the same as the storage gets
++        private int canvas$id(final int index) {
++            if (this.canvas$mask == 0) {
++                return 0;
++            }
++            final int full = this.canvas$magic * index;
++            return (int) (this.canvas$raw[full >>> 20] >>> ((full & 0xFFFFF) * this.canvas$mulBits >>> 20)) & this.canvas$mask;
++        }
++        // Canvas end - optimize block reads
++
+         public void copyFrom(final Palette<T> oldPalette, final BitStorage oldStorage) {
+             PaletteResize<T> dummyResizer = PaletteResize.noResizeExpected();
+             if (oldPalette.getSize() == 1) {

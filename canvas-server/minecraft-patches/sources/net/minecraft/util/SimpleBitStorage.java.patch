@@ -1,0 +1,19 @@
+--- a/net/minecraft/util/SimpleBitStorage.java
++++ b/net/minecraft/util/SimpleBitStorage.java
+@@ -223,6 +_,16 @@
+     private final int mulBits;
+     // Paper end - optimise bitstorage read/write operations
+ 
++    // Canvas start - optimize block reads
++    public int canvas$magic() {
++        return this.magic;
++    }
++
++    public int canvas$mulBits() {
++        return this.mulBits;
++    }
++    // Canvas end - optimize block reads
++
+     public SimpleBitStorage(final int bits, final int size, final int[] values) {
+         this(bits, size);
+         int outputIndex = 0;

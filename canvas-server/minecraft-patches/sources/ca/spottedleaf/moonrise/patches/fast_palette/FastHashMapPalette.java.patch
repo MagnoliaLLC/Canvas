@@ -54,3 +54,17 @@
  
      private int getEntry(final T key) {
          final int size = this.size;
+@@ -154,6 +_,13 @@
+     public T directValueFor(final int id) {
+         return this.idToValue[id];
+     }
++
++    // Canvas start - optimize block reads
++    // null for those it has none for yet
++    public T[] canvas$values() {
++        return this.idToValue;
++    }
++    // Canvas end - optimize block reads
+ 
+     @Override
+     public T valueFor(final int id) {
