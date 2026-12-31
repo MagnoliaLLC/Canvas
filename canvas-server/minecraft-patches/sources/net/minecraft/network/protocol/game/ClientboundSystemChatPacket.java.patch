@@ -1,0 +1,15 @@
+--- a/net/minecraft/network/protocol/game/ClientboundSystemChatPacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundSystemChatPacket.java
+@@ -41,4 +_,12 @@
+     public boolean isSkippable() {
+         return true;
+     }
++
++    // Canvas start - write packets of a batch together
++    @Override
++    public Object canvas$content() {
++        // unlike vanilla's own components, nobody can change one of adventure's
++        return !this.overlay && this.content instanceof io.papermc.paper.adventure.AdventureComponent adventure ? adventure.adventure$component() : this;
++    }
++    // Canvas end - write packets of a batch together
+ }

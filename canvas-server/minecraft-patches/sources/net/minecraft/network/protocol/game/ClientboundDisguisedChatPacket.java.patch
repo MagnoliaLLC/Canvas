@@ -1,0 +1,14 @@
+--- a/net/minecraft/network/protocol/game/ClientboundDisguisedChatPacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundDisguisedChatPacket.java
+@@ -31,4 +_,11 @@
+     public boolean isSkippable() {
+         return true;
+     }
++
++    // Canvas start - write packets of a batch together
++    @Override
++    public Object canvas$content() {
++        return this;
++    }
++    // Canvas end - write packets of a batch together
+ }

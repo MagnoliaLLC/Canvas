@@ -1,6 +1,6 @@
 --- a/net/minecraft/network/PacketBundleUnpacker.java
 +++ b/net/minecraft/network/PacketBundleUnpacker.java
-@@ -13,6 +_,18 @@
+@@ -13,6 +_,24 @@
          this.bundlerInfo = bundlerInfo;
      }
  
@@ -15,6 +15,12 @@
 +        super.write(ctx, msg, promise);
 +    }
 +    // Canvas end - optimize packet sending
++
++    // Canvas start - write packets of a batch together
++    public void canvas$unpack(final Packet<?> packet, final java.util.function.Consumer<Packet<?>> output) {
++        this.bundlerInfo.unbundlePacket(packet, output);
++    }
++    // Canvas end - write packets of a batch together
 +
      @Override
      protected void encode(final ChannelHandlerContext ctx, final Packet<?> msg, final List<Object> out) throws Exception {

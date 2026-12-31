@@ -52,7 +52,7 @@
          this.suspendFlushingOnServerThread = false;
          this.canvas$flushSuspender = null; // Canvas - optimize flush calls with region threading
          // this helps reduce flush calls when we have nothing to flush
-@@ -335,11 +_,47 @@
+@@ -335,11 +_,45 @@
      }
      // Canvas end - optimize flush calls with region threading
  
@@ -65,9 +65,7 @@
 +
 +            if (self instanceof ServerGamePacketListenerImpl listener
 +                && packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket chat) {
-+                packet = new net.minecraft.network.protocol.game.ClientboundSystemChatPacket(chat.chatType().decorate(
-+                    chat.unsignedContent().isPresent() ? chat.unsignedContent().get() : Component.literal(chat.body().content())
-+                ), false);
++                packet = io.canvasmc.canvas.network.UnsignedChat.of(chat); // Canvas - write packets of a batch together
 +
 +                cancel = true;
 +                listener.send(packet);
@@ -121,7 +119,7 @@
                  this.connection.send(packet, listener, flush, !flush);
              } else {
                  this.connection.send(packet, listener, flush);
-@@ -377,6 +_,10 @@
+@@ -386,6 +_,10 @@
          // Paper end - kick event causes
      }
  
@@ -132,7 +130,7 @@
      public void disconnect(final DisconnectionDetails details) {
          // CraftBukkit start - fire PlayerKickEvent
          if (!this.connection.isConnected()) {
-@@ -418,6 +_,7 @@
+@@ -427,6 +_,7 @@
  
              if (event.isCancelled()) {
                  // Do not kick the player

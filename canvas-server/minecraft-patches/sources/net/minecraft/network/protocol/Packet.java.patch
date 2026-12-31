@@ -1,6 +1,6 @@
 --- a/net/minecraft/network/protocol/Packet.java
 +++ b/net/minecraft/network/protocol/Packet.java
-@@ -62,4 +_,13 @@
+@@ -62,4 +_,23 @@
          return null;
      }
      // Paper end
@@ -13,4 +13,14 @@
 +        return null;
 +    }
 +    // Canvas end - write chunks once for everyone they are sent to
++
++    // Canvas start - write packets of a batch together
++    /**
++     * Gets what tells packets with the same bytes from others, for a packet that may be sent to many: two of a kind are written the
++     * same for everyone of the same language if this is the same object
++     */
++    default @org.jspecify.annotations.Nullable Object canvas$content() {
++        return null;
++    }
++    // Canvas end - write packets of a batch together
  }

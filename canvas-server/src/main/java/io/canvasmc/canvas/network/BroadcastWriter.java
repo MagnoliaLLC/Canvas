@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.CompressionEncoder;
 import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.PacketBundleUnpacker;
 import net.minecraft.network.PacketEncoder;
 import net.minecraft.network.Varint21LengthFieldPrepender;
 import net.minecraft.network.protocol.Packet;
@@ -78,6 +79,7 @@ public final class BroadcastWriter {
         final boolean profiles = JvmProfiler.INSTANCE instanceof JfrProfiler && (PacketSentEvent.TYPE.isEnabled() || NetworkSummaryEvent.TYPE.isEnabled());
         final UnsentWrites unsent = route.framed ? UnsentWrites.ofSlow(range.connection, route.context) : null;
 
+        final FrameBatch batch = FrameBatch.local();
         int written = 0;
         for (int from = range.from; from < to; from = (from | BroadcastLog.BLOCK - 1) + 1) {
             final int block = from & -BroadcastLog.BLOCK;
@@ -87,13 +89,14 @@ public final class BroadcastWriter {
                 final int end = ends[entry];
                 ++written;
                 if (end == start || route.context == null) {
-                    this.writeRuns(route.context, bytes);
+                    this.gatherRuns(batch, route, bytes);
                     writer.accept(packets[entry]);
                 } else {
                     if (profiles) {
                         JvmProfiler.INSTANCE.onPacketSent(ConnectionProtocol.PLAY, packets[entry].type(), route.context.channel().remoteAddress(), end - bodyStart(bytes, start, pages.threshold));
                     }
                     if (unsent != null) {
+                        batch.write();
                         unsent.keep(bytes, ends, entry);
                     } else if (route.framed) {
                         this.addRun(start, end);
@@ -104,7 +107,11 @@ public final class BroadcastWriter {
             }
         }
 
-        this.writeRuns(route.context, bytes);
+        if (batch.isEmpty()) {
+            this.writeRuns(route.context, bytes);
+        } else {
+            this.gatherRuns(batch, route, bytes);
+        }
         return written;
     }
 
@@ -143,6 +150,16 @@ public final class BroadcastWriter {
         }
         this.runs[this.runLength++] = start;
         this.runs[this.runLength++] = end;
+    }
+
+    // with the packets written between them
+    private void gatherRuns(final FrameBatch batch, final Route route, final byte[] bytes) {
+        final int length = this.runLength;
+        if (length != 0) {
+            this.runLength = 0;
+            this.runBytes = 0;
+            batch.add(route, bytes, this.runs, length);
+        }
     }
 
     private void writeRuns(final @Nullable ChannelHandlerContext context, final byte[] bytes) {
@@ -225,6 +242,8 @@ public final class BroadcastWriter {
      *     whether they enter with their length
      * @param passed
      *     the handlers of the pipeline when the route was found
+     * @param unpacker
+     *     the one of them that unpacks bundles
      * @param encoder
      *     the one of them that encodes
      * @param compressor
@@ -232,7 +251,7 @@ public final class BroadcastWriter {
      */
     public record Route(
         int threshold, @Nullable ChannelHandlerContext context, boolean framed, ChannelHandlerContext[] passed,
-        @Nullable ChannelHandlerContext encoder, @Nullable CompressionEncoder compressor
+        @Nullable PacketBundleUnpacker unpacker, @Nullable ChannelHandlerContext encoder, @Nullable CompressionEncoder compressor
     ) {
         /**
          * Gets if the pipeline has the handlers it had when the route was found, which is all the route depends on
@@ -254,6 +273,18 @@ public final class BroadcastWriter {
         }
 
         /**
+         * Creates a route that leads nowhere, for connections whose packets all have to be written as packets
+         *
+         * @param threshold
+         *     the size connections compress from
+         *
+         * @return the route
+         */
+        public static Route none(final int threshold) {
+            return new Route(threshold, null, false, new ChannelHandlerContext[0], null, null, null);
+        }
+
+        /**
          * Finds the route through the pipeline as it is now
          *
          * @param pipeline
@@ -265,6 +296,7 @@ public final class BroadcastWriter {
          */
         public static Route of(final ChannelPipeline pipeline, final int threshold) {
             ChannelHandlerContext prepender = null;
+            PacketBundleUnpacker unpacker = null;
             CompressionEncoder compressor = null;
             ChannelHandlerContext encoder = null;
             boolean foreign = false;
@@ -281,18 +313,20 @@ public final class BroadcastWriter {
                     encoder = context;
                     foreignBehindEncoder = foreign;
                     foreign = false;
+                } else if (handler.getClass() == PacketBundleUnpacker.class) {
+                    unpacker = (PacketBundleUnpacker) handler;
                 } else if (prepender != null && handler instanceof ChannelOutboundHandler && !isServers(handler.getClass())) {
                     foreign = true;
                 }
             }
 
             if (foreign || prepender == null || encoder == null || ((PacketEncoder<?>) encoder.handler()).canvas$protocol() != ConnectionProtocol.PLAY) {
-                return new Route(threshold, null, false, passed.toArray(new ChannelHandlerContext[0]), encoder, compressor);
+                return new Route(threshold, null, false, passed.toArray(new ChannelHandlerContext[0]), unpacker, encoder, compressor);
             }
 
             final boolean sameFrames = threshold >= 0 ? compressor != null && compressor.getThreshold() == threshold : compressor == null;
             final boolean framed = !foreignBehindEncoder && sameFrames;
-            return new Route(threshold, framed ? prepender : encoder, framed, passed.toArray(new ChannelHandlerContext[0]), encoder, compressor);
+            return new Route(threshold, framed ? prepender : encoder, framed, passed.toArray(new ChannelHandlerContext[0]), unpacker, encoder, compressor);
         }
     }
 }

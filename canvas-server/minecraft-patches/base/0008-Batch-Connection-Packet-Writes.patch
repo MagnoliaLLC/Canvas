@@ -5,7 +5,7 @@ Subject: [PATCH] Batch Connection Packet Writes
 
 
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40a1b76f6b 100644
+index bde370ee15c1df3f056a191d9f3513ac04e01e6e..3a6e78eed8e61311260cada456bbd9436c936fb5 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -482,6 +482,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
@@ -39,7 +39,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
              this.flushQueue(); // Folia - region threading - connection fixes
          }
      }
-@@ -589,19 +595,56 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -621,19 +627,56 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                  final ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<WrappedConsumer>
                      queue = (ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<WrappedConsumer>)this.pendingActions;
  
@@ -106,7 +106,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
              } finally {
                  if (set) {
                      this.flushingQueue.set(false);
-@@ -612,6 +655,28 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -644,6 +687,28 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          return true;
          // Folia end - region threading - connection fixes
      }
@@ -135,7 +135,7 @@ index e36873d7c1d3e4675bd658a8c7df21906b4cdc85..38e035d8bd9b8d66ded46b53a4d71e40
      // Paper end - Optimize network
  
      private static final int MAX_PER_TICK = io.papermc.paper.configuration.GlobalConfiguration.get().misc.maxJoinsPerTick; // Paper - Buffer joins to world
-@@ -1119,6 +1184,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -1151,6 +1216,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  

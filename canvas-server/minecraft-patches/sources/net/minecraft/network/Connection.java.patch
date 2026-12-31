@@ -166,7 +166,7 @@
  
                  // Canvas start - batch queued packet writes
  
-@@ -648,9 +_,10 @@
+@@ -652,9 +_,10 @@
                              break;
                          }
  
@@ -179,7 +179,7 @@
                              }
  
                              // not in event loop, and is a send or flush action
-@@ -664,6 +_,23 @@
+@@ -668,6 +_,23 @@
                              batch = null;
                          }
  
@@ -203,7 +203,8 @@
                          holder.accept(this);
                      }
                  } finally {
-@@ -675,6 +_,11 @@
+@@ -678,7 +_,12 @@
+                 }
                  // Canvas end - batch queued packet writes
              } finally {
 -                if (set) {
@@ -216,7 +217,7 @@
                      this.flushingQueue.set(false);
                  }
              }
-@@ -687,7 +_,7 @@
+@@ -690,7 +_,7 @@
      // Canvas start - batch queued packet writes
  
      private void submitBatch(final it.unimi.dsi.fastutil.objects.ObjectArrayList<WrappedConsumer> batch) {
@@ -225,7 +226,7 @@
  
              // sendPacket and flush actions schedule onto the event loop
              // themselves, so no point in scheduling here
-@@ -699,11 +_,32 @@
+@@ -702,11 +_,32 @@
          // on the event loop, sendPacket and flush run immediately, so we
          // schedule here, and run them all in order
  
@@ -263,7 +264,7 @@
      }
      // Canvas end - batch queued packet writes
      // Paper end - Optimize network
-@@ -712,6 +_,9 @@
+@@ -715,6 +_,9 @@
      private static int joinAttemptsThisTick; // Paper - Buffer joins to world
      private static int currTick; // Paper - Buffer joins to world
      public void tick() {
@@ -273,7 +274,7 @@
          this.flushQueue();
          // Folia start - this is broken
          // // Paper start - Buffer joins to world
-@@ -796,6 +_,12 @@
+@@ -799,6 +_,12 @@
  
      public void disconnect(final DisconnectionDetails details) {
          this.preparing = false; // Spigot
@@ -286,7 +287,7 @@
          this.clearPacketQueue(); // Paper - Optimize network
          if (this.channel == null) {
              this.delayedDisconnect = details;
-@@ -803,7 +_,19 @@
+@@ -806,7 +_,19 @@
  
          if (this.isConnected()) {
              this.disconnectionDetails = details; // Canvas - region threading
@@ -307,7 +308,7 @@
          }
          this.becomeActive = true; // Folia - region threading
      }
-@@ -963,9 +_,15 @@
+@@ -966,9 +_,15 @@
      }
      // Paper end - Use crumple cipher
  
@@ -324,7 +325,7 @@
  
      public boolean isConnecting() {
          return this.channel == null;
-@@ -1193,7 +_,7 @@
+@@ -1196,7 +_,7 @@
  
      private static class WrappedConsumer implements Consumer<Connection> {
          private final Consumer<Connection> delegate;
@@ -333,7 +334,7 @@
  
          private WrappedConsumer(final Consumer<Connection> delegate) {
              this.delegate = delegate;
-@@ -1204,13 +_,7 @@
+@@ -1207,13 +_,7 @@
              this.delegate.accept(connection);
          }
  
@@ -348,7 +349,7 @@
      }
  
      // Canvas start - batch queued packet writes
-@@ -1223,11 +_,26 @@
+@@ -1226,11 +_,26 @@
      // Canvas end - batch queued packet writes
      private static final class PacketSendAction extends WrappedConsumer {
          private final Packet<?> packet;
