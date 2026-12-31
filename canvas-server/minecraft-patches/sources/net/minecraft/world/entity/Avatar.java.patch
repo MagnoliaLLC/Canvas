@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/Avatar.java
++++ b/net/minecraft/world/entity/Avatar.java
+@@ -59,7 +_,7 @@
+     }
+ 
+     public boolean isModelPartShown(final PlayerModelPart part) {
+-        return (this.getEntityData().get(DATA_PLAYER_MODE_CUSTOMISATION) & part.getMask()) == part.getMask();
++        return (this.getEntityData().canvas$getNumber(DATA_PLAYER_MODE_CUSTOMISATION) & part.getMask()) == part.getMask(); // Canvas - optimize synced data reads
+     }
+ 
+     @Override

@@ -597,10 +597,10 @@ index 6a1b0a9812a4a25bd86fe139e1725b07af0b4555..690215c2d6a0a8f8e7a19647c91c26db
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
      ) {
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index d59dd01d9f650698713f19cc006100ac016ddda6..e29cdc63e762e4060637de6e79c331ff70e26da4 100644
+index 9e42a9463740b7dbcd42c4d200ee25e930ac9148..42d398ea52b4af6444d5eaf586035b65f3854050 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -6805,6 +6805,8 @@ public abstract class Entity
+@@ -6814,6 +6814,8 @@ public abstract class Entity
          } else {
              final net.minecraft.server.level.ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)this).moonrise$getTrackedEntity();
              if (tracker != null) {

@@ -175,6 +175,15 @@
  
      @Override
      protected boolean canGlide() {
+@@ -1936,7 +_,7 @@
+ 
+     @Override
+     public float getAbsorptionAmount() {
+-        return this.getEntityData().get(DATA_PLAYER_ABSORPTION_ID);
++        return Float.intBitsToFloat(this.getEntityData().canvas$getNumber(DATA_PLAYER_ABSORPTION_ID)); // Canvas - optimize synced data reads
+     }
+ 
+     @Override
 @@ -2030,6 +_,7 @@
      }
  
