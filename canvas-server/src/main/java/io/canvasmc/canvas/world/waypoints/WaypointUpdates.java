@@ -9,11 +9,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundTrackedWaypointPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ChunkPos;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The blocks the transmitters of a page came to, with which of a region's players are to be told, so that each is written down
- * once for all of them.
+ * What a region's players are told about transmitters in one tick, each written down once for all of them.
  */
 public final class WaypointUpdates {
     private final WaypointSlots slots;
@@ -27,12 +27,40 @@ public final class WaypointUpdates {
     private final long[][] receivers = new long[WaypointSlots.PAGE_SIZE][];
     private final int[] updated = new int[WaypointSlots.PAGE_SIZE];
     private int size;
+    private final long[] told;
+    private final long[] followed;
+    private final long[] anew;
 
     public WaypointUpdates(final WaypointSlots slots, final NearbyPlayers players) {
         this.slots = slots;
         this.players = players;
         this.viewers = players.canvas$viewerSlots();
         this.log = players.canvas$broadcasts();
+        this.told = new long[this.viewers.words()];
+        this.followed = new long[this.viewers.words()];
+        this.anew = new long[this.viewers.words()];
+    }
+
+    ViewerSlots viewers() {
+        return this.viewers;
+    }
+
+    // a word per slot for one audience at a time to work with
+    long[] told() {
+        return this.told;
+    }
+
+    long[] followed() {
+        return this.followed;
+    }
+
+    long[] anew() {
+        return this.anew;
+    }
+
+    @Nullable ChunkViewers viewersOf(final ChunkPos position) {
+        final NearbyPlayers.TrackedChunk chunk = this.players.getChunk(position);
+        return chunk == null ? null : chunk.canvas$viewers;
     }
 
     /**
@@ -60,7 +88,7 @@ public final class WaypointUpdates {
 
         final int viewer = receiver.canvas$viewerSlot;
         final ChunkViewers chunk = this.chunks[index];
-        if (this.steps[index] - known > 1 && (chunk == null || (chunk.sent(viewer >>> 6) & 1L << viewer) == 0L)) {
+        if (this.steps[index] - known > 1 && (chunk == null || (chunk.holders(viewer >>> 6) & 1L << viewer) == 0L)) {
             return false;
         }
 
@@ -100,25 +128,36 @@ public final class WaypointUpdates {
     }
 
     /**
-     * Sends what the players are to be told
+     * Sends what the players are to be told of the page
      */
     public void send() {
         for (int update = 0; update < this.size; ++update) {
             final int index = this.updated[update];
-            final ClientboundTrackedWaypointPacket packet = this.packets[index];
-            final long[] receivers = this.receivers[index];
-            final long[] audience = this.log.audience(packet);
-            if (audience != null) {
-                System.arraycopy(receivers, 0, audience, 0, receivers.length);
-                this.log.send(packet);
-            } else {
-                this.sendToEach(packet, receivers);
-            }
-            Arrays.fill(receivers, 0L);
+            this.send(this.packets[index], this.receivers[index]);
+            Arrays.fill(this.receivers[index], 0L);
             this.packets[index] = null;
             this.sources[index] = null;
         }
         this.size = 0;
+    }
+
+    /**
+     * Sends the packet
+     *
+     * @param packet
+     *     the packet
+     * @param receivers
+     *     a word per slot with who is to get it
+     */
+    void send(final ClientboundTrackedWaypointPacket packet, final long[] receivers) {
+        final long[] audience = this.log.audience(packet);
+        if (audience == null) {
+            this.sendToEach(packet, receivers);
+            return;
+        }
+
+        System.arraycopy(receivers, 0, audience, 0, receivers.length);
+        this.log.send(packet);
     }
 
     private void sendToEach(final ClientboundTrackedWaypointPacket packet, final long[] receivers) {

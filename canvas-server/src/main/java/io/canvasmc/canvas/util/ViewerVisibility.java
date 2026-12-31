@@ -50,7 +50,7 @@ public final class ViewerVisibility {
      * @return {@code false} if every viewer sees the target or follows its default, {@code true} otherwise
      */
     public static boolean isHidden(final UUID target) {
-        return HIDDEN.containsKey(target);
+        return !HIDDEN.isEmpty() && HIDDEN.containsKey(target);
     }
 
     /**

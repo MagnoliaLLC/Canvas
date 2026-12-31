@@ -330,30 +330,31 @@
  
      public static List<MobCategory> getFilteredSpawningCategories(
          final NaturalSpawner.SpawnState state, final boolean spawnFriendlies, final boolean spawnEnemies, final boolean spawnPersistent, final ServerLevel level // CraftBukkit - add level/spawnFriendlies
-@@ -152,6 +_,10 @@
+@@ -152,6 +_,9 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
 +        // Canvas start - optimize natural spawning
-+        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> inRange =
-+            level.moonrise$getNearbyPlayers().getPlayers(chunk.getPos(), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE);
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = level.moonrise$getNearbyPlayers().getChunk(chunk.getPos());
 +        // Canvas end - optimize natural spawning
          for (MobCategory mobCategory : spawningCategories) {
              // Paper start - Optional per player mob spawns
              final boolean canSpawn;
-@@ -169,12 +_,17 @@
+@@ -169,12 +_,16 @@
  
                  // Apply per-player limit
                  int minDiff = Integer.MAX_VALUE;
 -                final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> inRange =
 -                    level.moonrise$getNearbyPlayers().getPlayers(chunk.getPos(), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE);
-+                // Canvas - move up
-                 if (inRange != null) {
-                     final net.minecraft.server.level.ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
-                     for (int k = 0, len = inRange.size(); k < len; k++) {
+-                if (inRange != null) {
+-                    final net.minecraft.server.level.ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
+-                    for (int k = 0, len = inRange.size(); k < len; k++) {
 -                        minDiff = Math.min(limit - level.getChunkSource().chunkMap.getMobCountNear(backingSet[k], mobCategory), minDiff);
++                // Canvas - move up
++                if (near != null) { // Canvas - keep nearby players by slot
++                    for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE, slot + 1)) { // Canvas - keep nearby players by slot
 +                        // Canvas start - optimize natural spawning
-+                        int diff = limit - level.getChunkSource().chunkMap.getMobCountNear(backingSet[k], mobCategory);
++                        int diff = limit - level.getChunkSource().chunkMap.getMobCountNear(near.canvas$player(slot), mobCategory);
 +                        if (diff < minDiff) {
 +                            minDiff = diff;
 +                            if (minDiff <= 0) break;

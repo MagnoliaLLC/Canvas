@@ -4860,14 +4860,15 @@ index 0000000000000000000000000000000000000000..6895b52f9cf84cd29355dfd1abb348f7
 +import org.jspecify.annotations.NullMarked;
 diff --git a/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..e239e482e0987e3cbe831f9861f13162d435c5ca
+index 0000000000000000000000000000000000000000..d22a65de75efef1e23026476842508dd0b698ef4
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/world/waypoints/RegionizedWaypointManager.java
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,202 @@
 +package io.canvasmc.canvas.threadedregions.world.waypoints;
 +
 +import ca.spottedleaf.moonrise.common.util.TickThread;
 +import io.canvasmc.canvas.GlobalConfiguration;
++import io.canvasmc.canvas.world.waypoints.WaypointAudience;
 +import io.canvasmc.canvas.world.waypoints.WaypointReceiver;
 +import io.canvasmc.canvas.world.waypoints.WaypointSlots;
 +import io.canvasmc.canvas.world.waypoints.WaypointUpdates;
@@ -4890,7 +4891,8 @@ index 0000000000000000000000000000000000000000..e239e482e0987e3cbe831f9861f13162
 + * <br></br>
 + * Every transmitter of the level counts its own movement in a {@link WaypointSlots slot}, on its own thread. The region of a
 + * player that receives waypoints brings that player's {@link WaypointReceiver} up to date each tick, so nothing about a
-+ * waypoint is ever scheduled to another region.
++ * waypoint is ever scheduled to another region. What the players of one region are shown of each other's blocks and chunks is
++ * kept by the {@link WaypointAudience} of the one that is shown.
 + *
 + * @author dueris
 + */
@@ -4995,6 +4997,14 @@ index 0000000000000000000000000000000000000000..e239e482e0987e3cbe831f9861f13162
 +        final boolean disabled = this.isLocatorBarDisabled();
 +        if (disabled && this.receivers.get() == 0) return;
 +
++        // first, as a receiver joins an audience that knows where everyone is
++        final WaypointUpdates updates = new WaypointUpdates(this.slots, worldData.getNearbyPlayers());
++        for (final ServerPlayer player : worldData.getLocalPlayers()) {
++            if (player.canvas$waypointAudience != null) {
++                player.canvas$waypointAudience.tick(this.slots, updates);
++            }
++        }
++
 +        final List<WaypointReceiver> receiving = new ArrayList<>();
 +        for (final ServerPlayer player : worldData.getLocalPlayers()) {
 +            if (disabled || !(player.waypointReceiveRangeCached > 0.0)) {
@@ -5012,7 +5022,6 @@ index 0000000000000000000000000000000000000000..e239e482e0987e3cbe831f9861f13162
 +        }
 +        if (receiving.isEmpty()) return;
 +
-+        final WaypointUpdates updates = new WaypointUpdates(this.slots, worldData.getNearbyPlayers());
 +        for (int page = 0, pages = this.slots.pages(); page < pages; ++page) {
 +            for (final WaypointReceiver receiver : receiving) {
 +                receiver.tick(page, updates);
@@ -5024,9 +5033,9 @@ index 0000000000000000000000000000000000000000..e239e482e0987e3cbe831f9861f13162
 +    private void stopReceiving(final ServerPlayer player) {
 +        final WaypointReceiver receiver = player.canvas$waypoints;
 +        if (receiver != null && receiver.follows(this.slots)) {
++            receiver.hideAll();
 +            player.canvas$waypoints = null;
 +            this.receivers.getAndDecrement();
-+            receiver.hideAll();
 +        }
 +    }
 +
@@ -7715,7 +7724,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b08506b15c31
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
-@@ -0,0 +1,950 @@
+@@ -0,0 +1,962 @@
 +package io.papermc.paper.threadedregions;
 +
 +import alternate.current.wire.WireHandler;
@@ -7805,6 +7814,16 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +
 +    private static final Entity[] EMPTY_ENTITY_ARRAY = new Entity[0];
 +
++    // Canvas start - optimize waypoints
++    private static void canvas$changeRegion(final RegionizedWorldData from) {
++        for (final ServerPlayer player : from.localPlayers) {
++            if (player.canvas$waypointAudience != null) {
++                player.canvas$waypointAudience.changeRegion();
++            }
++        }
++    }
++    // Canvas end - optimize waypoints
++
 +    // Canvas start - keep players counted for spawning across regions
 +    private static void canvas$countForSpawning(final ServerPlayer player, final RegionizedWorldData from, final RegionizedWorldData into) {
 +        if (from.spawnChunkTracker.getObjects().contains(player)) {
@@ -7832,6 +7851,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +                into.nearbyPlayers.addPlayer(player);
 +                canvas$countForSpawning(player, from, into); // Canvas - keep players counted for spawning across regions
 +            }
++            canvas$changeRegion(from); // Canvas - optimize waypoints
 +            for (final Entity entity : from.allEntities) {
 +                into.allEntities.add(entity);
 +                entity.canvas$worldData = into; // Canvas - optimize thread check
@@ -7942,6 +7962,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +                into.nearbyPlayers.addPlayer(player);
 +                canvas$countForSpawning(player, from, into); // Canvas - keep players counted for spawning across regions
 +            }
++            canvas$changeRegion(from); // Canvas - optimize waypoints
 +            for (final Entity entity : from.allEntities) {
 +                final ChunkPos pos = entity.chunkPosition();
 +                // note: It is impossible for an entity in the world to _not_ be in an entity chunk, which means
@@ -23329,7 +23350,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_XZ = 32;
      private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_Y = 10;
      private static final int FLY_STAT_RECORDING_SPEED = 25;
-@@ -281,7 +281,79 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -281,7 +281,81 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      private @Nullable BlockPos raidOmenPosition;
      private Vec3 lastKnownClientMovement = Vec3.ZERO;
      private Input lastClientInput = Input.EMPTY;
@@ -23348,6 +23369,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
 +    private final Set<ThrownEnderpearl> enderPearls = com.google.common.collect.Sets.newConcurrentHashSet();
 +
 +    public io.canvasmc.canvas.world.waypoints.@Nullable WaypointReceiver canvas$waypoints;
++    public io.canvasmc.canvas.world.waypoints.@Nullable WaypointAudience canvas$waypointAudience;
 +    public volatile double waypointReceiveRangeCached = this.getAttributeValue(Attributes.WAYPOINT_RECEIVE_RANGE);
 +
 +    @Nullable
@@ -23373,10 +23395,11 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
 +        }
 +    }
 +
-+    public void updateWaypointCache() {
-+        super.updateWaypointCache();
++    @Override
++    protected void canvas$readWaypointRanges() {
++        super.canvas$readWaypointRanges();
 +
-+        waypointReceiveRangeCached = getAttributes().getValue(Attributes.WAYPOINT_RECEIVE_RANGE);
++        this.waypointReceiveRangeCached = this.getAttributes().getValue(Attributes.WAYPOINT_RECEIVE_RANGE);
 +    }
 +
 +    public void sendRespawnClientbound(final boolean refresh) {
@@ -23410,7 +23433,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      private boolean postEffectsDirty = true;
      private long timeEntitySatOnShoulder;
      private CompoundTag shoulderEntityLeft = new CompoundTag();
-@@ -455,7 +527,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -455,7 +529,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public boolean keepLevel = false;
      public double maxHealthCache;
      public boolean joining = true;
@@ -23419,7 +23442,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      public boolean suppressTrackerForLogin = false; // Paper - Fire PlayerJoinEvent when Player is actually ready
      // CraftBukkit end
      public boolean isRealPlayer; // Paper
-@@ -511,6 +583,197 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -511,6 +585,197 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          // CraftBukkit end
      }
  
@@ -23617,7 +23640,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      @Override
      public void updateFallDistanceAndCheckFallDamageForClientControlledEntity(final Vec3 movement, final boolean onGround) {
          if (movement.y < 0.0) {
-@@ -552,6 +815,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -552,6 +817,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public BlockPos adjustSpawnLocation(final ServerLevel level, final BlockPos spawnSuggestion) {
@@ -23629,7 +23652,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          CompletableFuture<Vec3> future = PlayerSpawnFinder.findSpawn(level, spawnSuggestion);
          level.getChunkSource().mainThreadProcessor.managedBlock(future::isDone); // Paper - rewrite chunk system
          return BlockPos.containing(future.join());
-@@ -568,7 +836,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -568,7 +838,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              .ifPresent(p -> this.recipeBook.loadUntrusted(p, id -> this.server.getRecipeManager().byKey(id).isPresent()));
          this.getBukkitEntity().readExtraData(input); // CraftBukkit
          if (this.isSleeping()) {
@@ -23638,7 +23661,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
  
          this.respawnConfig = input.read("respawn", ServerPlayer.RespawnConfig.CODEC).orElse(null);
-@@ -646,8 +914,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -646,8 +916,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          Optional<ValueInput> rootTag = playerInput.child("RootVehicle");
          if (!rootTag.isEmpty()) {
              ServerLevel serverLevel = this.level();
@@ -23656,7 +23679,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              );
              if (vehicle != null) {
                  UUID attachTo = rootTag.get().read("Attach", UUIDUtil.CODEC).orElse(null);
-@@ -675,6 +951,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -675,6 +953,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      private void saveEnderPearls(final ValueOutput playerOutput) {
@@ -23664,7 +23687,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (!this.enderPearls.isEmpty()) {
              ValueOutput.ValueOutputList pearlsOutput = playerOutput.childrenList("ender_pearls");
  
-@@ -690,9 +967,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -690,9 +969,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              }
          }
      }
@@ -23695,7 +23718,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      }
  
      private void loadAndSpawnEnderPearl(final ValueInput pearlInput) {
-@@ -701,10 +999,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -701,10 +1001,16 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              ServerLevel pearlLevel = this.level().getServer().getLevel(pearlLevelKey.get());
              if (pearlLevel != null) {
                  Entity pearl = EntityType.loadEntityRecursive(
@@ -23715,7 +23738,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
                  } else {
                      LOGGER.warn("Failed to spawn player ender pearl in level ({}), skipping", pearlLevelKey.get());
                  }
-@@ -746,6 +1050,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -746,6 +1052,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public void initMenu(final AbstractContainerMenu container) {
@@ -23723,7 +23746,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          container.addSlotListener(this.containerListener);
          container.setSynchronizer(this.containerSynchronizer);
      }
-@@ -811,12 +1116,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -811,12 +1118,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
          Entity camera = this.getCamera();
          if (camera != this) {
@@ -23749,7 +23772,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              } else {
                  this.setCamera(this);
              }
-@@ -959,9 +1276,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -959,9 +1278,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  this.oldLevel = this.experienceLevel;
              }
  
@@ -23760,7 +23783,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              // CraftBukkit end
          } catch (Throwable t) {
              CrashReport report = CrashReport.forThrowable(t, "Ticking player");
-@@ -1485,7 +1800,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1485,7 +1802,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      protected void onAttributeUpdated(final Holder<Attribute> attribute) {
          if (attribute.is(Attributes.WAYPOINT_RECEIVE_RANGE)) {
              ServerWaypointManager waypointManager = this.level().getWaypointManager();
@@ -23772,7 +23795,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
                  waypointManager.addPlayer(this);
              } else {
                  waypointManager.removePlayer(this);
-@@ -1502,6 +1820,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1502,6 +1822,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      // Paper start - Post effects API
      public boolean setPostEffects(final Collection<Identifier> postEffects) {
@@ -23780,7 +23803,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (com.google.common.collect.Iterables.elementsEqual(this.postEffects, postEffects)) {
              return false;
          }
-@@ -1514,6 +1833,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1514,6 +1835,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      // Paper end - Post effects API
  
      public boolean addPostEffect(final Identifier postEffect) {
@@ -23788,7 +23811,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.postEffects.contains(postEffect)) {
              return false;
          }
-@@ -1524,6 +1844,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1524,6 +1846,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public boolean clearPostEffects() {
@@ -23796,7 +23819,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.postEffects.isEmpty()) {
              return false;
          }
-@@ -1538,6 +1859,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1538,6 +1861,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public boolean removePostEffect(final Identifier postEffect) {
@@ -23804,7 +23827,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.postEffects.remove(postEffect)) {
              this.postEffectsDirty = true;
              return true;
-@@ -1562,7 +1884,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1562,7 +1886,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              Runnable consumeAnchorCharge = null; // Paper - Fix SPIGOT-5989 (don't use charge until after respawn event)
              Optional<Vec3> standUpPosition = RespawnAnchorBlock.findStandUpPosition(EntityTypes.PLAYER, level, pos);
              if (!forced && consumeSpawnBlock && standUpPosition.isPresent()) {
@@ -23821,7 +23844,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              }
              final Runnable finalConsumeAnchorCharge = consumeAnchorCharge; // Paper - Fix SPIGOT-5989
  
-@@ -1585,6 +1915,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1585,6 +1917,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      public void showEndCredits() {
@@ -23833,7 +23856,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          this.unRide();
          this.level().removePlayerImmediately(this, Entity.RemovalReason.CHANGED_DIMENSION);
          if (!this.wonGame) {
-@@ -1594,8 +1929,539 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1594,8 +1931,539 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
      }
  
@@ -24373,7 +24396,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (this.isSleeping()) return null; // CraftBukkit - SPIGOT-3154
          if (this.isRemoved()) {
              return null;
-@@ -1691,7 +2557,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1691,7 +2559,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.connection.send(new ClientboundPlayerRotationPacket(yRot, relativeY, xRot, relativeX));
      }
  
@@ -24382,7 +24405,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          ResourceKey<Level> oldKey = oldLevel.dimension();
          ResourceKey<Level> newKey = this.level().dimension();
          // CraftBukkit start
-@@ -1710,7 +2576,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1710,7 +2578,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
          if (oldMainDimensionKey == Level.NETHER && newMainDimensionKey == Level.OVERWORLD && this.enteredNetherPosition != null) {
              // CraftBukkit end
@@ -24391,7 +24414,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
  
          if (newMainDimensionKey != Level.NETHER) { // CraftBukkit
-@@ -1719,6 +2585,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1719,6 +2587,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.gameMode.hasDelayedDestroy = false; // Paper
      }
  
@@ -24404,7 +24427,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      @Override
      public boolean broadcastToPlayer(final ServerPlayer player) {
          return player.isSpectator() ? this.getCamera() == this : !this.isSpectator() && super.broadcastToPlayer(player);
-@@ -1902,7 +2774,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1902,7 +2776,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      protected void pushEntities() {
@@ -24413,7 +24436,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              super.pushEntities();
          }
      }
-@@ -1925,6 +2797,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1925,6 +2799,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public OptionalInt openMenu(final @Nullable MenuProvider provider) {
@@ -24421,7 +24444,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          if (provider == null) {
              return OptionalInt.empty();
          }
-@@ -2064,6 +2937,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2064,6 +2939,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
      @Override
      public void closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
@@ -24429,7 +24452,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
          // Paper end - Inventory close reason
          this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
-@@ -2266,14 +3140,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2266,14 +3142,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              this.levitationStartPos = this.position();
          }
  
@@ -24446,7 +24469,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      }
  
      @Override
-@@ -2588,7 +3462,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2588,7 +3464,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.camera == null ? this : this.camera;
      }
  
@@ -24477,7 +24500,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          Entity oldCamera = this.getCamera();
          this.camera = newCamera == null ? this : newCamera;
          if (oldCamera != this.camera) {
-@@ -2683,16 +3580,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2683,16 +3582,21 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  }
              }
              // Paper end - Add PlayerStartSpectatingEntityEvent and PlayerStopSpectatingEntity
@@ -24506,7 +24529,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
      }
  
-@@ -2837,7 +3739,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2837,7 +3741,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public void onItemPickup(final ItemEntity entity) {
          super.onItemPickup(entity);
          Entity thrower = entity.getOwner();
@@ -24515,7 +24538,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              CriteriaTriggers.THROWN_ITEM_PICKED_UP_BY_PLAYER.trigger(this, entity.getItem(), thrower);
          }
      }
-@@ -3162,7 +4064,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -3162,7 +4066,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.experienceLevel = this.newLevel;
          this.totalExperience = this.newTotalExp;
          this.experienceProgress = 0;
@@ -30195,7 +30218,7 @@ index b24e9519e7f6a59ec00d091ad3022a711cba0dd2..6f16aece4db8b502c31359f2248eecdf
                  }
              }
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95cfa2198c 100644
+index ebc68faa8a842ba3e709fa9a55f187335af06d2a..1570813a5d0598c7549effbf21b5c35f691ba315 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
 @@ -275,7 +275,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
@@ -30207,7 +30230,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
      protected int autoSpinAttackTicks;
      protected float autoSpinAttackDmg;
      protected @Nullable ItemStack autoSpinAttackItemStack;
-@@ -301,10 +301,47 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -301,10 +301,51 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      public net.kyori.adventure.util.TriState frictionState = net.kyori.adventure.util.TriState.NOT_SET; // Paper - Friction API
      public int invulnerableDuration = LivingEntity.DAMAGE_COOLDOWN_DURATION; // Paper - configurable invulnerable duration
      // CraftBukkit end
@@ -30220,7 +30243,11 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
 +    public void updateWaypointCache() {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot update waypoint cache async");
 +
-+        waypointTransmitRangeCached = attributes.getValue(Attributes.WAYPOINT_TRANSMIT_RANGE);
++        this.canvas$readWaypointRanges();
++    }
++
++    protected void canvas$readWaypointRanges() {
++        this.waypointTransmitRangeCached = this.attributes.getValue(Attributes.WAYPOINT_TRANSMIT_RANGE);
 +    }
 +
 +    public boolean canvas$hasTicked() {
@@ -30255,7 +30282,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          this.craftAttributes = new org.bukkit.craftbukkit.attribute.CraftAttributeMap(this.attributes); // CraftBukkit
          // CraftBukkit - this.setHealth(this.getMaxHealth()) inlined and simplified to skip the instanceof check for Player, as getBukkitEntity() is not initialized in constructor
          this.entityData.set(LivingEntity.DATA_HEALTH_ID, this.getMaxHealth());
-@@ -498,7 +535,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -498,7 +539,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
          if (this.isDeadOrDying() && this.level().shouldTickDeath(this)) {
              this.tickDeath();
@@ -30264,7 +30291,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
  
          if (this.lastHurtByPlayerMemoryTime > 0) {
              this.lastHurtByPlayerMemoryTime--;
-@@ -578,11 +615,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -578,11 +619,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return true;
      }
  
@@ -30280,7 +30307,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          }
      }
  
-@@ -897,7 +936,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -897,7 +940,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          // CraftBukkit end
          this.setHealth(input.getFloatOr("Health", this.getMaxHealth()), false); // Paper - Fix MC-17876
          this.hurtTime = input.getShortOr("HurtTime", (short)0);
@@ -30289,7 +30316,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          this.setSharedFlag(Entity.FLAG_FALL_FLYING, input.getBooleanOr("FallFlying", false));
          input.read("sleeping_pos", BlockPos.CODEC).ifPresentOrElse(sleepingPos -> {
              if (this.position().distanceToSqr(sleepingPos.getX(), sleepingPos.getY(), sleepingPos.getZ()) < Mth.square(16)) { // Paper - The sleeping pos will always also set the actual pos, so a desync suggests something is wrong
-@@ -1045,6 +1084,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1045,6 +1088,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public boolean canAttack(final LivingEntity target) {
@@ -30297,7 +30324,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          return (!(target instanceof Player) || this.level().getDifficulty() != Difficulty.PEACEFUL) && target.canBeSeenAsEnemy();
      }
  
-@@ -1144,6 +1184,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1144,6 +1188,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      public boolean addEffect(final MobEffectInstance newEffect, final @Nullable Entity source, final EntityPotionEffectEvent.Cause cause, final boolean fireEvent) {
          // Paper end - Don't fire sync event during generation
@@ -30305,7 +30332,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          if (this.tickingEffects) {
              this.deferredEffectUpdates.offer(() -> this.addEffect(newEffect, source, cause, fireEvent));
              return true;
-@@ -1337,7 +1378,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1337,7 +1382,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              this.refreshDimensions();
          } else if (attribute.is(Attributes.WAYPOINT_TRANSMIT_RANGE) && this.level() instanceof ServerLevel serverLevel) {
              ServerWaypointManager waypointManager = serverLevel.getWaypointManager();
@@ -30317,7 +30344,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
                  waypointManager.trackWaypoint(this);
              } else {
                  waypointManager.untrackWaypoint(this);
-@@ -1580,7 +1624,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1580,7 +1628,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              }
          }
  
@@ -30326,7 +30353,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
              CriteriaTriggers.PLAYER_HURT_ENTITY.trigger(sourcePlayer, this, source, originalDamage, damage, blocked);
          }
  
-@@ -1832,7 +1876,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1832,7 +1880,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      public final void setLastDamageSource(final DamageSource source) {
          this.lastDamageSource = source;
@@ -30335,7 +30362,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
      }
  
      public @Nullable DamageSource getLastDamageSource() {
-@@ -1840,7 +1884,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1840,7 +1888,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public @Nullable DamageSource getLastDamageSource(final int damageSourceTimeout) {
@@ -30344,7 +30371,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
      }
  
      protected void playHurtSound(final DamageSource source) {
-@@ -1880,6 +1924,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1880,6 +1928,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      public List<Runnable> postDeathEventTasks = new java.util.ArrayList<>(); // Paper - after death event and death (no revive as converted entity in killedEntity)
  
      public void die(final DamageSource source) {
@@ -30352,7 +30379,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          if (!this.isRemoved() && !this.dead) {
              Entity sourceEntity = source.getEntity();
              LivingEntity killer = this.getKillCredit();
-@@ -1939,7 +1984,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1939,7 +1988,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      protected void createWitherRose(final @Nullable LivingEntity killer) {
          if (this.level() instanceof ServerLevel serverLevel) {
              boolean var6 = false;
@@ -30361,7 +30388,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
                  if (serverLevel.getGameRules().get(GameRules.MOB_GRIEFING)) {
                      BlockPos pos = this.blockPosition();
                      BlockState state = Blocks.WITHER_ROSE.defaultBlockState();
-@@ -2036,9 +2081,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2036,9 +2085,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, source.getEntity())
              .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, source.getDirectEntity());
          Player killerPlayer = this.getLastHurtByPlayer();
@@ -30377,7 +30404,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
  
          LootParams params = builder.create(LootContextParamSets.ENTITY);
          table.getRandomItems(params, this.getLootTableSeed(), itemStackConsumer);
-@@ -2614,7 +2664,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2614,7 +2668,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                          }
                      }
  
@@ -30386,7 +30413,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
                          CriteriaTriggers.PLAYER_HURT_ENTITY.trigger(sourcePlayer, this, source, originalDamage, dmg, true); // Paper - fix taken/dealt param order
                      }
  
-@@ -2633,10 +2683,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -2633,10 +2687,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public @Nullable LivingEntity getKillCredit() {
@@ -30399,7 +30426,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          }
      }
  
-@@ -3811,7 +3861,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3811,7 +3865,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
          this.pushEntities();
          // Paper start - Add EntityMoveEvent
@@ -30408,7 +30435,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
              if (this.xo != this.getX() || this.yo != this.getY() || this.zo != this.getZ() || this.yRotO != this.getYRot() || this.xRotO != this.getXRot()) {
                  Location from = new Location(this.level().getWorld(), this.xo, this.yo, this.zo, this.yRotO, this.xRotO);
                  Location to = new Location(this.level().getWorld(), this.getX(), this.getY(), this.getZ(), this.getYRot(), this.getXRot());
-@@ -4014,7 +4064,16 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4014,7 +4068,16 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      public void onItemPickup(final ItemEntity entity) {
          if (EntityReference.getEntity(entity.thrower, this.level()::getGlobalPlayerByUUID, Entity.class) instanceof ServerPlayer serverPlayer) { // Paper - check global player list where appropriate
@@ -30426,7 +30453,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          }
      }
  
-@@ -4504,6 +4563,150 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4504,6 +4567,150 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.fallFlyTicks;
      }
  
@@ -30577,7 +30604,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
      public boolean randomTeleport(final double xx, final double yy, final double zz, final boolean showParticles, final TagKey<Block> avoidanceTag) {
          // Paper start - teleport cause API
          return this.randomTeleport(xx, yy, zz, showParticles, avoidanceTag, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN).isSuccess();
-@@ -4527,6 +4730,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4527,6 +4734,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.randomTeleport(xx, yy, zz, showParticles, isInvalidPosition, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN).isSuccess();
      }
      public RandomTeleportResult randomTeleport(final double xx, final double yy, final double zz, final boolean showParticles, final Predicate<BlockState> isInvalidPosition, final org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause) {
@@ -30589,7 +30616,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          // Paper end - teleport cause API
          double y = yy;
          Level level = this.level();
-@@ -4558,6 +4766,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4558,6 +4770,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          final Level level
          , final org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause // Paper - teleport cause API
      ) {
@@ -30601,7 +30628,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          if (isInvalidPosition.test(state)) {
              return RandomTeleportResult.FAILURE; // Paper - teleport event
          }
-@@ -4668,6 +4881,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4668,6 +4885,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      public boolean startSleeping(final BlockPos bedPosition) {
@@ -30613,7 +30640,7 @@ index ebc68faa8a842ba3e709fa9a55f187335af06d2a..4eb85672d6a6e3024442a7551ca79d95
          BlockState blockState = this.level().getBlockState(bedPosition);
          if (blockState.getBlock() instanceof AbstractBedBlock bedBlock) {
              OptionalDouble sleepHeight = bedBlock.getSleepHeight(blockState, this.level(), bedPosition);
-@@ -4736,6 +4954,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -4736,6 +4958,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
                  this.setXRot(0.0F);
              }
          });

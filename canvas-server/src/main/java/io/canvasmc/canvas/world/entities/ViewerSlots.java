@@ -1,8 +1,12 @@
 package io.canvasmc.canvas.world.entities;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,6 +21,7 @@ public final class ViewerSlots {
     private static final int WORD_SHIFT = 6;
     private static final int MAX_MOVES = 4096;
     private static final int WHOLE_WORD_FROM = 12;
+    private static final int NO_VIEW = Integer.MIN_VALUE >> 1;
 
     private @Nullable ServerPlayer[] players = new ServerPlayer[0];
     private @Nullable Object[] sources = new Object[0];
@@ -31,6 +36,13 @@ public final class ViewerSlots {
     private long[] spectators = new long[0];
     private long[] absent = new long[0];
     private long[] held = new long[0];
+    private int[] chunkX = new int[0];
+    private int[] chunkZ = new int[0];
+    private long[] strayed = new long[0];
+    private int[] viewedX = new int[0];
+    private int[] viewedZ = new int[0];
+    private int[] viewedDistance = new int[0];
+    private final ViewerChanges scratch = new ViewerChanges();
     private int used;
     private double maxReach;
     private double nextMaxReach;
@@ -38,6 +50,7 @@ public final class ViewerSlots {
     private final IntArrayList moves = new IntArrayList();
     private long firstMove;
     private Object era = new Object();
+    private int forgotten = -1;
 
     /**
      * Gives the player a slot, absent until it is placed
@@ -57,6 +70,7 @@ public final class ViewerSlots {
         this.held[slot >>> WORD_SHIFT] |= 1L << slot;
         this.absent[slot >>> WORD_SHIFT] |= 1L << slot;
         this.viewRange[slot] = -1.0;
+        this.viewedDistance[slot] = NO_VIEW;
         this.move(slot, player.getX(), player.getY(), player.getZ());
         return slot;
     }
@@ -75,6 +89,12 @@ public final class ViewerSlots {
         this.spectators = Arrays.copyOf(this.spectators, capacity >>> WORD_SHIFT);
         this.absent = Arrays.copyOf(this.absent, capacity >>> WORD_SHIFT);
         this.held = Arrays.copyOf(this.held, capacity >>> WORD_SHIFT);
+        this.chunkX = Arrays.copyOf(this.chunkX, capacity);
+        this.chunkZ = Arrays.copyOf(this.chunkZ, capacity);
+        this.strayed = Arrays.copyOf(this.strayed, capacity >>> WORD_SHIFT);
+        this.viewedX = Arrays.copyOf(this.viewedX, capacity);
+        this.viewedZ = Arrays.copyOf(this.viewedZ, capacity);
+        this.viewedDistance = Arrays.copyOf(this.viewedDistance, capacity);
     }
 
     /**
@@ -93,10 +113,78 @@ public final class ViewerSlots {
         this.x[slot] = x;
         this.y[slot] = y;
         this.z[slot] = z;
+        this.findStray(slot);
     }
 
     /**
-     * Takes the player's slot back, ending the era
+     * Records which chunk the slot's player is counted as near to things from, which it may have left since
+     *
+     * @param slot
+     *     the slot
+     * @param chunkX
+     *     the chunk's x coordinate
+     * @param chunkZ
+     *     the chunk's z coordinate
+     */
+    public void count(final int slot, final int chunkX, final int chunkZ) {
+        this.chunkX[slot] = chunkX;
+        this.chunkZ[slot] = chunkZ;
+        this.findStray(slot);
+    }
+
+    /**
+     * Records which chunks the slot's player views
+     *
+     * @param slot
+     *     the slot
+     * @param chunkX
+     *     the x coordinate of the chunk in the middle
+     * @param chunkZ
+     *     the z coordinate of the chunk in the middle
+     * @param distance
+     *     how many chunks it views each way
+     */
+    public void view(final int slot, final int chunkX, final int chunkZ, final int distance) {
+        this.viewedX[slot] = chunkX;
+        this.viewedZ[slot] = chunkZ;
+        this.viewedDistance[slot] = distance;
+    }
+
+    /**
+     * Gets if a chunk is one the slot's player views or right past them
+     *
+     * @param slot
+     *     the slot
+     * @param chunkX
+     *     the chunk's x coordinate
+     * @param chunkZ
+     *     the chunk's z coordinate
+     * @param past
+     *     how many chunks past them count
+     *
+     * @return {@code true} if it is, {@code false} otherwise or if the slot is free
+     */
+    public boolean views(final int slot, final int chunkX, final int chunkZ, final int past) {
+        return Math.max(Math.abs(this.viewedX[slot] - chunkX), Math.abs(this.viewedZ[slot] - chunkZ)) <= this.viewedDistance[slot] + past && this.players[slot] != null;
+    }
+
+    private void findStray(final int slot) {
+        set(this.strayed, slot, Mth.floor(this.x[slot]) >> 4 != this.chunkX[slot] || Mth.floor(this.z[slot]) >> 4 != this.chunkZ[slot]);
+    }
+
+    /**
+     * Records that nothing shows the slot's player as a viewer anymore, so that taking its slot back next doesn't end the
+     * era
+     *
+     * @param slot
+     *     the slot
+     */
+    public void forget(final int slot) {
+        this.forgotten = slot;
+    }
+
+    /**
+     * Takes the player's slot back, ending the era unless the player was {@link #forget forgotten} first
      *
      * @param slot
      *     the slot
@@ -107,7 +195,10 @@ public final class ViewerSlots {
         this.sources[slot] = null;
         this.absent[slot >>> WORD_SHIFT] |= 1L << slot;
         this.free.add(slot);
-        this.era = new Object();
+        if (slot != this.forgotten) {
+            this.era = new Object();
+        }
+        this.forgotten = -1;
     }
 
     /**
@@ -128,6 +219,7 @@ public final class ViewerSlots {
      * Starts placing every player
      */
     public void begin() {
+        this.forgotten = -1;
         this.nextMaxReach = 0.0;
         if (this.moves.size() > MAX_MOVES) {
             this.firstMove += this.moves.size();
@@ -192,7 +284,7 @@ public final class ViewerSlots {
     }
 
     /**
-     * Gets the token of the time since a slot was last taken back, during which a slot stands for one player
+     * Gets the token of the time in which a slot something still remembers stands for one player
      *
      * @return the token
      */
@@ -295,6 +387,32 @@ public final class ViewerSlots {
      * @return the slots in range
      */
     public long inRange(final int word, final long candidates, final double x, final double y, final double z, final double range, final double rangeY) {
+        return this.inRange(word, candidates, x, y, z, range, rangeY, this.scratch);
+    }
+
+    /**
+     * Gets which of a word's slots are in {@link #inRange range} of a position, on any thread
+     *
+     * @param word
+     *     the word
+     * @param candidates
+     *     the slots to look at
+     * @param x
+     *     the x coordinate
+     * @param y
+     *     the y coordinate
+     * @param z
+     *     the z coordinate
+     * @param range
+     *     the horizontal range, in blocks
+     * @param rangeY
+     *     the vertical range, in blocks, positive infinity for none
+     * @param changes
+     *     the changes the thread writes
+     *
+     * @return the slots in range
+     */
+    public long inRange(final int word, final long candidates, final double x, final double y, final double z, final double range, final double rangeY, final ViewerChanges changes) {
         final int first = word << WORD_SHIFT;
         long inRange = 0L;
         if (Long.bitCount(candidates) < WHOLE_WORD_FROM) {
@@ -306,18 +424,18 @@ public final class ViewerSlots {
             return inRange;
         }
 
-        // no branches, whether a player is in range is a coin toss: the sign of what is left of a range is 1 past it
+        // no branches, whether a player is in range is a coin toss: what is left of its shortest range is negative past it
         final double squaredRange = range * range;
         final double squaredRangeY = rangeY * rangeY;
+        final double[] left = changes.scratch();
         for (int index = 0; index < Long.SIZE; ++index) {
             final double dx = this.x[first + index] - x;
             final double dy = this.y[first + index] - y;
             final double dz = this.z[first + index] - z;
-            final double squaredDistance = dx * dx + dz * dz;
-            final long past = Double.doubleToRawLongBits(squaredRange - squaredDistance)
-                | Double.doubleToRawLongBits(this.squaredViewRange[first + index] - squaredDistance)
-                | Double.doubleToRawLongBits(squaredRangeY - dy * dy);
-            inRange |= (past >>> 63) << index;
+            left[index] = Math.min(Math.min(squaredRange, this.squaredViewRange[first + index]) - (dx * dx + dz * dz), squaredRangeY - dy * dy);
+        }
+        for (int index = 0; index < Long.SIZE; ++index) {
+            inRange |= (Double.doubleToRawLongBits(left[index]) >>> 63) << index;
         }
         return candidates & ~inRange;
     }
@@ -347,6 +465,185 @@ public final class ViewerSlots {
         for (int word = 0; word < marked.length; ++word) {
             marked[word] &= this.held[word];
         }
+    }
+
+    /**
+     * Marks everyone closer to a position than the range among those counted near it
+     *
+     * @param marked
+     *     a word per slot to mark them in
+     * @param near
+     *     who is near the position's chunk, or {@code null} if nobody is
+     * @param distance
+     *     the distance they are near by, no shorter than the range
+     * @param x
+     *     the x coordinate
+     * @param y
+     *     the y coordinate
+     * @param z
+     *     the z coordinate
+     * @param range
+     *     the range, in blocks
+     */
+    public void near(final long[] marked, final @Nullable NearbySlots near, final int distance, final double x, final double y, final double z, final double range) {
+        final double squaredRange = range * range;
+        for (int word = 0; word < marked.length; ++word) {
+            for (long left = this.counted(near, distance, word); left != 0L; left &= left - 1L) {
+                if (this.squaredDistance((word << WORD_SHIFT) + Long.numberOfTrailingZeros(left), x, y, z) < squaredRange) {
+                    marked[word] |= Long.lowestOneBit(left);
+                }
+            }
+        }
+    }
+
+    /**
+     * Gets the closest player to a position
+     *
+     * @param near
+     *     who is near the position's chunk, or {@code null} if nobody is
+     * @param distance
+     *     the distance they are near by
+     * @param close
+     *     how far away somebody who isn't near by that distance is at least, in blocks
+     * @param x
+     *     the x coordinate
+     * @param y
+     *     the y coordinate
+     * @param z
+     *     the z coordinate
+     * @param range
+     *     how close the player has to be, in blocks
+     * @param test
+     *     whether a player counts, asked only about one closer than every other that does, or {@code null} if each does
+     *
+     * @return the player, or {@code null} if none that close counts
+     */
+    public @Nullable ServerPlayer nearest(final @Nullable NearbySlots near, final int distance, final double close, final double x, final double y, final double z, final double range, final @Nullable Predicate<? super ServerPlayer> test) {
+        if (test == null) {
+            return this.nearestOf(near, distance, close, x, y, z, range, null);
+        }
+
+        // the closest of all passes nearly every time, so nobody else has to be asked
+        final ServerPlayer closest = this.nearestOf(near, distance, close, x, y, z, range, null);
+        return closest == null || test.test(closest) ? closest : this.nearestOf(near, distance, close, x, y, z, range, test);
+    }
+
+    private @Nullable ServerPlayer nearestOf(final @Nullable NearbySlots near, final int distance, final double close, final double x, final double y, final double z, final double range, final @Nullable Predicate<? super ServerPlayer> test) {
+        double best = Math.min(range * range, close * close);
+        ServerPlayer nearest = null;
+        for (int word = 0; word < this.held.length; ++word) {
+            for (long left = this.counted(near, distance, word); left != 0L; left &= left - 1L) {
+                final int slot = (word << WORD_SHIFT) + Long.numberOfTrailingZeros(left);
+                final double squaredDistance = this.squaredDistance(slot, x, y, z);
+                if (squaredDistance < best && (test == null || test.test(this.players[slot]))) {
+                    best = squaredDistance;
+                    nearest = this.players[slot];
+                }
+            }
+        }
+        if (nearest != null || range <= close) {
+            return nearest;
+        }
+
+        best = range * range;
+        for (int slot = 0; slot < this.used; ++slot) {
+            final double squaredDistance = this.squaredDistance(slot, x, y, z);
+            if (squaredDistance < best && this.players[slot] != null && (test == null || test.test(this.players[slot]))) {
+                best = squaredDistance;
+                nearest = this.players[slot];
+            }
+        }
+        return nearest;
+    }
+
+    /**
+     * Gets if anybody the test passes is closer to a position than the range, whoever is found first will do
+     *
+     * @param near
+     *     who is near the position's chunk, or {@code null} if nobody is
+     * @param distance
+     *     the distance they are near by
+     * @param close
+     *     how far away somebody who isn't near by that distance is at least, in blocks
+     * @param x
+     *     the x coordinate
+     * @param y
+     *     the y coordinate
+     * @param z
+     *     the z coordinate
+     * @param range
+     *     the range, in blocks
+     * @param test
+     *     the test
+     *
+     * @return {@code true} if anybody is, {@code false} otherwise
+     */
+    public boolean anyWithin(final @Nullable NearbySlots near, final int distance, final double close, final double x, final double y, final double z, final double range, final Predicate<? super ServerPlayer> test) {
+        final double squaredRange = range * range;
+        for (int word = 0; word < this.held.length; ++word) {
+            for (long left = this.counted(near, distance, word); left != 0L; left &= left - 1L) {
+                final int slot = (word << WORD_SHIFT) + Long.numberOfTrailingZeros(left);
+                if (this.squaredDistance(slot, x, y, z) < squaredRange && test.test(this.players[slot])) {
+                    return true;
+                }
+            }
+        }
+        if (range <= close) {
+            return false;
+        }
+
+        for (int slot = 0; slot < this.used; ++slot) {
+            if (this.squaredDistance(slot, x, y, z) < squaredRange && this.players[slot] != null && test.test(this.players[slot])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Collects everyone closer to a position than the range
+     *
+     * @param near
+     *     who is near the position's chunk, or {@code null} if nobody is
+     * @param distance
+     *     the distance they are near by
+     * @param close
+     *     how far away somebody who isn't near by that distance is at least, in blocks
+     * @param x
+     *     the x coordinate
+     * @param y
+     *     the y coordinate
+     * @param z
+     *     the z coordinate
+     * @param range
+     *     the range, in blocks
+     *
+     * @return the players, in no order
+     */
+    public List<ServerPlayer> within(final @Nullable NearbySlots near, final int distance, final double close, final double x, final double y, final double z, final double range) {
+        final List<ServerPlayer> within = new ArrayList<>();
+        final double squaredRange = range * range;
+        for (int word = 0; word < this.held.length; ++word) {
+            for (long left = range <= close ? this.counted(near, distance, word) : this.held[word]; left != 0L; left &= left - 1L) {
+                final int slot = (word << WORD_SHIFT) + Long.numberOfTrailingZeros(left);
+                if (this.squaredDistance(slot, x, y, z) < squaredRange) {
+                    within.add(this.players[slot]);
+                }
+            }
+        }
+        return within;
+    }
+
+    // whoever left the chunk they are counted as near to things from may be near anything
+    private long counted(final @Nullable NearbySlots near, final int distance, final int word) {
+        return ((near == null ? 0L : near.word(distance, word)) | this.strayed[word]) & this.held[word];
+    }
+
+    private double squaredDistance(final int slot, final double x, final double y, final double z) {
+        final double dx = this.x[slot] - x;
+        final double dy = this.y[slot] - y;
+        final double dz = this.z[slot] - z;
+        return dx * dx + dy * dy + dz * dz;
     }
 
     /**

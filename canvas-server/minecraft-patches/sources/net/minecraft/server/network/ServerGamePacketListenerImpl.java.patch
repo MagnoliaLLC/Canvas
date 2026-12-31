@@ -9,7 +9,34 @@
          this.chatMessageChain = new FutureChain(server.chatExecutor); // CraftBukkit - async chat
          this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player);
          this.tickEndEvent = new io.papermc.paper.event.packet.ClientTickEndEvent(player.getBukkitEntity()); // Paper - add client tick end event
-@@ -2669,7 +_,7 @@
+@@ -1638,7 +_,26 @@
+         }
+     }
+ 
++    // Canvas start - update nearby players once per move
++    // a move takes the player there, back for the event and there again
+     private void handlePlayerPositionChange(
++        final double requestedX, final double requestedY, final double requestedZ, final float requestedYRot, final float requestedXRot,
++        final boolean isOnGround, final boolean horizontalCollision
++    ) {
++        final net.minecraft.world.level.ChunkPos chunk = this.player.chunkPosition();
++        this.player.canvas$holdsNearby = chunk.getChessboardDistance(Mth.floor(requestedX) >> 4, Mth.floor(requestedZ) >> 4) <= 1;
++        try {
++            this.canvas$handlePlayerPositionChange(requestedX, requestedY, requestedZ, requestedYRot, requestedXRot, isOnGround, horizontalCollision);
++        } finally {
++            this.player.canvas$holdsNearby = false;
++            if (this.player.canvas$nearbyOutdated && this.player.canvas$viewerSlots != null) {
++                this.player.level().moonrise$getNearbyPlayers().tickPlayer(this.player);
++            }
++        }
++    }
++
++    private void canvas$handlePlayerPositionChange(
++        // Canvas end - update nearby players once per move
+         final double requestedX,
+         final double requestedY,
+         final double requestedZ,
+@@ -2649,7 +_,7 @@
          command = event.getMessage().substring(1);
          // CraftBukkit end
          ParseBox.Result parsed = this.parseCommand(command);

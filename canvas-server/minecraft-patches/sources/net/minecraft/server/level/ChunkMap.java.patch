@@ -1,14 +1,52 @@
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -231,7 +_,7 @@
+@@ -230,16 +_,17 @@
+         }
  
          final int index = entity.getType().getCategory().ordinal();
-         final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> inRange =
+-        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> inRange =
 -            this.level.moonrise$getNearbyPlayers().getPlayers(entity.chunkPosition(), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE);
-+            this.level.moonrise$getNearbyPlayers().getPlayers(entity.chunkPosition(), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE); // Canvas - fix mobs walking outside simulation distance with higher view distance causing mob caps to be ignored for per-player entities
-         if (inRange == null) {
+-        if (inRange == null) {
++        // Canvas start - keep nearby players by slot
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = this.level.moonrise$getNearbyPlayers().getChunk(entity.chunkPosition());
++        if (near == null) {
              return;
          }
+ 
+-        final ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
+-        for (int i = 0, len = inRange.size(); i < len; i++) {
+-            ++(backingSet[i].mobCounts[index]);
++        // Canvas - fix mobs walking outside simulation distance with higher view distance causing mob caps to be ignored for per-player entities
++        for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
++            ++(near.canvas$player(slot).mobCounts[index]);
+         }
++        // Canvas end - keep nearby players by slot
+     }
+ 
+     // Paper start - per player mob count backoff
+@@ -248,15 +_,16 @@
+             return;
+         }
+         int idx = mobCategory.ordinal();
+-        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> inRange =
+-            this.level.moonrise$getNearbyPlayers().getPlayersByChunk(chunkX, chunkZ, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE);
+-        if (inRange == null) {
++        // Canvas start - keep nearby players by slot
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = this.level.moonrise$getNearbyPlayers().getChunk(chunkX, chunkZ);
++        if (near == null) {
+             return;
+         }
+-        final ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
+-        for (int i = 0, len = inRange.size(); i < len; i++) {
+-            ++(backingSet[i].mobBackoffCounts[idx]);
++
++        for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.TICK_VIEW_DISTANCE, slot + 1)) {
++            ++(near.canvas$player(slot).mobBackoffCounts[idx]);
+         }
++        // Canvas end - keep nearby players by slot
+     }
+     // Paper end - per player mob count backoff
+     public int getMobCountNear(final ServerPlayer player, final net.minecraft.world.entity.MobCategory mobCategory) {
 @@ -637,7 +_,7 @@
                  printFuture(holder.getEntityTickingChunkFuture()),
                  this.ticketStorage.getTicketDebugString(posKey, false),
@@ -18,6 +56,118 @@
                  this.ticketStorage.getTicketDebugString(posKey, true),
                  this.distanceManager.getChunkLevel(posKey, true),
                  fullChunk.<Integer>map(levelChunk -> levelChunk.getBlockTicks().count()).orElse(0),
+@@ -692,24 +_,17 @@
+ 
+         // Note: cannot use narrow on Paper due to custom spawn range
+ 
+-        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = nearbyPlayers.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE);
+-
+-        if (players == null) {
+-            return false;
+-        }
+-
+-        final ServerPlayer[] raw = players.getRawDataUnchecked();
+-        final int len = players.size();
+-
+-        Objects.checkFromIndexSize(0, len, raw.length);
+-        for (int i = 0; i < len; ++i) {
++        // Canvas start - keep nearby players by slot
++        for (int slot = nearbyPlayers.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = nearbyPlayers.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
++            final ServerPlayer player = nearbyPlayers.canvas$player(slot);
++            // Canvas end - keep nearby players by slot
+             // Paper start - PlayerNaturallySpawnCreaturesEvent
+-            com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = raw[i].playerNaturallySpawnedEvent;
++            com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = player.playerNaturallySpawnedEvent; // Canvas - keep nearby players by slot
+             if (event == null || event.isCancelled()) {
+                 continue;
+             }
+             double blockRange = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
+-            if (chunkMap.playerIsCloseEnoughForSpawning(raw[i], chunkPos, blockRange)) {
++            if (chunkMap.playerIsCloseEnoughForSpawning(player, chunkPos, blockRange)) { // Canvas - keep nearby players by slot
+                 // Paper end - PlayerNaturallySpawnCreaturesEvent
+                 return true;
+             }
+@@ -783,19 +_,15 @@
+         double blockRange; // Paper - use from event
+         // Spigot end
+         // Paper start - chunk tick iteration optimisation
+-        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getNearbyPlayers().getPlayers(
+-            pos, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
+-        );
+-        if (players == null) {
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = this.level.moonrise$getNearbyPlayers().getChunk(pos); // Canvas - keep nearby players by slot
++        if (near == null) { // Canvas - keep nearby players by slot
+             return false;
+         }
+ 
+-        final ServerPlayer[] raw = players.getRawDataUnchecked();
+-        final int len = players.size();
+-
+-        Objects.checkFromIndexSize(0, len, raw.length);
+-        for (int i = 0; i < len; ++i) {
+-            final ServerPlayer player = raw[i];
++        // Canvas start - keep nearby players by slot
++        for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
++            final ServerPlayer player = near.canvas$player(slot);
++            // Canvas end - keep nearby players by slot
+             // Paper start - PlayerNaturallySpawnCreaturesEvent
+             com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event;
+             blockRange = 16384.0;
+@@ -816,24 +_,20 @@
+ 
+     public List<ServerPlayer> getPlayersCloseForSpawning(final ChunkPos pos) {
+         // Paper start - chunk tick iteration optimisation
+-        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getNearbyPlayers().getPlayers(
+-            pos, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
+-        );
+-        if (players == null) {
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = this.level.moonrise$getNearbyPlayers().getChunk(pos); // Canvas - keep nearby players by slot
++        if (near == null) { // Canvas - keep nearby players by slot
+             return new ArrayList<>();
+         }
+ 
+         List<ServerPlayer> ret = null;
+ 
+-        final ServerPlayer[] raw = players.getRawDataUnchecked();
+-        final int len = players.size();
+-
+-        Objects.checkFromIndexSize(0, len, raw.length);
+-        for (int i = 0; i < len; ++i) {
+-            final ServerPlayer player = raw[i];
++        // Canvas start - keep nearby players by slot
++        for (int slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, 0); slot != -1; slot = near.canvas$next(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE, slot + 1)) {
++            final ServerPlayer player = near.canvas$player(slot);
++            // Canvas end - keep nearby players by slot
+             if (this.playerIsCloseEnoughForSpawning(player, pos, 16384.0D)) { // Spigot
+                 if (ret == null) {
+-                    ret = new ArrayList<>(len - i);
++                    ret = new ArrayList<>(); // Canvas - keep nearby players by slot
+                     ret.add(player);
+                 } else {
+                     ret.add(player);
+@@ -1005,15 +_,21 @@
+         if (entity instanceof ServerPlayer player) {
+             this.updatePlayerStatus(player, false);
+ 
++            final io.canvasmc.canvas.world.entities.ViewerSlots slots = worldData.getNearbyPlayers().canvas$viewerSlots(); // Canvas - track viewers by mask
+             // Folia start - region threading
+             for (Entity possible : worldData.trackerEntities) { // Canvas - region threading
+                 ChunkMap.TrackedEntity trackedEntity = possible.moonrise$getTrackedEntity();
+-                if (trackedEntity == null) {
++                if (trackedEntity == null || !trackedEntity.canvas$mayShowTo(player, slots)) { // Canvas - track viewers by mask
+                     continue;
+                 }
+             // Folia end - region threading
+                 trackedEntity.removePlayer(player);
+             }
++            // Canvas start - track viewers by mask
++            if (slots.holds(player.canvas$viewerSlot, player)) {
++                slots.forget(player.canvas$viewerSlot);
++            }
++            // Canvas end - track viewers by mask
+         }
+ 
+         ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
 @@ -1059,6 +_,7 @@
          final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = worldData.getNearbyPlayers();
          worldData.iteratingTrackerEntities = true;
@@ -94,6 +244,17 @@
  
          @Override
          public final void moonrise$tick(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
+@@ -1242,9 +_,7 @@
+                 return;
+             }
+ 
+-            final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+-
+-            if (players == null) {
++            if (!chunk.canvas$hasPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE)) { // Canvas - keep nearby players by slot
+                 this.moonrise$clearPlayers();
+                 return;
+             }
 @@ -1264,17 +_,36 @@
  
              if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {

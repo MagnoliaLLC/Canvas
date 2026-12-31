@@ -15,6 +15,7 @@ public final class ChunkViewers {
     private final double minX;
     private final double minZ;
     private long[] sent = new long[1];
+    private long[] holders = new long[1];
     private Range[] ranges = NO_RANGES;
     private int nextRange;
 
@@ -24,7 +25,7 @@ public final class ChunkViewers {
     }
 
     /**
-     * Records whether the slot's player has the chunk
+     * Records whether the slot's player has the chunk and is to be shown what is in it
      *
      * @param slot
      *     the slot
@@ -32,19 +33,38 @@ public final class ChunkViewers {
      *     whether the chunk was sent to it
      */
     public void sent(final int slot, final boolean sent) {
-        final int word = slot >>> 6;
-        if (word >= this.sent.length) {
-            if (!sent) {
-                return;
-            }
-            this.sent = Arrays.copyOf(this.sent, Math.max(word + 1, this.sent.length << 1));
-        }
-
-        ViewerSlots.set(this.sent, slot, sent);
+        this.sent = with(this.sent, slot, sent);
     }
 
     public long sent(final int word) {
         return word < this.sent.length ? this.sent[word] : 0L;
+    }
+
+    /**
+     * Records whether the slot's player has the chunk, even if it lies just outside its view distance
+     *
+     * @param slot
+     *     the slot
+     * @param holds
+     *     whether the player has it
+     */
+    public void holds(final int slot, final boolean holds) {
+        this.holders = with(this.holders, slot, holds);
+    }
+
+    public long holders(final int word) {
+        return word < this.holders.length ? this.holders[word] : 0L;
+    }
+
+    private static long[] with(final long[] words, final int slot, final boolean value) {
+        final int word = slot >>> 6;
+        if (word >= words.length && !value) {
+            return words;
+        }
+
+        final long[] fitting = word < words.length ? words : Arrays.copyOf(words, Math.max(word + 1, words.length << 1));
+        ViewerSlots.set(fitting, slot, value);
+        return fitting;
     }
 
     /**
