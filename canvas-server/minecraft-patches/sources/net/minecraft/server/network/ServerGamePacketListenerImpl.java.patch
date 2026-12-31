@@ -44,6 +44,96 @@
          final double requestedX,
          final double requestedY,
          final double requestedZ,
+@@ -1817,6 +_,7 @@
+                     } // else: no collision at all detected, why do we care?
+                 }
+                 // Paper end - optimise out extra getCubes
++                final boolean clipped = !allowMovement; // Canvas - move players once per packet
+                 if (!allowMovement) {
+                     io.papermc.paper.event.player.PlayerFailMoveEvent event = fireFailMove(io.papermc.paper.event.player.PlayerFailMoveEvent.FailReason.CLIPPED_INTO_BLOCK,
+                         targetX, targetY, targetZ, targetYRot, targetXRot, false);
+@@ -1828,7 +_,12 @@
+                     // Paper end - Add fail move event
+                     // CraftBukkit start - fire PlayerMoveEvent
+                     // Reset to old location first
+-                    this.player.absSnapTo(start.x(), start.y(), start.z(), startYRot, startXRot);
++                    // Canvas start - move players once per packet - only a listener can tell where the player is in between or move it elsewhere
++                    final boolean heard = clipped || PlayerMoveEvent.getHandlerList().getRegisteredListeners().length != 0;
++                    if (heard) {
++                        this.player.absSnapTo(start.x(), start.y(), start.z(), startYRot, startXRot);
++                    }
++                    // Canvas end - move players once per packet
+ 
+                     org.bukkit.entity.Player player = this.getCraftPlayer();
+                     if (!this.hasMoved) {
+@@ -1839,6 +_,19 @@
+                         this.lastXRot = startXRot;
+                         this.hasMoved = true;
+                     }
++                    // Canvas start - move players once per packet
++                    if (!heard) {
++                        final double moved = Mth.square(this.lastPosX - targetX) + Mth.square(this.lastPosY - targetY) + Mth.square(this.lastPosZ - targetZ);
++                        final float turned = Math.abs(Mth.wrapDegrees(this.lastYRot - targetYRot)) + Math.abs(this.lastXRot - targetXRot);
++                        if ((moved > 1.0F / 256 || turned > 10.0F) && !this.player.isImmobile()) {
++                            this.lastPosX = targetX;
++                            this.lastPosY = targetY;
++                            this.lastPosZ = targetZ;
++                            this.lastYRot = targetYRot;
++                            this.lastXRot = targetXRot;
++                        }
++                    } else {
++                    // Canvas end - move players once per packet
+                     Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYRot, this.lastXRot); // Get the Players previous Event location.
+                     Location to = new Location(player.getWorld(), targetX, targetY, targetZ, targetYRot, targetXRot);
+ 
+@@ -1912,6 +_,7 @@
+                     }
+                     // Paper end
+                     this.player.absSnapTo(targetX, targetY, targetZ, targetYRot, targetXRot);
++                    } // Canvas - move players once per packet
+                     boolean isAutoSpinAttack = this.player.isAutoSpinAttack();
+                     this.clientIsFloating = oyDist >= -0.03125
+                         && !playerStandsOnSomething
+@@ -1925,7 +_,14 @@
+                     this.player.level().getChunkSource().move(this.player);
+                     Vec3 clientDeltaMovement = this.player.position().subtract(start);
+                     this.player.setOnGroundWithMovement(isOnGround, horizontalCollision, clientDeltaMovement);
+-                    this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(clientDeltaMovement, isOnGround);
++                    // Canvas start - optimize supporting block search
++                    this.player.canvas$supportChecked = true;
++                    try {
++                        this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(clientDeltaMovement, isOnGround);
++                    } finally {
++                        this.player.canvas$supportChecked = false;
++                    }
++                    // Canvas end - optimize supporting block search
+                     this.handlePlayerKnownMovement(clientDeltaMovement);
+                     if (movedUpwards) {
+                         this.player.resetFallDistance();
+@@ -2017,8 +_,22 @@
+ 
+     // Paper start - optimise out extra getCubes
+     private boolean hasNewCollision(final ServerLevel level, final Entity entity, final AABB oldBox, final AABB newBox) {
+-        final List<AABB> collisionsBB = new java.util.ArrayList<>();
++        // Canvas start - optimize collisions - reuse the lists
++        final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner =
++            Thread.currentThread() instanceof final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner tickThread ? tickThread : null;
++        final List<AABB> reused = runner == null ? null : runner.canvas$borrowBoxes();
++        try {
++            return this.canvas$hasNewCollision(level, entity, oldBox, newBox, reused == null ? new java.util.ArrayList<>() : reused);
++        } finally {
++            if (reused != null) {
++                runner.canvas$returnBoxes(reused);
++            }
++        }
++    }
++
++    private boolean canvas$hasNewCollision(final ServerLevel level, final Entity entity, final AABB oldBox, final AABB newBox, final List<AABB> collisionsBB) {
+         final List<VoxelShape> collisionsVoxel = new java.util.ArrayList<>();
++        // Canvas end - optimize collisions - reuse the lists
+ 
+         int flags = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_BORDER;
+         if (level.paperConfig().chunks.preventMovingIntoUnloadedChunks) {
 @@ -2649,7 +_,7 @@
          command = event.getMessage().substring(1);
          // CraftBukkit end

@@ -43,7 +43,15 @@
                                      continue;
                                  }
  
-@@ -695,6 +_,7 @@
+@@ -692,9 +_,15 @@
+                                 }
+ 
+                                 VoxelShape blockCollision = ((ca.spottedleaf.moonrise.patches.collisions.block.CollisionBlockState)blockData).moonrise$getConstantContextCollisionShape();
++                                // Canvas start - optimize supporting block search
++                                if (blockCollision == null && blockData.canvas$isFluidPassedBy(entity)) {
++                                    continue;
++                                }
++                                // Canvas end - optimize supporting block search
  
                                  if (edgeCount == 0 || ((edgeCount != 1 || blockData.hasLargeCollisionShape()) && (edgeCount != 2 || blockData.getBlock() == Blocks.MOVING_PISTON))) {
                                      if (blockCollision == null) {

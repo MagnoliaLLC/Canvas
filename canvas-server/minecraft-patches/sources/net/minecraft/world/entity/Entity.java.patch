@@ -93,6 +93,24 @@
          }
      }
  
+@@ -1374,11 +_,15 @@
+         boolean bounced = restitution > 0.0 && (xCollision || zCollision);
+         if (this.verticalCollision) {
+             if (this.verticalCollisionBelow) {
+-                restitution = !(-currentMovement.y <= this.getEffectiveGravity())
++                // Canvas start - optimize entity movement - whether it bounces only matters where something is bouncy
++                final double bounciness = Math.max(restitution, this.getBlockBounciness(effectState.getBlock()));
++                restitution = bounciness != 0.0
++                        && !(-currentMovement.y <= this.getEffectiveGravity())
+                         && !this.isSuppressingBounce()
+                         && !effectState.is(BlockTags.SUPPRESSES_BOUNCE)
+-                    ? Math.max(restitution, this.getBlockBounciness(effectState.getBlock()))
++                    ? bounciness
+                     : 0.0;
++                // Canvas end - optimize entity movement
+             }
+ 
+             double gravityCompensation;
 @@ -1532,7 +_,7 @@
                  this.updateFallDistanceAndCheckFallDamage(y, this.onGround(), effectState, effectPos);
              }
@@ -128,7 +146,45 @@
              return (!(offset <= 0.5) || !belowState.is(BlockTags.FENCES))
                      && !belowState.is(BlockTags.WALLS)
                      && !(belowState.getBlock() instanceof FenceGateBlock)
-@@ -1898,8 +_,156 @@
+@@ -1725,8 +_,22 @@
+ 
+         final AABB currentBox = this.getBoundingBox();
+ 
++        // Canvas start - optimize collisions - reuse the lists
++        final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner =
++            Thread.currentThread() instanceof final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner tickThread ? tickThread : null;
++        final List<AABB> reused = runner == null ? null : runner.canvas$borrowBoxes();
++        try {
++            return this.canvas$collide(movement, currentBox, reused == null ? new ArrayList<>() : reused, xZero, yZero, zZero);
++        } finally {
++            if (reused != null) {
++                runner.canvas$returnBoxes(reused);
++            }
++        }
++    }
++
++    private Vec3 canvas$collide(final Vec3 movement, final AABB currentBox, final List<AABB> potentialCollisionsBB, final boolean xZero, final boolean yZero, final boolean zZero) {
+         final List<VoxelShape> potentialCollisionsVoxel = new ArrayList<>();
+-        final List<AABB> potentialCollisionsBB = new ArrayList<>();
++        // Canvas end - optimize collisions - reuse the lists
+ 
+         final AABB initialCollisionBox;
+         if (xZero & zZero) {
+@@ -1742,11 +_,13 @@
+         // Vanilla expands the entity query by maxUpStep: the step logic below tests raised positions, so
+         // entities fully above this entity's hitbox must be fetched for those checks (MC-310289). When
+         // there is no horizontal movement the step logic cannot run, so keep the smaller query.
++        if (this.moonrise$isHardColliding() || !this.level.moonrise$getEntityLookup().canvas$hardColliding.noneAround(initialCollisionBox)) { // Canvas - optimize collisions
+         final AABB entityQueryBox = (xZero & zZero) ? initialCollisionBox
+             : initialCollisionBox.expandTowards(0.0, (double)this.maxUpStep(), 0.0);
+         ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions(
+             this.level, (Entity)(Object)this, entityQueryBox, entityAABBs, 0, null
+         );
++        } // Canvas - optimize collisions
+ 
+         ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getCollisionsForBlocksOrWorldBorder(
+             this.level, (Entity)(Object)this, initialCollisionBox, potentialCollisionsVoxel, potentialCollisionsBB,
+@@ -1898,8 +_,158 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -209,12 +265,14 @@
 +        if (!(maxX - minX < 8.0 && maxY - minY < 8.0 && maxZ - minZ < 8.0)) {
 +            return false;
 +        }
-+        final int x0 = Mth.floor(minX - 1.0E-4);
-+        final int y0 = Mth.floor(minY - 1.0E-4);
-+        final int z0 = Mth.floor(minZ - 1.0E-4);
-+        final int x1 = Mth.floor(maxX + 1.0E-4);
-+        final int y1 = Mth.floor(maxY + 1.0E-4);
-+        final int z1 = Mth.floor(maxZ + 1.0E-4);
++        // the walk shrinks the box by 1.0E-5, so the floor it stands on isn't in it, but turns one thinner than that inside out
++        final double margin = ownBox || this.dimensions.width() < 1.0E-4F || this.dimensions.height() < 1.0E-4F ? 1.0E-4 : -9.0E-6;
++        final int x0 = Mth.floor(minX - margin);
++        final int y0 = Mth.floor(minY - margin);
++        final int z0 = Mth.floor(minZ - margin);
++        final int x1 = Mth.floor(maxX + margin);
++        final int y1 = Mth.floor(maxY + margin);
++        final int z1 = Mth.floor(maxZ + margin);
 +        if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) {
 +            return false;
 +        }
@@ -547,6 +605,19 @@
      }
  
      public void setNoGravity(final boolean noGravity) {
+@@ -2185,9 +_,11 @@
+         return false;
+     }
+ 
++    public boolean canvas$supportChecked; // Canvas - optimize supporting block search - set while the caller just did for the same movement
++
+     public void updateFallDistanceAndCheckFallDamageForClientControlledEntity(final Vec3 movement, final boolean onGround) {
+         if (!this.touchingUnloadedChunk()) {
+-            this.checkSupportingBlock(onGround, movement);
++            if (!this.canvas$supportChecked) this.checkSupportingBlock(onGround, movement); // Canvas - optimize supporting block search
+             BlockPos pos = this.getOnPosLegacy();
+             BlockState state = this.level().getBlockState(pos);
+             this.updateFallDistanceAndCheckFallDamage(movement.y, onGround, state, pos);
 @@ -2316,6 +_,11 @@
      }
  
@@ -740,6 +811,23 @@
      }
  
      public @Nullable Component belowNameDisplay() {
+@@ -6469,7 +_,15 @@
+         len = bb.maxZ - bb.minZ;
+         if (len < 0) maxZ = minZ;
+         if (len > 64) maxZ = minZ + 64.0;
+-        this.bb = new AABB(minX, minY, minZ, maxX, maxY, maxZ);
++        // Canvas start - move players once per packet - boxes don't change, most are valid as they are
++        final boolean valid = maxX == bb.maxX && maxY == bb.maxY && maxZ == bb.maxZ;
++        this.bb = valid ? bb : new AABB(minX, minY, minZ, maxX, maxY, maxZ);
++        // Canvas end - move players once per packet
++        // Canvas start - keep entity boxes together
++        if (this.canvas$boxes != null) {
++            this.canvas$boxes.set(this.canvas$place, this.bb);
++        }
++        // Canvas end - keep entity boxes together
+         // CraftBukkit end
+     }
+ 
 @@ -7288,6 +_,19 @@
  
          return box;

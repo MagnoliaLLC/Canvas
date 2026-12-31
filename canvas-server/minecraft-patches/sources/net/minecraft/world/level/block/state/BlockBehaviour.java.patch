@@ -86,6 +86,24 @@
          private boolean calculateSolid() {
              if (this.owner.properties.forceSolidOn) {
                  return SolidDebugger.logAndGet(this.typeHolder(), SolidDebugger.Reason.FORCE_SOLID_ON);
+@@ -627,8 +_,17 @@
+         }
+ 
+         protected boolean shapeExceedsCube = true; // Paper - moved from actual method to here
++        // Canvas start - optimize collisions
++        private boolean canvas$isFluidBlock;
++
++        // a fluid is only solid to those who can stand on it, asked for the ones without a constant shape
++        public final boolean canvas$isFluidPassedBy(final @Nullable Entity entity) {
++            return this.canvas$isFluidBlock && !(entity instanceof net.minecraft.world.entity.LivingEntity mob && mob.canStandOnFluid(this.fluidState));
++        }
++        // Canvas end - optimize collisions
+         public void initCache() {
+             this.fluidState = this.owner.getFluidState(this.asState());
++            this.canvas$isFluidBlock = this.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock; // Canvas - optimize collisions
+             this.isRandomlyTicking = this.owner.isRandomlyTicking(this.asState());
+             if (!this.getBlock().hasDynamicShape()) {
+                 this.cache = new BlockBehaviour.BlockStateBase.Cache(this.asState());
 @@ -662,7 +_,7 @@
                  if (this.isAir()) {
                      this.constantCollisionShape = Shapes.empty();

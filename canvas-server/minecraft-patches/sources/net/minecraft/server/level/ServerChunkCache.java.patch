@@ -5,7 +5,7 @@
      public final void moonrise$setFullChunk(final int chunkX, final int chunkZ, final LevelChunk chunk) {
          final long key = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ);
 +        // Canvas start - reduce chunk lookups
-+        // unmark before the remove so a thread's last chunk is never returned once it has left the table
++        // unmark before the remove so a thread's last chunks are never returned once it has left the table
 +        final LevelChunk previous = this.fullChunks.get(key);
 +        if (previous != null && previous != chunk) {
 +            previous.canvas$fullChunk = false;
@@ -19,7 +19,7 @@
          }
      }
  
-@@ -94,6 +_,26 @@
+@@ -94,6 +_,24 @@
          return this.fullChunks.get(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ));
      }
  
@@ -29,15 +29,13 @@
 +        if (!(currThread instanceof io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner tickThreadRunner)) {
 +            return this.fullChunks.get(key);
 +        }
-+        final LevelChunk cached = tickThreadRunner.canvas$lastChunk;
-+        if (cached != null && tickThreadRunner.canvas$lastChunkPos == key && tickThreadRunner.canvas$lastChunkSource == this && cached.canvas$fullChunk) {
-+            return cached;
++        final LevelChunk recalled = tickThreadRunner.canvas$recallChunk(this, key);
++        if (recalled != null) {
++            return recalled;
 +        }
 +        final LevelChunk found = this.fullChunks.get(key);
 +        if (found != null) {
-+            tickThreadRunner.canvas$lastChunkSource = this;
-+            tickThreadRunner.canvas$lastChunkPos = key;
-+            tickThreadRunner.canvas$lastChunk = found;
++            tickThreadRunner.canvas$rememberChunk(this, key, found);
 +        }
 +        return found;
 +    }

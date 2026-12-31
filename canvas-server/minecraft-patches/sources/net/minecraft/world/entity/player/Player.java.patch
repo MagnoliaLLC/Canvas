@@ -34,6 +34,18 @@
          }
  
          this.handleShoulderEntities();
+@@ -1015,6 +_,11 @@
+ 
+     @Override
+     protected Vec3 maybeBackOffFromEdge(final Vec3 delta, final MoverType moverType) {
++        // Canvas start - optimize entity movement
++        if (!this.isStayingOnGroundSurface()) {
++            return delta;
++        }
++        // Canvas end - optimize entity movement
+         float maxDownStep = this.maxUpStep();
+         if (!this.abilities.flying
+             && !(delta.y > 0.0)
 @@ -1118,9 +_,10 @@
                      baseDamage += attackingItemStack.getItem().getAttackDamageBonus(entity, baseDamage, damageSource);
                      boolean criticalAttack = fullStrengthAttack && this.canCriticalAttack(entity);

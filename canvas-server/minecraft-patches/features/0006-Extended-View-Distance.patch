@@ -1772,10 +1772,10 @@ index 34e0606ffc79c275c0b0f2af9372f37ace22a3ac..17c7a7d279853ed70de081b3c6ff1698
  
      // Folia start - region threading
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index baf694449191a75b69db22bfef425a80730a5a2a..8aad14485366946ed6b0d6f572e9ce5c38ac75c3 100644
+index f3f076bb0743122c5fbc899f31b90bb204f2db87..7be860f5e15e34f5c7aa555e1ba8673c70947e99 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -849,6 +849,13 @@ public abstract class BlockBehaviour implements FeatureElement {
+@@ -858,6 +858,13 @@ public abstract class BlockBehaviour implements FeatureElement {
          public final boolean isAir() { // Paper - Perf: Final for inlining
              return this.isAir;
          }

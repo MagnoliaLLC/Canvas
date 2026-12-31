@@ -117,7 +117,7 @@
                      for (int currY = minYIterate; currY <= maxYIterate; ++currY) {
                          final int blockY = currY | (currChunkY << 4);
                          for (int currZ = minZIterate; currZ <= maxZIterate; ++currZ) {
-@@ -2020,7 +_,7 @@
+@@ -2020,13 +_,18 @@
                                      continue;
                                  }
  
@@ -126,6 +126,17 @@
  
                                  if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape()) {
                                      continue;
+                                 }
+ 
+                                 VoxelShape blockCollision = ((CollisionBlockState)blockData).moonrise$getConstantContextCollisionShape();
++                                // Canvas start - optimize collisions
++                                if (blockCollision == null && blockData.canvas$isFluidPassedBy(entity)) {
++                                    continue;
++                                }
++                                // Canvas end - optimize collisions
+ 
+                                 if (edgeCount == 0 || ((edgeCount != 1 || blockData.hasLargeCollisionShape()) && (edgeCount != 2 || blockData.getBlock() == Blocks.MOVING_PISTON))) {
+                                     mutablePos.set(blockX, blockY, blockZ);
 @@ -2038,19 +_,26 @@
  
                                      AABB singleAABB = ((CollisionVoxelShape)blockCollision).moonrise$getSingleAABBRepresentation();
