@@ -5,7 +5,7 @@
                                      }
  
 -                                    if (!disableFlushConsolidation) channel.pipeline().addFirst(new io.netty.handler.flush.FlushConsolidationHandler()); // Paper - Optimize network
-+                                    if (!disableFlushConsolidation) channel.pipeline().addFirst(new io.netty.handler.flush.FlushConsolidationHandler(io.netty.handler.flush.FlushConsolidationHandler.DEFAULT_EXPLICIT_FLUSH_AFTER_FLUSHES, true)); // Paper - Optimize network // Canvas - consolidate flushes
++                                    if (!disableFlushConsolidation) channel.pipeline().addFirst(new io.canvasmc.canvas.util.FlushMerger()); // Paper - Optimize network // Canvas - consolidate flushes
 +                                    channel.pipeline().addFirst(new io.canvasmc.canvas.util.PacketMerger()); // Canvas - optimize packet sending
                                      ChannelPipeline pipeline = channel.pipeline().addLast(HandlerNames.TIMEOUT, new ReadTimeoutHandler(30));
                                      int rateLimitPacketsPerSecond = ServerConnectionListener.this.server.getRateLimitPacketsPerSecond();
