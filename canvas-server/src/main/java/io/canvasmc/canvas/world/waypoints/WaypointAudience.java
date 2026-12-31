@@ -113,7 +113,11 @@ public final class WaypointAudience {
     public void changeRegion() {
         final ViewerSlots left = this.viewers;
         final ViewerSlots entered = this.source.canvas$viewerSlots;
-        if (this.size == 0 || left == entered) {
+        if (this.size == 0) {
+            this.viewers = null; // the region it was in is gone, and holds on to everyone who was there
+            return;
+        }
+        if (left == entered) {
             return;
         }
 
@@ -153,6 +157,7 @@ public final class WaypointAudience {
                 this.giveBack(this.viewers.player(viewer), viewer);
             }
         }
+        this.viewers = null;
     }
 
     /**
