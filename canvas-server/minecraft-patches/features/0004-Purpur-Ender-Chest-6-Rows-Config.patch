@@ -37,7 +37,7 @@ index fcbafa565d5a11428c8231d66eb35f34067848f5..b6c1a6b1144b9c577e33e1e35e310c24
  
      // Paper start - whitelist verify event / login event
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 992919320724f41fad5dd8b670c48b55cd19a8f9..fd27d89720dcecc7402608ac8f2dc29ae3ed5705 100644
+index b193f5979c54d7da3eac84ff1278040f8e1bdbb4..3b36d43f70192f0b1cce56b358d18152a0cfa2c1 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
 @@ -187,6 +187,7 @@ public abstract class Player extends Avatar implements ContainerUser {

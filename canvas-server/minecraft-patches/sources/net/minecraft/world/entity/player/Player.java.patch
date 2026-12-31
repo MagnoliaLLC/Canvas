@@ -101,6 +101,76 @@
                  int count = (int)(actualDamage * 0.5);
                  ((ServerLevel)this.level())
                      .sendParticles(ParticleTypes.DAMAGE_INDICATOR, entity.getX(), entity.getY(0.5), entity.getZ(), count, 0.1, 0.0, 0.1, 0.2);
+@@ -1587,6 +_,15 @@
+ 
+     @Override
+     public void travel(final Vec3 input) {
++        // Canvas start - optimize travel of standing players
++        if (this.canvas$staysOnFullBlock(input)) {
++            this.horizontalCollision = false;
++            this.minorHorizontalCollision = false;
++            this.verticalCollision = true;
++            this.verticalCollisionBelow = true;
++            return;
++        }
++        // Canvas end - optimize travel of standing players
+         if (this.isPassenger()) {
+             super.travel(input);
+         } else {
+@@ -1607,9 +_,53 @@
+                 this.setDeltaMovement(this.getDeltaMovement().with(Direction.Axis.Y, originalMovementY * 0.6));
+             } else {
+                 super.travel(input);
++                this.canvas$noteFall(); // Canvas - optimize travel of standing players
+             }
+         }
+     }
++
++    // Canvas start - optimize travel of standing players
++    // one that goes nowhere falls onto the block it stands on each tick, and as fast again in the next one
++    private double canvas$fall;
++    private int canvas$fallFor = -1; // the attributes it fell with
++
++    private boolean canvas$fallsAsUsual() {
++        return this.onGround()
++            && !this.abilities.flying
++            && !this.isPassenger()
++            && !this.isFallFlying()
++            && !this.isInLiquid()
++            && !this.isNoGravity()
++            && !this.shouldDiscardFriction()
++            && !this.hasEffect(MobEffects.LEVITATION)
++            && !this.hasEffect(MobEffects.SLOW_FALLING);
++    }
++
++    private void canvas$noteFall() {
++        final double fall = this.getDeltaMovement().y;
++        this.canvas$fallFor = -1;
++        if (fall < 0.0 && this.verticalCollisionBelow && this.canvas$fallsAsUsual()) {
++            this.canvas$fall = fall;
++            this.canvas$fallFor = this.getAttributes().canvas$modifications();
++        }
++    }
++
++    private boolean canvas$staysOnFullBlock(final Vec3 input) {
++        final Vec3 movement = this.getDeltaMovement();
++        return movement.y == this.canvas$fall && movement.x == 0.0 && movement.z == 0.0
++            && input.x == 0.0 && input.y == 0.0 && input.z == 0.0
++            && this.canvas$restsOnFullBlock()
++            && this.canvas$fallFor == this.getAttributes().canvas$modifications()
++            && !this.jumping
++            && !this.noPhysics
++            && !this.isTemporarilyActive
++            && !this.canvas$isAboutToStep()
++            && this.stuckSpeedMultiplier.lengthSqr() <= 1.0E-7
++            && !this.isSwimming()
++            && this.canvas$fallsAsUsual()
++            && !this.onClimbable();
++    }
++    // Canvas end - optimize travel of standing players
+ 
+     @Override
+     protected boolean canGlide() {
 @@ -2030,6 +_,7 @@
      }
  

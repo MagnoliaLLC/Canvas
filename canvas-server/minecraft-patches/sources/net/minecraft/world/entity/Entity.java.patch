@@ -402,6 +402,19 @@
  
          ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getCollisionsForBlocksOrWorldBorder(
              this.level, (Entity)(Object)this, initialCollisionBox, potentialCollisionsVoxel, potentialCollisionsBB,
+@@ -1882,6 +_,12 @@
+         return resolvedMovement;
+     }
+ 
++    // Canvas start - optimize travel of standing players
++    protected final boolean canvas$isAboutToStep() {
++        return this.moveDist > this.nextStep;
++    }
++    // Canvas end - optimize travel of standing players
++
+     protected float nextStep() {
+         return (int)this.moveDist + 1;
+     }
 @@ -1898,8 +_,163 @@
          return SoundEvents.GENERIC_SPLASH;
      }
