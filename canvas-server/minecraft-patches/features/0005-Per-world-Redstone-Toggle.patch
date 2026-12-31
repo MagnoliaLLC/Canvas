@@ -19,10 +19,10 @@ index 259b301b2c8b64cb7974a235afb260e0e991af54..118b95ac6356a8d2f1ac60191c4a3079
  
          for (int iDir = 0; iDir < Directions.ALL.length; iDir++) {
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 0fb5ce7588cb2e58d7be4aeaeec4f8015f1b9565..65c7e6c45fbd64408c6029ecf02b4b72a7aec253 100644
+index 71c8cdfd417b830e746165ff8aa49af6b3f28fc4..8a849e33e4f6d47b1168fe3646c2686af4b2d306 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -166,8 +166,17 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -167,8 +167,17 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
      public void reloadCanvasConfig() {
          this.canvasConfig = io.canvasmc.canvas.WorldConfig.buildForLevel((ServerLevel) this, dimension);

@@ -1,9 +1,10 @@
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -130,6 +_,7 @@
+@@ -130,6 +_,8 @@
      public float rainLevel;
      protected float oThunderLevel;
      public float thunderLevel;
++    public final io.canvasmc.canvas.world.entities.CrowdedCells canvas$crowdedCells = new io.canvasmc.canvas.world.entities.CrowdedCells(); // Canvas - keep entity boxes together
 +    public final io.canvasmc.canvas.world.chunk.SectionChanges canvas$sectionChanges = new io.canvasmc.canvas.world.chunk.SectionChanges(); // Canvas - only read blocks at rest again once they changed
      protected final RandomSource random = io.papermc.paper.threadedregions.util.ThreadLocalRandomSource.INSTANCE; // Paper - replace random // Folia - region threading
      @Deprecated

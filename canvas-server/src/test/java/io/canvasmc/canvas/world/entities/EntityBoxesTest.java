@@ -17,17 +17,24 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 @Normal
 public class EntityBoxesTest {
 
+    private static final int CHUNK_X = -3;
+    private static final int CHUNK_Z = 5;
+
     private static AABB box(final Random random) {
-        final double x = random.nextInt(16) / 2.0; // on a grid, so boxes touch
-        final double y = random.nextInt(16) / 2.0;
-        final double z = random.nextInt(16) / 2.0;
+        if (random.nextInt(50) == 0) {
+            return new AABB(Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
+        }
+
+        final double x = CHUNK_X * 16 - 2 + random.nextInt(40) / 2.0; // on a grid, so boxes touch, some of them outside the chunk
+        final double y = random.nextInt(8) / 2.0;
+        final double z = CHUNK_Z * 16 - 2 + random.nextInt(40) / 2.0;
         return new AABB(x, y, z, x + random.nextInt(4) / 2.0, y + random.nextInt(4) / 2.0, z + random.nextInt(4) / 2.0);
     }
 
     @RepeatedTest(10)
     public void answersWhatTheBoxItselfAnswers(final RepetitionInfo repetition) {
         final Random random = new Random(repetition.getCurrentRepetition());
-        final EntityBoxes boxes = new EntityBoxes();
+        final EntityBoxes boxes = new EntityBoxes(new CrowdedCells(), CHUNK_X, CHUNK_Z);
         final Map<Integer, AABB> placed = new HashMap<>();
         for (int step = 0; step < 3000; ++step) {
             final int action = random.nextInt(4);
@@ -47,8 +54,10 @@ public class EntityBoxesTest {
             }
 
             final AABB searched = box(random);
+            final long columns = boxes.columnsOf(searched);
             for (final Map.Entry<Integer, AABB> entry : placed.entrySet()) {
                 assertEquals(entry.getValue().intersects(searched), boxes.intersects(entry.getKey(), searched));
+                assertEquals(entry.getValue().intersects(searched), boxes.intersects(entry.getKey(), searched, columns));
             }
         }
     }

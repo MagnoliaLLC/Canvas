@@ -1,16 +1,30 @@
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -334,6 +_,23 @@
+@@ -334,6 +_,37 @@
      public float yRotO;
      public float xRotO;
      private AABB bb = INITIAL_AABB;
 +    // Canvas start - keep entity boxes together
 +    private io.canvasmc.canvas.world.entities.@Nullable EntityBoxes canvas$boxes; // of the chunk this is in, null while it is in none
 +    private int canvas$place;
++    private int canvas$cells = io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE; // where this is counted as something to push
 +
 +    public final void canvas$setBoxes(final io.canvasmc.canvas.world.entities.@Nullable EntityBoxes boxes) {
++        if (this.canvas$cells != io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE) {
++            this.canvas$boxes.cells().count(this.canvas$cells, -1);
++            this.canvas$cells = io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE;
++        }
 +        this.canvas$boxes = boxes;
 +        this.canvas$place = boxes == null ? 0 : boxes.add(this.bb);
++        if (boxes != null && MAY_BE_PUSHED.get(this.getClass())) {
++            this.canvas$cells = io.canvasmc.canvas.world.entities.CrowdedCells.of(this.bb);
++            boxes.cells().count(this.canvas$cells, 1);
++        }
++    }
++
++    // there's nothing else it could push or be pushed by
++    protected final boolean canvas$isAlone() {
++        return this.canvas$cells != io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE && this.canvas$boxes.cells().isAlone(this.canvas$cells);
 +    }
 +
 +    public final io.canvasmc.canvas.world.entities.@Nullable EntityBoxes canvas$getBoxes() {
@@ -424,7 +438,7 @@
      protected float nextStep() {
          return (int)this.moveDist + 1;
      }
-@@ -1898,8 +_,163 @@
+@@ -1898,8 +_,172 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -457,6 +471,15 @@
 +        return OVERRIDES_PLAYER_TOUCH.get(this.getClass());
 +    }
 +    // Canvas end - only look for entities to touch where there are some
++
++    // Canvas start - keep entity boxes together
++    private static final ClassValue<Boolean> MAY_BE_PUSHED = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            return canvas$declares(type, "isPushable") || canvas$declares(type, "isCollidable", boolean.class);
++        }
++    };
++    // Canvas end - keep entity boxes together
 +
 +    private static boolean canvas$declares(final Class<?> type, final String name, final Class<?>... parameterTypes) {
 +        for (Class<?> current = type; current != null && current != Entity.class; current = current.getSuperclass()) {
@@ -1233,7 +1256,7 @@
      }
  
      public @Nullable Component belowNameDisplay() {
-@@ -6469,7 +_,15 @@
+@@ -6469,7 +_,23 @@
          len = bb.maxZ - bb.minZ;
          if (len < 0) maxZ = minZ;
          if (len > 64) maxZ = minZ + 64.0;
@@ -1245,6 +1268,14 @@
 +        // Canvas start - keep entity boxes together
 +        if (this.canvas$boxes != null) {
 +            this.canvas$boxes.set(this.canvas$place, this.bb);
++            if (this.canvas$cells != io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE) {
++                final int cells = io.canvasmc.canvas.world.entities.CrowdedCells.of(this.bb);
++                if (cells != this.canvas$cells) {
++                    this.canvas$boxes.cells().count(this.canvas$cells, -1);
++                    this.canvas$boxes.cells().count(cells, 1);
++                    this.canvas$cells = cells;
++                }
++            }
 +        }
 +        // Canvas end - keep entity boxes together
          // CraftBukkit end

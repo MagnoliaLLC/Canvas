@@ -48,7 +48,7 @@
          ((ChunkSystemEntity)entity).moonrise$setChunkData(this.chunkData);
 +        // Canvas start - keep entity boxes together
 +        if (this.canvas$boxes == null) {
-+            this.canvas$boxes = new io.canvasmc.canvas.world.entities.EntityBoxes();
++            this.canvas$boxes = new io.canvasmc.canvas.world.entities.EntityBoxes(this.world.canvas$crowdedCells, this.chunkX, this.chunkZ);
 +        }
 +        entity.canvas$setBoxes(this.canvas$boxes);
 +        // Canvas end - keep entity boxes together
@@ -265,7 +265,7 @@
              }
  
              storage[size] = null;
-@@ -517,6 +_,140 @@
+@@ -517,6 +_,142 @@
              }
          }
  
@@ -318,13 +318,14 @@
 +                // Canvas start - keep entity boxes together
 +                final int[] places = list.canvas$places;
 +                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                final long columns = boxes.columnsOf(box);
 +                // Canvas end - keep entity boxes together
 +
 +                for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
 +                    final Entity entity = storage[i];
 +
 +                    // another item type never merges, so skip it before the predicate
-+                    if (entity == null || !boxes.intersects(places[i], box) // Canvas - keep entity boxes together
++                    if (entity == null || !boxes.intersects(places[i], box, columns) // Canvas - keep entity boxes together
 +                        || ((net.minecraft.world.entity.item.ItemEntity)entity).getItem().getItem() != item || !predicate.test(entity)) {
 +                        continue;
 +                    }
@@ -370,12 +371,13 @@
 +                // Canvas start - keep entity boxes together
 +                final int[] places = list.canvas$places;
 +                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                final long columns = boxes.columnsOf(box);
 +                // Canvas end - keep entity boxes together
 +
 +                for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
 +                    final Entity entity = storage[i];
 +
-+                    if (entity == null || !boxes.intersects(places[i], box) || entity == except) { // Canvas - keep entity boxes together
++                    if (entity == null || !boxes.intersects(places[i], box, columns) || entity == except) { // Canvas - keep entity boxes together
 +                        continue;
 +                    }
 +
@@ -406,37 +408,39 @@
          public void getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
              if (this.count == 0) {
                  return;
-@@ -539,11 +_,15 @@
+@@ -539,11 +_,16 @@
                  }
  
                  final Entity[] storage = list.storage;
 +                // Canvas start - keep entity boxes together
 +                final int[] places = list.canvas$places;
 +                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                final long columns = boxes.columnsOf(box);
 +                // Canvas end - keep entity boxes together
  
                  for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
                      final Entity entity = storage[i];
  
 -                    if (entity == null || entity == except || !entity.getBoundingBox().intersects(box)) {
-+                    if (entity == null || !boxes.intersects(places[i], box) || entity == except) { // Canvas - keep entity boxes together
++                    if (entity == null || !boxes.intersects(places[i], box, columns) || entity == except) { // Canvas - keep entity boxes together
                          continue;
                      }
  
-@@ -579,11 +_,15 @@
+@@ -579,11 +_,16 @@
                  }
  
                  final Entity[] storage = list.storage;
 +                // Canvas start - keep entity boxes together
 +                final int[] places = list.canvas$places;
 +                final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++                final long columns = boxes.columnsOf(box);
 +                // Canvas end - keep entity boxes together
  
                  for (int i = 0, len = Math.min(storage.length, list.size()); i < len; ++i) {
                      final Entity entity = storage[i];
  
 -                    if (entity == null || entity == except || !entity.getBoundingBox().intersects(box)) {
-+                    if (entity == null || !boxes.intersects(places[i], box) || entity == except) { // Canvas - keep entity boxes together
++                    if (entity == null || !boxes.intersects(places[i], box, columns) || entity == except) { // Canvas - keep entity boxes together
                          continue;
                      }
  
