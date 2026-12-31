@@ -1,5 +1,61 @@
 --- a/net/minecraft/world/level/chunk/ProtoChunk.java
 +++ b/net/minecraft/world/level/chunk/ProtoChunk.java
+@@ -63,7 +_,7 @@
+     public BlockState moonrise$getBlock(final int x, final int y, final int z) {
+         final int sectionY = (y >> 4) - this.minSection;
+ 
+-        final LevelChunkSection[] sections = this.sections;
++        final LevelChunkSection[] sections = this.getSections(); // Canvas - reduce chunk memory
+         if (sectionY < 0 || sectionY >= sections.length) {
+             return VOID_AIR_BLOCKSTATE;
+         }
+@@ -82,7 +_,7 @@
+     public FluidState moonrise$getFluid(final int x, final int y, final int z) {
+         final int sectionY = (y >> 4) - this.minSection;
+ 
+-        final LevelChunkSection[] sections = this.sections;
++        final LevelChunkSection[] sections = this.getSections(); // Canvas - reduce chunk memory
+         if (sectionY < 0 || sectionY >= sections.length) {
+             return AIR_FLUIDSTATE;
+         }
+@@ -97,6 +_,29 @@
+         return AIR_FLUIDSTATE;
+     }
+     // Paper end - get block chunk optimisation
++    // Canvas start - reduce chunk memory
++    // most chunks are only there for the structures that start in them, so the sections are only created once asked for
++    private volatile @Nullable PalettedContainerFactory canvas$missingSections;
++
++    @Override
++    public LevelChunkSection[] getSections() {
++        if (this.canvas$missingSections != null) {
++            synchronized (this.sections) {
++                final PalettedContainerFactory containerFactory = this.canvas$missingSections;
++                if (containerFactory != null) {
++                    this.canvas$createSections(containerFactory);
++                    this.canvas$missingSections = null;
++                }
++            }
++        }
++        return this.sections;
++    }
++
++    @Override
++    public LevelChunkSection @Nullable [] canvas$getCreatedSections() {
++        return this.canvas$missingSections == null ? this.getSections() : null;
++    }
++    // Canvas end - reduce chunk memory
+ 
+     public ProtoChunk(
+         final ChunkPos chunkPos,
+@@ -121,6 +_,7 @@
+         super(chunkPos, upgradeData, levelHeightAccessor, containerFactory, 0L, sections, blendingData);
+         this.blockTicks = blockTicks;
+         this.fluidTicks = fluidTicks;
++        this.canvas$missingSections = sections == null ? containerFactory : null; // Canvas - reduce chunk memory
+         // Paper start - get block chunk optimisation
+         this.minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection(levelHeightAccessor);
+         this.maxSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMaxSection(levelHeightAccessor);
 @@ -228,16 +_,19 @@
      @Override
      public void setBlockEntity(final BlockEntity blockEntity) {

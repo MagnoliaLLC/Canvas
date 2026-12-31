@@ -131,6 +131,91 @@
                          )
                          .orElseGet(containerFactory::createForBiomes);
                      sectionTag.getCompound("noise_biomes")
+@@ -284,14 +_,15 @@
+         final boolean hasSkyLight = world.dimensionType().hasSkyLight();
+         final int minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinLightSection(world);
+ 
+-        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] blockNibbles = ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.getFilledEmptyLight(world);
+-        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] skyNibbles = ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.getFilledEmptyLight(world);
+-
++        // Canvas start - reduce chunk memory
+         if (!this.lightCorrect) {
+-            ((ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk)ret).starlight$setBlockNibbles(blockNibbles);
+-            ((ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk)ret).starlight$setSkyNibbles(skyNibbles);
+             return ret;
+         }
++        // Canvas end - reduce chunk memory
++
++        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] blockNibbles = ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.getFilledEmptyLight(world);
++        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] skyNibbles = ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.getFilledEmptyLight(world);
++
+ 
+         try {
+             for (final SerializableChunkData.SectionData sectionData : this.sectionData) {
+@@ -370,6 +_,12 @@
+             }
+         }
+ 
++        // Canvas start - reduce chunk memory
++        if (canvas$isAsCreated(sections, containerFactory)) {
++            sections = null;
++        }
++        // Canvas end - reduce chunk memory
++
+         ChunkType chunkType = this.chunkStatus.getChunkType();
+         ChunkAccess chunk;
+         if (chunkType == ChunkType.LEVELCHUNK) {
+@@ -448,10 +_,23 @@
+         return this.loadStarlightLightData(level, protoChunk); // Paper - starlight
+     }
+ 
++    // Canvas start - reduce chunk memory
++    private static boolean canvas$isAsCreated(final LevelChunkSection[] sections, final PalettedContainerFactory containerFactory) {
++        for (final LevelChunkSection section : sections) {
++            if (section != null && (section.maybeHas(state -> state != containerFactory.defaultBlockState()) || section.getBiomes().maybeHas(biome -> biome != containerFactory.defaultBiome()))) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // Canvas end - reduce chunk memory
++
+     private static void logErrors(final ChunkPos pos, final int sectionY, final String message) {
+         LOGGER.error("Recoverable errors when loading section [{}, {}, {}]: {}", pos.x(), sectionY, pos.z(), message);
+     }
+ 
++    private static final LevelChunkSection[] CANVAS$NO_SECTIONS = new LevelChunkSection[0]; // Canvas - reduce chunk memory
++
+     public static SerializableChunkData copyOf(final ServerLevel level, final ChunkAccess chunk) {
+         if (!chunk.canBeSerialized()) {
+             throw new IllegalArgumentException("Chunk can't be serialized: " + chunk);
+@@ -466,17 +_,21 @@
+ 
+         final boolean copy = !ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder.DO_NOT_COPY_SAVED_DATA.get().booleanValue();
+ 
+-        final LevelChunkSection[] chunkSections = chunk.getSections();
+-        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] blockNibbles = ((ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk)chunk).starlight$getBlockNibbles();
+-        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] skyNibbles = ((ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk)chunk).starlight$getSkyNibbles();
++        // Canvas start - reduce chunk memory
++        // noise biomes are saved with the section they are in
++        final LevelChunkSection[] createdSections = chunk instanceof ProtoChunk proto && proto.getNoiseBiomeChunk() != null ? chunk.getSections() : chunk.canvas$getCreatedSections();
++        final LevelChunkSection[] chunkSections = createdSections == null ? CANVAS$NO_SECTIONS : createdSections;
++        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] blockNibbles = chunk.canvas$getCreatedBlockNibbles();
++        final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] skyNibbles = chunk.canvas$getCreatedSkyNibbles();
++        // Canvas end - reduce chunk memory
+ 
+         for (int lightSection = minLightSection; lightSection <= maxLightSection; ++lightSection) {
+             final int lightSectionIdx = lightSection - minLightSection;
+             final int blockSectionIdx = lightSection - minBlockSection;
+ 
+             final LevelChunkSection chunkSection = (blockSectionIdx >= 0 && blockSectionIdx < chunkSections.length) ? (copy ? chunkSections[blockSectionIdx].copy() : chunkSections[blockSectionIdx]) : null;
+-            final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.SaveState blockNibble = blockNibbles[lightSectionIdx].getSaveState();
+-            final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.SaveState skyNibble = skyNibbles[lightSectionIdx].getSaveState();
++            final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.SaveState blockNibble = blockNibbles == null ? null : blockNibbles[lightSectionIdx].getSaveState(); // Canvas - reduce chunk memory
++            final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.SaveState skyNibble = skyNibbles == null ? null : skyNibbles[lightSectionIdx].getSaveState(); // Canvas - reduce chunk memory
+ 
+             if (chunkSection == null && blockNibble == null && skyNibble == null) {
+                 continue;
 @@ -519,7 +_,7 @@
  
          for (Entry<Heightmap.Types, Heightmap> entry : chunk.getHeightmaps()) {
