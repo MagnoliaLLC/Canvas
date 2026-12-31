@@ -5,7 +5,7 @@ Subject: [PATCH] Track Viewers By Mask
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713cd51426b 100644
+index 89b020c2197166026300480d85dabd5a3ed5e54c..f1d1c2d6f199a886b3c4ed6e5f27c07c007fe85f 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 @@ -63,6 +63,115 @@ public final class NearbyPlayers {
@@ -208,13 +208,17 @@ index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713
  
          final ChunkPos chunk = player.chunkPosition();
          this.canvas$viewerSlots.view(player.canvas$viewerSlot, chunk.x(), chunk.z(), 0); // Canvas - track viewers by mask
-@@ -148,6 +305,13 @@ public final class NearbyPlayers {
+@@ -148,6 +305,17 @@ public final class NearbyPlayers {
          for (final TrackedPlayer tracker : players) {
              tracker.remove();
          }
 +        // Canvas start - track viewers by mask
-+        for (final TrackedChunk chunk : this.byChunk.values()) {
-+            chunk.canvas$viewers.holds(player.canvas$viewerSlot, false);
++        // its loader took back all it sent before this, unless it did so where the region of the player didn't notice
++        if (player.canvas$holdsUnknown || ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader() != null) {
++            player.canvas$holdsUnknown = false;
++            for (final TrackedChunk chunk : this.byChunk.values()) {
++                chunk.canvas$viewers.holds(player.canvas$viewerSlot, false);
++            }
 +        }
 +        this.canvas$viewerSlots.remove(player.canvas$viewerSlot);
 +        player.canvas$viewerSlots = null;
@@ -222,7 +226,7 @@ index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713
      }
  
      public void clear() {
-@@ -222,11 +386,15 @@ public final class NearbyPlayers {
+@@ -222,11 +390,15 @@ public final class NearbyPlayers {
          private final io.canvasmc.canvas.world.entities.NearbySlots canvas$near; // Canvas - keep nearby players by slot
          private long updateCount;
          private boolean canvas$removed; // Canvas - optimize entity tracker
@@ -239,7 +243,7 @@ index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713
          }
  
          public boolean isEmpty() {
-@@ -270,6 +438,11 @@ public final class NearbyPlayers {
+@@ -270,6 +442,11 @@ public final class NearbyPlayers {
  
          public void addPlayer(final ServerPlayer player, final NearbyMapType type) {
              ++this.updateCount;
@@ -251,7 +255,7 @@ index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713
  
              if (!this.canvas$near.add(type.ordinal(), player.canvas$viewerSlot)) { // Canvas - keep nearby players by slot
                  throw new IllegalStateException("Already contains player " + player);
-@@ -278,6 +451,11 @@ public final class NearbyPlayers {
+@@ -278,6 +455,11 @@ public final class NearbyPlayers {
  
          public void removePlayer(final ServerPlayer player, final NearbyMapType type) {
              ++this.updateCount;
@@ -264,7 +268,7 @@ index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713
              if (!this.canvas$near.remove(type.ordinal(), player.canvas$viewerSlot)) { // Canvas - keep nearby players by slot
                  throw new IllegalStateException("Does not contain player " + player);
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 34cfd491faa35ebb9b8415b53c1711911d0dc9ad..1b750bb295926cbdb39f904bb63f0fe8b6f426ab 100644
+index d76ccf6d57442864dec71717a72e9148d402bae9..87b368126ada98a814e0fec773417d41152ce7d6 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -492,9 +492,14 @@ public final class RegionizedPlayerChunkLoader {
@@ -283,7 +287,7 @@ index 34cfd491faa35ebb9b8415b53c1711911d0dc9ad..1b750bb295926cbdb39f904bb63f0fe8
 +                worldData.getNearbyPlayers().canvas$chunkSent(this.player, chunkKey); // Canvas - track viewers by mask
              } else {
                  this.canvas$viewer.wakeLater();
-             }
+                 this.player.canvas$holdsUnknown |= this.player.canvas$viewerSlots != null; // Canvas - track viewers by mask
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
 index 1f0143f18e75eb632ef96cfa2bcfc7b85dbeb045..097ce16e0d87466a0b304eb9e95a40c5edcc519a 100644
 --- a/net/minecraft/server/level/ChunkMap.java
@@ -708,15 +712,16 @@ index 1f0143f18e75eb632ef96cfa2bcfc7b85dbeb045..097ce16e0d87466a0b304eb9e95a40c5
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index f6ea4f5d6d16e198e3d40c8743cf8775bf5cc6c5..4c02c34a5332d9a649a856e577137e7cb1de4767 100644
+index 921da34b5443523d38f8a0c659fecfef0d07612f..11d05e5e837be232e6494668c9fd049fcd65f836 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -519,6 +519,42 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -549,6 +549,43 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.isRealPlayer;
      }
  
 +    // Canvas start - track viewers by mask
 +    public int canvas$viewerSlot = -1;
++    public boolean canvas$holdsUnknown;
 +    public io.canvasmc.canvas.world.entities.@Nullable ViewerSlots canvas$viewerSlots;
 +    // Canvas end - track viewers by mask
 +    public ca.spottedleaf.moonrise.common.misc.@Nullable PositionCountingAreaMap<ServerPlayer> canvas$countedIn; // Canvas - skip unchanged players in the chunk loader

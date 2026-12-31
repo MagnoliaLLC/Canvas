@@ -105,10 +105,10 @@ index 44371ce58da7ac6ef2ab50f7ccab7aa154876d32..89b020c2197166026300480d85dabd5a
                  type.addTo(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index cdc6ab76e0968aba4778e05a8c7f0740592d4648..34cfd491faa35ebb9b8415b53c1711911d0dc9ad 100644
+index cdc6ab76e0968aba4778e05a8c7f0740592d4648..d76ccf6d57442864dec71717a72e9148d402bae9 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -469,7 +469,37 @@ public final class RegionizedPlayerChunkLoader {
+@@ -469,7 +469,38 @@ public final class RegionizedPlayerChunkLoader {
          private boolean canGenerateChunks = true;
  
          private final ArrayDeque<ChunkHolderManager.TicketOperation<?, ?>> delayedTicketOps = new ArrayDeque<>();
@@ -141,6 +141,7 @@ index cdc6ab76e0968aba4778e05a8c7f0740592d4648..34cfd491faa35ebb9b8415b53c171191
 +                worldData.getNearbyPlayers().canvas$wakeChunk(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey));
 +            } else {
 +                this.canvas$viewer.wakeLater();
++                this.player.canvas$holdsUnknown |= this.player.canvas$viewerSlots != null; // Canvas - track viewers by mask
 +            }
 +        }
 +        // Canvas end - rest unchanged tracked entities
