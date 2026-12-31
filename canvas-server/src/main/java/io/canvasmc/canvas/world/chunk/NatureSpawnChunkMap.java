@@ -3,7 +3,8 @@ package io.canvasmc.canvas.world.chunk;
 import ca.spottedleaf.moonrise.common.list.ReferenceList;
 import com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -52,20 +53,20 @@ public class NatureSpawnChunkMap {
         return 1L << ((chunkZ & REGION_MASK) << REGION_SHIFT | chunkX & REGION_MASK);
     }
 
-    private final LongArrayList[] centersByRadius;
+    private final LongOpenHashSet[] centersByRadius;
     private final Long2LongOpenHashMap regionBitSets;
 
     public NatureSpawnChunkMap() {
-        this.centersByRadius = new LongArrayList[SIZE_RADIUS];
+        this.centersByRadius = new LongOpenHashSet[SIZE_RADIUS];
         for (int i = 0; i < SIZE_RADIUS; i++) {
-            this.centersByRadius[i] = new LongArrayList();
+            this.centersByRadius[i] = new LongOpenHashSet();
         }
         this.regionBitSets = new Long2LongOpenHashMap();
     }
 
     public void clear() {
-        for (LongArrayList chunkPosition : this.centersByRadius) {
-            chunkPosition.clear();
+        for (LongOpenHashSet centers : this.centersByRadius) {
+            centers.clear();
         }
         this.regionBitSets.clear();
     }
@@ -99,15 +100,10 @@ public class NatureSpawnChunkMap {
     }
 
     private void buildBy(int index) {
-        LongArrayList list = this.centersByRadius[index];
-        int centersSize = deduplicate(list);
-        if (centersSize == 0) {
-            return;
-        }
-        long[] centersRaw = list.elements();
-        for (int i = 0; i < centersSize; i++) {
-            final int centerX = ChunkPos.getX(centersRaw[i]);
-            final int centerZ = ChunkPos.getZ(centersRaw[i]);
+        for (final LongIterator centers = this.centersByRadius[index].iterator(); centers.hasNext(); ) {
+            final long center = centers.nextLong();
+            final int centerX = ChunkPos.getX(center);
+            final int centerZ = ChunkPos.getZ(center);
             final long[] near = NEAR[index][(centerZ & REGION_MASK) << REGION_SHIFT | centerX & REGION_MASK];
             for (int region = 0; region < near.length; region++) {
                 if (near[region] != 0L) {
@@ -116,25 +112,6 @@ public class NatureSpawnChunkMap {
                 }
             }
         }
-    }
-
-    private int deduplicate(LongArrayList list) {
-        int n = list.size();
-        if (n == 0) {
-            return 0;
-        }
-        list.unstableSort(null);
-        long[] centersRaw = list.elements();
-        int size = 0;
-        for (int i = 1; i < n; i++) {
-            long current = centersRaw[i];
-            long last = centersRaw[size];
-            if (current != last) {
-                size++;
-                centersRaw[size] = current;
-            }
-        }
-        return size + 1;
     }
 
     public void collectSpawningChunks(ReferenceList<LevelChunk> chunks, List<LevelChunk> out) {
