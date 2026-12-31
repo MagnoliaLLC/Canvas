@@ -498,10 +498,10 @@ index 37e317a4a94592b764bd1ea5d62006b6734da35c..8621817b0aed8e7de270d468980b1702
          // Canvas end - optimize flush calls with region threading
          // Folia end - region threading
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 187c2a40656046f99da0d6017fc511e524eb2675..074e24cc5e666a00a49dbae8f522dc49f7cce607 100644
+index 10a2b04bed7797a8c2bbd24dd9491d1a8f39182b..782906028b183e2e20a6b60a25c8edb1d4eb94d2 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1139,6 +1139,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1140,6 +1140,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              // Canvas end - calculate who sees whom on helper threads
          } finally {
              worldData.iteratingTrackerEntities = false; // Folia - region threading
@@ -509,7 +509,7 @@ index 187c2a40656046f99da0d6017fc511e524eb2675..074e24cc5e666a00a49dbae8f522dc49
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
      }
-@@ -1220,6 +1221,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1221,6 +1222,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
@@ -517,7 +517,7 @@ index 187c2a40656046f99da0d6017fc511e524eb2675..074e24cc5e666a00a49dbae8f522dc49
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
      }
-@@ -1903,6 +1905,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1904,6 +1906,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayers(final Packet<? super ClientGamePacketListener> packet) {
@@ -525,7 +525,7 @@ index 187c2a40656046f99da0d6017fc511e524eb2675..074e24cc5e666a00a49dbae8f522dc49
              for (ServerPlayerConnection connection : this.seenBy) {
                  connection.send(packet);
              }
-@@ -1910,12 +1913,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1911,12 +1914,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayersAndSelf(final Packet<? super ClientGamePacketListener> packet) {
