@@ -9,7 +9,9 @@ import io.netty.channel.ChannelOutboundHandler;
 import io.netty.channel.ChannelPipeline;
 import io.netty.util.concurrent.FastThreadLocal;
 import java.lang.invoke.VarHandle;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.CompressionEncoder;
 import net.minecraft.network.ConnectionProtocol;
@@ -39,6 +41,10 @@ public final class BroadcastWriter {
 
     // the pipeline's own iterator copies all of it first
     private static final VarHandle NEXT_CONTEXT = ConcurrentUtil.getVarHandle(contextType(), "next", contextType());
+
+    // those of the server's handlers seen so far, looked through as they are few
+    private static final int MOST_HANDLERS = 16;
+    private static volatile Class<?>[] serverHandlers = new Class<?>[0];
 
     private int[] runs = new int[128];
     private int runLength;
@@ -182,6 +188,27 @@ public final class BroadcastWriter {
         }
     }
 
+    private static boolean isServers(final Class<?> handler) {
+        for (final Class<?> known : serverHandlers) {
+            if (known == handler) {
+                return true;
+            }
+        }
+        if (!ServerClasses.owns(handler)) {
+            return false;
+        }
+
+        synchronized (BroadcastWriter.class) {
+            final Class<?>[] known = serverHandlers;
+            if (known.length < MOST_HANDLERS && handler.getClassLoader() == BroadcastWriter.class.getClassLoader() && !Arrays.asList(known).contains(handler)) {
+                final Class<?>[] more = Arrays.copyOf(known, known.length + 1);
+                more[known.length] = handler;
+                serverHandlers = more;
+            }
+        }
+        return true;
+    }
+
     // none behind the pipeline's tail, which isn't a handler of anybody's
     private static @Nullable ChannelHandlerContext nextOf(final ChannelHandlerContext context) {
         return (ChannelHandlerContext) NEXT_CONTEXT.getVolatile(context);
@@ -196,59 +223,76 @@ public final class BroadcastWriter {
      *     the handler in front of which they enter
      * @param framed
      *     whether they enter with their length
+     * @param passed
+     *     the handlers of the pipeline when the route was found
+     * @param encoder
+     *     the one of them that encodes
+     * @param compressor
+     *     the one of them that compresses
      */
-    public record Route(int threshold, @Nullable ChannelHandlerContext context, boolean framed) {
+    public record Route(
+        int threshold, @Nullable ChannelHandlerContext context, boolean framed, ChannelHandlerContext[] passed,
+        @Nullable ChannelHandlerContext encoder, @Nullable CompressionEncoder compressor
+    ) {
+        /**
+         * Gets if the pipeline has the handlers it had when the route was found, which is all the route depends on
+         *
+         * @param pipeline
+         *     the pipeline
+         *
+         * @return {@code true} if it does, {@code false} if the route is to be found again
+         */
+        public boolean leadsThrough(final ChannelPipeline pipeline) {
+            ChannelHandlerContext context = pipeline.firstContext();
+            for (final ChannelHandlerContext passed : this.passed) {
+                if (context != passed) {
+                    return false;
+                }
+                context = nextOf(context);
+            }
+            return (context == null || nextOf(context) == null) && (this.compressor == null || this.compressor.getThreshold() == this.threshold);
+        }
+
         /**
          * Finds the route through the pipeline as it is now
          *
          * @param pipeline
          *     the pipeline
-         * @param range
-         *     what is to be written
+         * @param threshold
+         *     the size connections compress from, which the bytes are written for
          *
          * @return the route
          */
-        public static Route of(final ChannelPipeline pipeline, final BroadcastLog.Range range) {
-            final int threshold = range.pages.threshold;
+        public static Route of(final ChannelPipeline pipeline, final int threshold) {
             ChannelHandlerContext prepender = null;
             CompressionEncoder compressor = null;
             ChannelHandlerContext encoder = null;
             boolean foreign = false;
             boolean foreignBehindEncoder = false;
+            final List<ChannelHandlerContext> passed = new ArrayList<>();
             for (ChannelHandlerContext context = pipeline.firstContext(), next; context != null && (next = nextOf(context)) != null; context = next) {
+                passed.add(context);
                 final ChannelHandler handler = context.handler();
                 if (handler.getClass() == Varint21LengthFieldPrepender.class) {
                     prepender = context;
-                    foreign = false;
                 } else if (handler.getClass() == CompressionEncoder.class) {
                     compressor = (CompressionEncoder) handler;
                 } else if (handler.getClass() == PacketEncoder.class) {
                     encoder = context;
                     foreignBehindEncoder = foreign;
                     foreign = false;
-                } else if (handler instanceof ChannelOutboundHandler && !ServerClasses.owns(handler.getClass())) {
+                } else if (prepender != null && handler instanceof ChannelOutboundHandler && !isServers(handler.getClass())) {
                     foreign = true;
                 }
             }
 
             if (foreign || prepender == null || encoder == null || ((PacketEncoder<?>) encoder.handler()).canvas$protocol() != ConnectionProtocol.PLAY) {
-                return new Route(threshold, null, false);
+                return new Route(threshold, null, false, passed.toArray(new ChannelHandlerContext[0]), encoder, compressor);
             }
 
             final boolean sameFrames = threshold >= 0 ? compressor != null && compressor.getThreshold() == threshold : compressor == null;
-            return foreignBehindEncoder || !sameFrames ? new Route(threshold, encoder, false) : new Route(threshold, prepender, true);
-        }
-
-        /**
-         * Whether the range can take the route
-         *
-         * @param range
-         *     what is to be written
-         *
-         * @return {@code true} if it can, {@code false} otherwise
-         */
-        public boolean fits(final BroadcastLog.Range range) {
-            return this.threshold == range.pages.threshold;
+            final boolean framed = !foreignBehindEncoder && sameFrames;
+            return new Route(threshold, framed ? prepender : encoder, framed, passed.toArray(new ChannelHandlerContext[0]), encoder, compressor);
         }
     }
 }

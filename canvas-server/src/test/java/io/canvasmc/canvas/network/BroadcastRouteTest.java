@@ -1,9 +1,9 @@
 package io.canvasmc.canvas.network;
 
-import io.canvasmc.canvas.world.entities.ViewerSlots;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelPipeline;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.CompressionEncoder;
@@ -35,8 +35,7 @@ public class BroadcastRouteTest {
     }
 
     private static BroadcastWriter.Route route(final int threshold, final ChannelHandler... handlers) {
-        final BroadcastLog.Pages pages = new BroadcastLog.Pages(new BroadcastLog(new ViewerSlots()), Thread.currentThread(), 1, threshold);
-        return BroadcastWriter.Route.of(new EmbeddedChannel(handlers).pipeline(), new BroadcastLog.Range(pages, null, 0, 0));
+        return BroadcastWriter.Route.of(new EmbeddedChannel(handlers).pipeline(), threshold);
     }
 
     @Test
@@ -69,5 +68,40 @@ public class BroadcastRouteTest {
         assertNull(route(-1, this.prepender, encoder(), new ChannelDuplexHandler()).context());
         assertNull(route(-1, encoder()).context());
         assertNull(route(-1).context());
+    }
+
+    @Test
+    public void isTheSameWhileTheHandlersAre() {
+        final CompressionEncoder compressor = new CompressionEncoder(THRESHOLD);
+        final ChannelPipeline pipeline = new EmbeddedChannel(this.prepender, compressor, encoder()).pipeline();
+        final BroadcastWriter.Route route = BroadcastWriter.Route.of(pipeline, THRESHOLD);
+        assertTrue(route.leadsThrough(pipeline));
+
+        pipeline.addLast("listener", new ChannelInboundHandlerAdapter());
+        assertFalse(route.leadsThrough(pipeline));
+        pipeline.remove("listener");
+        assertTrue(route.leadsThrough(pipeline));
+        pipeline.addFirst("listener", new ChannelInboundHandlerAdapter());
+        assertFalse(route.leadsThrough(pipeline));
+        pipeline.remove("listener");
+
+        compressor.setThreshold(THRESHOLD + 1);
+        assertFalse(route.leadsThrough(pipeline));
+        compressor.setThreshold(THRESHOLD);
+        assertTrue(route.leadsThrough(pipeline));
+
+        pipeline.replace(PacketEncoder.class, "encoder", encoder());
+        assertFalse(route.leadsThrough(pipeline));
+        pipeline.removeLast();
+        assertFalse(route.leadsThrough(pipeline));
+    }
+
+    @Test
+    public void isTheSameWhileThereAreNoHandlers() {
+        final ChannelPipeline pipeline = new EmbeddedChannel().pipeline();
+        final BroadcastWriter.Route route = BroadcastWriter.Route.of(pipeline, THRESHOLD);
+        assertTrue(route.leadsThrough(pipeline));
+        pipeline.addLast(new ChannelInboundHandlerAdapter());
+        assertFalse(route.leadsThrough(pipeline));
     }
 }

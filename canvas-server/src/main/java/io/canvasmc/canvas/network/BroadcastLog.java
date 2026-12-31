@@ -462,6 +462,15 @@ public final class BroadcastLog {
         }
 
         /**
+         * Gets the size connections compress from, which the range is written for
+         *
+         * @return the size, negative where they don't
+         */
+        public int threshold() {
+            return this.pages.threshold;
+        }
+
+        /**
          * Gets if the range gets no more, so that it can be written
          *
          * @return {@code true} if it doesn't, {@code false} if it still may

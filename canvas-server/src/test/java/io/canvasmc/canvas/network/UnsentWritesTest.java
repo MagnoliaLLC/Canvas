@@ -112,7 +112,7 @@ public class UnsentWritesTest {
     private void broadcast(final BroadcastLog.Pages pages, final int slot, final int from) {
         final BroadcastLog.Range range = new BroadcastLog.Range(pages, this.connection, slot, from);
         final int[] next = {from};
-        final BroadcastWriter.Route route = BroadcastWriter.Route.of(this.channel.pipeline(), range);
+        final BroadcastWriter.Route route = BroadcastWriter.Route.of(this.channel.pipeline(), range.threshold());
         assertTrue(route.framed());
         BroadcastWriter.write(range, route, _ -> {
             this.expect(pages, slot, next, true);
@@ -232,7 +232,7 @@ public class UnsentWritesTest {
         final EmbeddedChannel full = new EmbeddedChannel(handlers());
         full.config().setAllocator(new FullAllocator());
         final BroadcastLog.Range failing = new BroadcastLog.Range(pages(new Random(4L), ENTRIES), this.connection, 5, 0);
-        final BroadcastWriter.Route route = BroadcastWriter.Route.of(full.pipeline(), failing);
+        final BroadcastWriter.Route route = BroadcastWriter.Route.of(full.pipeline(), failing.threshold());
         assertThrows(OutOfMemoryError.class, () -> BroadcastWriter.write(failing, route, _ -> {
         }));
 
