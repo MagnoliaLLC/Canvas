@@ -1,5 +1,26 @@
 --- a/net/minecraft/world/entity/item/ItemEntity.java
 +++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -143,6 +_,20 @@
+ 
+     @Override
+     public void tick() {
++        // Canvas start - skip ticks of undisturbed items
++        if (this.canvas$settled) {
++            if (this.canvas$staysSettled()) {
++                if (this.pickupDelay > 0 && this.pickupDelay != INFINITE_PICKUP_DELAY) {
++                    this.pickupDelay--;
++                }
++                if (this.age != INFINITE_LIFETIME) {
++                    this.age++;
++                }
++                return;
++            }
++            this.canvas$settled = false;
++        }
++        // Canvas end - skip ticks of undisturbed items
+         if (this.getItem().isEmpty()) {
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+         } else {
 @@ -155,26 +_,28 @@
              this.yo = this.getY();
              this.zo = this.getZ();
@@ -47,10 +68,59 @@
              if (this.tickCount % rate == 0 && !this.level().isClientSide() && this.isMergable()) {
                  this.mergeWithNeighbours();
              }
-@@ -228,6 +_,138 @@
+@@ -215,6 +_,7 @@
+                     this.needsSync = true;
+                 }
+             }
++            this.canvas$settled = resting && this.canvas$settles(); // Canvas - skip ticks of undisturbed items
+ 
+             if (!this.level().isClientSide() && this.age >= this.despawnRate) { // Spigot // Paper - Alternative item-despawn-rate
+                 // CraftBukkit start - fire ItemDespawnEvent
+@@ -228,6 +_,179 @@
          }
      }
  
++    // Canvas start - skip ticks of undisturbed items
++    // where it was then, compared by identity as each move makes others
++    private net.minecraft.world.phys.@Nullable AABB canvas$settledBox;
++    private long canvas$settledSections;
++    private long canvas$settledChunks;
++    private boolean canvas$settled; // a tick changed nothing but its age, as the next does if it still finds the same
++
++    private boolean canvas$settles() {
++        if (this.getClass() != ItemEntity.class
++            || !this.position().equals(this.canvas$restPosition)
++            || !this.getDeltaMovement().equals(this.canvas$restMovement)
++            || !Boolean.TRUE.equals(this.canvas$restInsideEffectFree)
++            || !this.canvas$isUndisturbed()
++            || this.hasMovedHorizontallyRecently()
++            || io.canvasmc.canvas.world.block.StepEffects.mayHave(this.level().getBlockState(this.getOnPosLegacy()).getBlock())) {
++            return false;
++        }
++        final net.minecraft.world.phys.AABB box = this.getBoundingBox();
++        this.canvas$restPosition = this.position();
++        this.canvas$restMovement = this.getDeltaMovement();
++        this.canvas$settledBox = box;
++        this.canvas$settledSections = io.canvasmc.canvas.world.chunk.SectionChanges.sectionsAround(box);
++        this.canvas$settledChunks = io.canvasmc.canvas.world.chunk.RareChunks.chunksAround(box);
++        return true;
++    }
++
++    // merging and despawning are left to a whole tick
++    private boolean canvas$staysSettled() {
++        return this.tickCount % 40 != 0
++            && this.age < this.despawnRate - 1
++            && this.position() == this.canvas$restPosition
++            && this.getDeltaMovement() == this.canvas$restMovement
++            && this.getBoundingBox() == this.canvas$settledBox
++            && this.canvas$isUndisturbed()
++            && !this.getItem().isEmpty()
++            && this.level().canvas$sectionChanges.in(this.canvas$settledSections) == this.canvas$restChanges
++            && ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this.level()).moonrise$getEntityLookup().canvas$hardColliding.noneIn(this.canvas$settledChunks)
++            && this.level().getWorldBorder().getDistanceToBorder(this) > 2.0;
++    }
++    // Canvas end - skip ticks of undisturbed items
++
 +    // Canvas start - optimize resting items
 +    // while these hold and nothing collides, the item's fall and move change nothing
 +    private @Nullable Vec3 canvas$restPosition;
@@ -246,7 +316,7 @@
      @Override
      protected boolean shouldPlayLavaHurtSound() {
          return this.health <= 0 || this.tickCount % 10 == 0;
-@@ -525,9 +_,21 @@
+@@ -525,9 +_,22 @@
          return entity;
      }
  
@@ -265,6 +335,7 @@
 +        if (DATA_ITEM.equals(accessor)) {
 +            this.canvas$item = this.getEntityData().get(DATA_ITEM);
 +        }
++        this.canvas$settled = false; // Canvas - skip ticks of undisturbed items
 +    }
 +    // Canvas end - optimize synced data reads
  

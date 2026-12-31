@@ -982,7 +982,7 @@
          boolean inAnyFluid = this.fluidInteraction.update(this, !this.isPushedByFluid());
          if (!this.firstTick) {
              this.fluidInteraction.forEnteredFluids(this::onEnterFluid);
-@@ -2325,10 +_,35 @@
+@@ -2325,10 +_,52 @@
              this.fluidInteraction.applyCurrentsTo(this);
          }
          if (!isInLava()) this.lastLavaContact = null; // Paper - update last laval contact field
@@ -994,6 +994,23 @@
          return inAnyFluid;
      }
  
++    // Canvas start - skip ticks of undisturbed items
++    // its next base tick changes nothing if it doesn't move and the blocks around stay the same
++    protected final boolean canvas$isUndisturbed() {
++        return this.canvas$dry
++            && this.onGround
++            && !this.noPhysics
++            && !this.firstTick
++            && this.vehicle == null
++            && this.boardingCooldown <= 0
++            && this.remainingFireTicks == 0
++            && this.fallDistance == 0.0
++            && !this.isInPowderSnow
++            && this.visualFire != net.kyori.adventure.util.TriState.TRUE
++            && this.despawnTime < 0;
++    }
++    // Canvas end - skip ticks of undisturbed items
++
 +    // Canvas start - only read blocks at rest again once they changed
 +    protected boolean canvas$dry; // the last look found no fluid, and none was touched since
 +    // where it was then, compared by identity as each move makes another one

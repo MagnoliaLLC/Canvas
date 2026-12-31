@@ -66,6 +66,36 @@ public final class RareChunks {
     }
 
     /**
+     * Gets which chunks a search for entities in the box looks through
+     *
+     * @param box
+     *     the box, at most 28 blocks wide
+     *
+     * @return the chunks in one number
+     */
+    public static long chunksAround(final AABB box) {
+        final long minX = Mth.floor(box.minX) - 2 >> 4;
+        final long minZ = Mth.floor(box.minZ) - 2 >> 4;
+        final long moreX = (Mth.floor(box.maxX) + 2 >> 4) - minX;
+        final long moreZ = (Mth.floor(box.maxZ) + 2 >> 4) - minZ;
+        return minX & 0x3FFFFFFF | (minZ & 0x3FFFFFFF) << 30 | moreX << 60 | moreZ << 62;
+    }
+
+    /**
+     * Gets if the chunks hold none
+     *
+     * @param chunks
+     *     what {@link #chunksAround(AABB)} gave
+     *
+     * @return {@code true} if none of them holds any, {@code false} if one of them may
+     */
+    public boolean noneIn(final long chunks) {
+        final int minX = (int) chunks << 2 >> 2;
+        final int minZ = (int) (chunks >>> 30) << 2 >> 2;
+        return this.noneIn(minX, minZ, minX + ((int) (chunks >>> 60) & 0x3), minZ + (int) (chunks >>> 62));
+    }
+
+    /**
      * Gets if a search for entities in the box finds none, whatever its height
      *
      * @param box
