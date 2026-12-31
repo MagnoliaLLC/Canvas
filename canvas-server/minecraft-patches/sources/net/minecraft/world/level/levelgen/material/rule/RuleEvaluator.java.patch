@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/RuleEvaluator.java
++++ b/net/minecraft/world/level/levelgen/material/rule/RuleEvaluator.java
+@@ -5,5 +_,7 @@
+ 
+ @FunctionalInterface
+ public interface RuleEvaluator {
++    RuleEvaluator CANVAS$ALWAYS_NULL = (blockX, blockY, blockZ) -> null; // Canvas - optimize surface rules
++
+     @Nullable BlockState tryApply(int blockX, int blockY, int blockZ);
+ }

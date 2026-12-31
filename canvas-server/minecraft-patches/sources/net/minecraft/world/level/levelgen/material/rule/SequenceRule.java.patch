@@ -1,0 +1,65 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/SequenceRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/SequenceRule.java
+@@ -22,21 +_,51 @@
+             return this.sequence.getFirst().compile(context);
+         }
+ 
+-        RuleEvaluator[] sequence = new RuleEvaluator[this.sequence.size()];
+-
+-        for (int i = 0; i < sequence.length; i++) {
+-            sequence[i] = this.sequence.get(i).compile(context);
+-        }
+-
+-        return (blockX, blockY, blockZ) -> {
+-            for (RuleEvaluator rule : sequence) {
+-                BlockState state = rule.tryApply(blockX, blockY, blockZ);
++        // Canvas start - optimize surface rules
++        final java.util.ArrayList<RuleEvaluator> flat = new java.util.ArrayList<>(this.sequence.size());
++
++        for (int i = 0, len = this.sequence.size(); i < len; ++i) {
++            final RuleEvaluator evaluator = this.sequence.get(i).compile(context);
++            if (evaluator == RuleEvaluator.CANVAS$ALWAYS_NULL) {
++                continue;
++            }
++            if (evaluator instanceof CanvasSequence nested) {
++                for (final RuleEvaluator child : nested.sequence) {
++                    flat.add(child);
++                }
++                if (!flat.isEmpty() && flat.getLast() instanceof BlockRule blockRule && blockRule.resultState() != null) {
++                    break;
++                }
++                continue;
++            }
++            flat.add(evaluator);
++            if (evaluator instanceof BlockRule blockRule && blockRule.resultState() != null) {
++                break;
++            }
++        }
++
++        if (flat.isEmpty()) {
++            return RuleEvaluator.CANVAS$ALWAYS_NULL;
++        }
++        if (flat.size() == 1) {
++            return flat.getFirst();
++        }
++
++        return new CanvasSequence(flat.toArray(RuleEvaluator[]::new));
++    }
++
++    private record CanvasSequence(RuleEvaluator[] sequence) implements RuleEvaluator {
++        @Override
++        public @org.jspecify.annotations.Nullable BlockState tryApply(final int blockX, final int blockY, final int blockZ) {
++            final RuleEvaluator[] sequence = this.sequence;
++            for (int i = 0, len = sequence.length; i < len; ++i) {
++                final BlockState state = sequence[i].tryApply(blockX, blockY, blockZ);
+                 if (state != null) {
+                     return state;
+                 }
+             }
+-
+             return null;
+-        };
++        }
+     }
++    // Canvas end - optimize surface rules
+ }

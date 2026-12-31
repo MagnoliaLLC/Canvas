@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/NotCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/NotCondition.java
+@@ -17,6 +_,14 @@
+     @Override
+     public ConditionEvaluator compile(final MaterialRuleContext context) {
+         ConditionEvaluator target = this.target.compile(context);
++        // Canvas start - optimize surface rules
++        if (target == ConditionEvaluator.CANVAS$ALWAYS_TRUE) {
++            return ConditionEvaluator.CANVAS$ALWAYS_FALSE;
++        }
++        if (target == ConditionEvaluator.CANVAS$ALWAYS_FALSE) {
++            return ConditionEvaluator.CANVAS$ALWAYS_TRUE;
++        }
++        // Canvas end - optimize surface rules
+         return () -> !target.test();
+     }
+ }

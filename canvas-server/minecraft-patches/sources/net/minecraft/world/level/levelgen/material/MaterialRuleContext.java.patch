@@ -1,0 +1,64 @@
+--- a/net/minecraft/world/level/levelgen/material/MaterialRuleContext.java
++++ b/net/minecraft/world/level/levelgen/material/MaterialRuleContext.java
+@@ -292,7 +_,7 @@
+     public abstract static class LazyXZCondition implements ConditionEvaluator {
+         protected final MaterialRuleContext context;
+         private long lastUpdate;
+-        private @Nullable Boolean result;
++        private boolean result; // Canvas - optimize surface rules
+ 
+         protected LazyXZCondition(final MaterialRuleContext context) {
+             this.context = context;
+@@ -302,17 +_,13 @@
+         @Override
+         public boolean test() {
+             long lastContextUpdate = this.context.lastUpdateXZ;
+-            if (lastContextUpdate == this.lastUpdate) {
+-                if (this.result == null) {
+-                    throw new IllegalStateException("Update triggered but the result is null");
+-                } else {
+-                    return this.result;
+-                }
+-            } else {
++            // Canvas start - optimize surface rules
++            if (lastContextUpdate != this.lastUpdate) {
+                 this.lastUpdate = lastContextUpdate;
+                 this.result = this.compute();
+-                return this.result;
+             }
++            return this.result;
++            // Canvas end - optimize surface rules
+         }
+ 
+         protected abstract boolean compute();
+@@ -321,7 +_,7 @@
+     public abstract static class LazyYCondition implements ConditionEvaluator {
+         protected final MaterialRuleContext context;
+         private long lastUpdate;
+-        private @Nullable Boolean result;
++        private boolean result; // Canvas - optimize surface rules
+ 
+         protected LazyYCondition(final MaterialRuleContext context) {
+             this.context = context;
+@@ -331,17 +_,13 @@
+         @Override
+         public boolean test() {
+             long lastContextUpdate = this.context.lastUpdateY;
+-            if (lastContextUpdate == this.lastUpdate) {
+-                if (this.result == null) {
+-                    throw new IllegalStateException("Update triggered but the result is null");
+-                } else {
+-                    return this.result;
+-                }
+-            } else {
++            // Canvas start - optimize surface rules
++            if (lastContextUpdate != this.lastUpdate) {
+                 this.lastUpdate = lastContextUpdate;
+                 this.result = this.compute();
+-                return this.result;
+             }
++            return this.result;
++            // Canvas end - optimize surface rules
+         }
+ 
+         protected abstract boolean compute();

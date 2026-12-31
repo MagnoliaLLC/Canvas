@@ -1,0 +1,45 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/ConditionRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/ConditionRule.java
+@@ -23,7 +_,40 @@
+     @Override
+     public RuleEvaluator compile(final MaterialRuleContext context) {
+         ConditionEvaluator ifTrue = this.ifTrue.compile(context);
++        // Canvas start - optimize surface rules
++        if (ifTrue == ConditionEvaluator.CANVAS$ALWAYS_FALSE) {
++            return RuleEvaluator.CANVAS$ALWAYS_NULL;
++        }
++
+         RuleEvaluator thenRun = this.thenRun.compile(context);
+-        return (blockX, blockY, blockZ) -> !ifTrue.test() ? null : thenRun.tryApply(blockX, blockY, blockZ);
+-    }
++        if (thenRun == RuleEvaluator.CANVAS$ALWAYS_NULL) {
++            return RuleEvaluator.CANVAS$ALWAYS_NULL;
++        }
++        if (ifTrue == ConditionEvaluator.CANVAS$ALWAYS_TRUE) {
++            return thenRun;
++        }
++
++        if (thenRun instanceof CanvasCondition nested) {
++            final ConditionEvaluator[] conditions = new ConditionEvaluator[nested.conditions.length + 1];
++            conditions[0] = ifTrue;
++            System.arraycopy(nested.conditions, 0, conditions, 1, nested.conditions.length);
++            return new CanvasCondition(conditions, nested.thenRun);
++        }
++
++        return new CanvasCondition(new ConditionEvaluator[]{ifTrue}, thenRun);
++    }
++
++    private record CanvasCondition(ConditionEvaluator[] conditions, RuleEvaluator thenRun) implements RuleEvaluator {
++        @Override
++        public net.minecraft.world.level.block.state.@org.jspecify.annotations.Nullable BlockState tryApply(final int blockX, final int blockY, final int blockZ) {
++            final ConditionEvaluator[] conditions = this.conditions;
++            for (int i = 0, len = conditions.length; i < len; ++i) {
++                if (!conditions[i].test()) {
++                    return null;
++                }
++            }
++            return this.thenRun.tryApply(blockX, blockY, blockZ);
++        }
++    }
++    // Canvas end - optimize surface rules
+ }

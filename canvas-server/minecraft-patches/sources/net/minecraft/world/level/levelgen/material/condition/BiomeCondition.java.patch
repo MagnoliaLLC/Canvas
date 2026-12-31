@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/BiomeCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/BiomeCondition.java
+@@ -25,11 +_,11 @@
+         Set<Holder<Biome>> possibleBiomes = ruleContext.possibleBiomes();
+         if (possibleBiomes != null) {
+             if (this.canNeverMatch(possibleBiomes)) {
+-                return () -> false;
++                return ConditionEvaluator.CANVAS$ALWAYS_FALSE; // Canvas - optimize surface rules
+             }
+ 
+             if (this.willAlwaysMatch(possibleBiomes)) {
+-                return () -> true;
++                return ConditionEvaluator.CANVAS$ALWAYS_TRUE; // Canvas - optimize surface rules
+             }
+         }
+ 

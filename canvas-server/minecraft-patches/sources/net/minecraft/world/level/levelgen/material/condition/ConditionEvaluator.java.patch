@@ -1,0 +1,13 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/ConditionEvaluator.java
++++ b/net/minecraft/world/level/levelgen/material/condition/ConditionEvaluator.java
+@@ -2,5 +_,10 @@
+ 
+ @FunctionalInterface
+ public interface ConditionEvaluator {
++    // Canvas start - optimize surface rules
++    ConditionEvaluator CANVAS$ALWAYS_TRUE = () -> true;
++    ConditionEvaluator CANVAS$ALWAYS_FALSE = () -> false;
++    // Canvas end - optimize surface rules
++
+     boolean test();
+ }
