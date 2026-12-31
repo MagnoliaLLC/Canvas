@@ -89,16 +89,14 @@
          return playerQuitEvent.quitMessage(); // Paper - Adventure
      }
  
-@@ -820,6 +_,20 @@
+@@ -820,6 +_,18 @@
      }
  
      public void tick() {
 +        // Canvas start - optimize playerlist tick
 +        if (io.canvasmc.canvas.GlobalConfiguration.getInstance().networking.alternativePlayerListTick) {
-+            final PlayerListBucket bucket = this.canvas$infoBuckets[this.sendAllPlayerInfoIn];
-+
-+            if (bucket != null) {
-+                bucket.tick(this.players.toArray(new ServerPlayer[0]));
++            if (this.sendAllPlayerInfoIn % CANVAS$INFO_BUCKETS_AT_ONCE == 0) {
++                this.canvas$sendLatencies(this.sendAllPlayerInfoIn);
 +            }
 +
 +            if (++this.sendAllPlayerInfoIn >= SEND_PLAYER_INFO_INTERVAL) {
@@ -110,7 +108,7 @@
          if (++this.sendAllPlayerInfoIn > 600) {
              // CraftBukkit start
              // Folia start - region threading
-@@ -833,6 +_,79 @@
+@@ -833,6 +_,97 @@
              this.sendAllPlayerInfoIn = 0;
          }
      }
@@ -157,17 +155,35 @@
 +        }
 +    }
 +
-+    private record PlayerListBucket(ServerPlayer[] bucket) {
-+        public void tick(ServerPlayer[] allPlayers) {
-+            // everyone is read once, and who sees everyone is sent the same packet
-+            final ClientboundPlayerInfoUpdatePacket everyone = new ClientboundPlayerInfoUpdatePacket(
-+                EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY), java.util.Arrays.asList(allPlayers)
-+            );
-+            boolean shownByDefault = true;
-+            for (final ServerPlayer player : allPlayers) {
-+                shownByDefault &= player.visibleByDefault;
++    // several buckets share a packet, as writing it for one costs as much as for all of them
++    private static final int CANVAS$INFO_BUCKETS_AT_ONCE = 10;
++
++    private void canvas$sendLatencies(final int firstBucket) {
++        ServerPlayer[] allPlayers = null;
++        ClientboundPlayerInfoUpdatePacket everyone = null;
++        boolean shownByDefault = true;
++        for (int index = firstBucket; index < Math.min(firstBucket + CANVAS$INFO_BUCKETS_AT_ONCE, SEND_PLAYER_INFO_INTERVAL); ++index) {
++            final PlayerListBucket bucket = this.canvas$infoBuckets[index];
++            if (bucket == null) {
++                continue;
 +            }
 +
++            if (everyone == null) {
++                // everyone is read once, and who sees everyone is sent the same packet
++                allPlayers = this.players.toArray(new ServerPlayer[0]);
++                everyone = new ClientboundPlayerInfoUpdatePacket(
++                    EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY), java.util.Arrays.asList(allPlayers)
++                ).canvas$forMany();
++                for (final ServerPlayer player : allPlayers) {
++                    shownByDefault &= player.visibleByDefault;
++                }
++            }
++            bucket.send(allPlayers, everyone, shownByDefault);
++        }
++    }
++
++    private record PlayerListBucket(ServerPlayer[] bucket) {
++        public void send(final ServerPlayer[] allPlayers, final ClientboundPlayerInfoUpdatePacket everyone, final boolean shownByDefault) {
 +            for (int i = bucket.length - 1; i >= 0; i--) {
 +                final ServerPlayer target = bucket[i];
 +                final org.bukkit.craftbukkit.entity.CraftPlayer viewer = target.getBukkitEntity();

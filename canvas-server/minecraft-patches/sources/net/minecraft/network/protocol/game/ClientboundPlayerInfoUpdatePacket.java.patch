@@ -1,0 +1,23 @@
+--- a/net/minecraft/network/protocol/game/ClientboundPlayerInfoUpdatePacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundPlayerInfoUpdatePacket.java
+@@ -51,6 +_,20 @@
+         this.entries = List.of(entry);
+     }
+     // Paper end - Add Listing API for Player
++    // Canvas start - optimize playerlist tick
++    private io.canvasmc.canvas.network.@Nullable PacketFrame canvas$frame;
++
++    // before it is sent to the first
++    public ClientboundPlayerInfoUpdatePacket canvas$forMany() {
++        this.canvas$frame = new io.canvasmc.canvas.network.PacketFrame(this);
++        return this;
++    }
++
++    @Override
++    public io.canvasmc.canvas.network.@Nullable PacketFrame canvas$frame() {
++        return this.canvas$frame;
++    }
++    // Canvas end - optimize playerlist tick
+ 
+     public static ClientboundPlayerInfoUpdatePacket createPlayerInitializing(final Collection<ServerPlayer> players) {
+         EnumSet<ClientboundPlayerInfoUpdatePacket.Action> actions = EnumSet.of(

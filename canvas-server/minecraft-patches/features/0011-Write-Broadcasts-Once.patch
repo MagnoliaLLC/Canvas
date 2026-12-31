@@ -565,10 +565,10 @@ index 88a86cac959750b591ceb5d3b4f58c083668b60f..522d55f8a8690846e2777598e6fd47bb
          if (this.canvas$isFlushedLater()) {
              this.canvas$flushedWith = null;
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 2b7f58c2e290d04e28c742f8eee1297ad6ce72c0..fa5b1259cd4d615584c765417d6967194f9193ad 100644
+index 99b89236d12050350d62f40e98d02a4ff7518eed..de8c29fae4d1288286b6379f56cdd0cbaa23c38c 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -1156,6 +1156,7 @@ public abstract class PlayerList {
+@@ -1172,6 +1172,7 @@ public abstract class PlayerList {
          final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - optimize
          final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world.dimension() == dimension && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(worldData.world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4); // Canvas - optimize
          final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID())); // Canvas - optimize
