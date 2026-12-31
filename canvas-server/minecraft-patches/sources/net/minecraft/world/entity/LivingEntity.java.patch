@@ -529,6 +529,15 @@
              && this.isAlive()
              && !this.isSpectator()
              && this.collides // Paper - setCollidable API
+@@ -4150,7 +_,7 @@
+     // CraftBukkit start - collidable API
+     @Override
+     public boolean canCollideWithBukkit(Entity entity) {
+-        return this.isPushable() && this.collides != this.collidableExemptions.contains(entity.getUUID());
++        return this.isPushable() && this.collides != (!this.collidableExemptions.isEmpty() && this.collidableExemptions.contains(entity.getUUID())); // Canvas - optimize entity pushing
+     }
+     // CraftBukkit end
+ 
 @@ -4203,11 +_,11 @@
      public abstract HumanoidArm getMainArm();
  
