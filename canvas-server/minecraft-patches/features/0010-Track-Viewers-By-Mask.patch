@@ -266,10 +266,10 @@ index 49266c3ddff9f76cf2095f8a605678c8dfe2150b..3ad5933e1fa64002732340ec8bed58ff
              if (!this.canvas$near.remove(type.ordinal(), player.canvas$viewerSlot)) { // Canvas - keep nearby players by slot
                  throw new IllegalStateException("Does not contain player " + player);
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 6a407d3a41fcfd29b39ec63683ab9fe46238c9b2..c10684302589be52e4a994ef8c62e8424ed0b282 100644
+index d70fbde6ae98f1eb0bc881f49454db2848baba2e..0f7c80ecef2ebb07d43896d95923d38a5f388afb 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -492,9 +492,14 @@ public final class RegionizedPlayerChunkLoader {
+@@ -503,9 +503,14 @@ public final class RegionizedPlayerChunkLoader {
          };
  
          private void canvas$wakeChunk(final long chunkKey) {

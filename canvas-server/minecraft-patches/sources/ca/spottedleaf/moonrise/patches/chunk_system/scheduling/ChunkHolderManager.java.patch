@@ -33,15 +33,6 @@
                  }
              } finally {
                  this.ticketLockArea.unlock(ticketLock);
-@@ -665,7 +_,7 @@
-     }
- 
-     private static int getTicketLevelAt(final TicketSet tickets) {
--        return !tickets.isEmpty() ? tickets.first().getTicketLevel() : MAX_TICKET_LEVEL + 1;
-+        return !tickets.isEmpty() ? tickets.canvas$getLowestLevel() : MAX_TICKET_LEVEL + 1; // Canvas - find player tickets by player
-     }
- 
-     public <T> boolean addTicketAtLevel(final TicketType type, final ChunkPos chunkPos, final int level,
 @@ -688,9 +_,41 @@
          );
  
@@ -168,7 +159,7 @@
  
              final int lowerChunkX = CoordinateUtils.getChunkX(sectionKey) << sectionShift;
              final int lowerChunkZ = CoordinateUtils.getChunkZ(sectionKey) << sectionShift;
-@@ -980,25 +_,37 @@
+@@ -980,16 +_,25 @@
              );
  
              try {
@@ -196,16 +187,11 @@
                      final int expireCount = entry.getIntValue();
  
                      final TicketSet tickets = this.tickets.get(chunkKey);
-                     final int levelBefore = getTicketLevelAt(tickets);
- 
--                    if (tickets.size() > removedList.length) {
--                        removedList = new Ticket[tickets.size()];
-+                    // Canvas start - find player tickets by player
-+                    if (tickets.canvas$mayExpire() > removedList.length) {
-+                        removedList = new Ticket[tickets.canvas$mayExpire()];
+@@ -998,7 +_,8 @@
+                     if (tickets.size() > removedList.length) {
+                         removedList = new Ticket[tickets.size()];
                      }
 -                    final int removed = tickets.expireAndRemoveInto(removedList);
-+                    // Canvas end - find player tickets by player
 +                    final int removed = tickets.expireAndRemoveInto(removedList, elapsed, expiry); // Canvas - expire chunk tickets on their due tick
 +                    expiry.endChunk(chunkKey); // Canvas - expire chunk tickets on their due tick
                      final int levelAfter = getTicketLevelAt(tickets);
@@ -274,6 +260,49 @@
      }
  
      public enum TicketOperationType {
+@@ -1623,6 +_,42 @@
+         }
+     }
+ 
++    // Canvas start - share chunk tickets between players
++    private final io.canvasmc.canvas.world.chunk.HeldChunks canvas$heldChunks = new io.canvasmc.canvas.world.chunk.HeldChunks();
++    private static final Long CANVAS$EVERYONE = Long.valueOf(0L); // the one the shared tickets belong to
++
++    // called under the ticket lock
++    private void canvas$changeSharedTicket(final long chunk, final int from, final int to) {
++        final int oldLevel = ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.canvas$getTicketLevel(from);
++        final int newLevel = ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.canvas$getTicketLevel(to);
++        if (oldLevel < newLevel) {
++            // since the ticket level may drop, it is kept for a short period of time
++            this.addTicketAtLevel(ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PLAYER_TICKET_DELAYED, chunk, oldLevel, CANVAS$EVERYONE, false);
++        }
++        this.addTicketAtLevel(ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PLAYER_TICKET, chunk, newLevel, CANVAS$EVERYONE, false);
++        this.removeTicketAtLevel(ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PLAYER_TICKET, chunk, oldLevel, CANVAS$EVERYONE, false);
++    }
++
++    public void canvas$changeHolds(final io.canvasmc.canvas.world.chunk.HoldChanges changes) {
++        final int areaShift = this.ticketLockArea.coordinateShift;
++        for (int i = 0; i < changes.size(); ++i) {
++            if (changes.isApplied(i)) {
++                continue;
++            }
++            final long area = changes.area(i, areaShift);
++            final ReentrantAreaLock.Node ticketLock = this.ticketLockArea.lock(
++                CoordinateUtils.getChunkX(area) << areaShift, CoordinateUtils.getChunkZ(area) << areaShift
++            );
++            try {
++                this.canvas$heldChunks.apply(changes, i, areaShift, this::canvas$changeSharedTicket);
++            } finally {
++                this.ticketLockArea.unlock(ticketLock);
++            }
++        }
++        changes.clear();
++    }
++    // Canvas end - share chunk tickets between players
++
+     private final ThreadLocal<Boolean> BLOCK_TICKET_UPDATES = ThreadLocal.withInitial(() -> {
+         return Boolean.FALSE;
+     });
 @@ -1638,6 +_,12 @@
      }
  

@@ -1,5 +1,25 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -53,6 +_,19 @@
+     public static final int LOADED_TICKET_LEVEL = ChunkTaskScheduler.getTicketLevel(ChunkStatus.EMPTY);
+     public static final int TICK_TICKET_LEVEL = ChunkHolderManager.ENTITY_TICKING_TICKET_LEVEL;
+ 
++    // Canvas start - share chunk tickets between players
++    // no ticket can be added or removed at the level of none
++    public static int canvas$getTicketLevel(final int stage) {
++        return switch (stage) {
++            case io.canvasmc.canvas.world.chunk.HeldChunks.NONE -> ChunkHolderManager.MAX_TICKET_LEVEL + 1;
++            case io.canvasmc.canvas.world.chunk.HeldChunks.LOADED -> LOADED_TICKET_LEVEL;
++            case io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED -> GENERATED_TICKET_LEVEL;
++            case io.canvasmc.canvas.world.chunk.HeldChunks.TICKED -> TICK_TICKET_LEVEL;
++            default -> throw new IllegalArgumentException("Unknown stage: " + stage);
++        };
++    }
++    // Canvas end - share chunk tickets between players
++
+     public static void setUnloadDelay(final long ticks) {
+         ((ChunkSystemTicketType)(Object)PLAYER_TICKET_DELAYED).moonrise$setTimeout(Math.max(1, ticks));
+     }
 @@ -62,6 +_,9 @@
          private volatile ViewDistances viewDistances;
          private static final VarHandle VIEW_DISTANCES_HANDLE = ConcurrentUtil.getVarHandle(ViewDistanceHolder.class, "viewDistances", ViewDistances.class);
@@ -32,7 +52,7 @@
          }
      }
  
-@@ -303,18 +_,72 @@
+@@ -303,27 +_,80 @@
          return false;
      }
  
@@ -106,14 +126,102 @@
      }
  
      public static final class PlayerChunkLoaderData {
-@@ -324,6 +_,7 @@
-         private final Long idBoxed = Long.valueOf(this.id);
+ 
+-        private static final AtomicLong ID_GENERATOR = new AtomicLong();
+-        private final long id = ID_GENERATOR.incrementAndGet();
+-        private final Long idBoxed = Long.valueOf(this.id);
++        // Canvas - share chunk tickets between players
  
          private static final long MAX_RATE = 10_000L;
 +        private static final long MAX_UNSENT_BYTES = 512L * 1024L; // Canvas - chunk send backpressure
  
          private final ServerPlayer player;
          private final ServerLevel world;
+@@ -343,7 +_,7 @@
+ 
+         private boolean canGenerateChunks = true;
+ 
+-        private final ArrayDeque<ChunkHolderManager.TicketOperation<?, ?>> delayedTicketOps = new ArrayDeque<>();
++        private final io.canvasmc.canvas.world.chunk.HoldChanges canvas$holdChanges = new io.canvasmc.canvas.world.chunk.HoldChanges(); // Canvas - share chunk tickets between players
+         private final LongOpenHashSet sentChunks = new LongOpenHashSet();
+ 
+         private static final byte CHUNK_TICKET_STAGE_NONE           = 0;
+@@ -352,14 +_,16 @@
+         private static final byte CHUNK_TICKET_STAGE_GENERATING     = 3;
+         private static final byte CHUNK_TICKET_STAGE_GENERATED      = 4;
+         private static final byte CHUNK_TICKET_STAGE_TICK           = 5;
+-        private static final int[] TICKET_STAGE_TO_LEVEL = new int[] {
+-            ChunkHolderManager.MAX_TICKET_LEVEL + 1,
+-            LOADED_TICKET_LEVEL,
+-            LOADED_TICKET_LEVEL,
+-            GENERATED_TICKET_LEVEL,
+-            GENERATED_TICKET_LEVEL,
+-            TICK_TICKET_LEVEL
++        // Canvas start - share chunk tickets between players
++        private static final int[] CANVAS$TICKET_STAGE_TO_HELD = new int[] {
++            io.canvasmc.canvas.world.chunk.HeldChunks.NONE,
++            io.canvasmc.canvas.world.chunk.HeldChunks.LOADED,
++            io.canvasmc.canvas.world.chunk.HeldChunks.LOADED,
++            io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED,
++            io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED,
++            io.canvasmc.canvas.world.chunk.HeldChunks.TICKED
+         };
++        // Canvas end - share chunk tickets between players
+         private final Long2ByteOpenHashMap chunkTicketStage = new Long2ByteOpenHashMap();
+         {
+             this.chunkTicketStage.defaultReturnValue(CHUNK_TICKET_STAGE_NONE);
+@@ -420,15 +_,12 @@
+         }
+ 
+         private void flushDelayedTicketOps() {
+-            if (this.delayedTicketOps.isEmpty()) {
++            // Canvas start - share chunk tickets between players
++            if (this.canvas$holdChanges.isEmpty()) {
+                 return;
+             }
+-            ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager.performTicketUpdates(this.delayedTicketOps);
+-            this.delayedTicketOps.clear();
+-        }
+-
+-        private void pushDelayedTicketOp(final ChunkHolderManager.TicketOperation<?, ?> op) {
+-            this.delayedTicketOps.addLast(op);
++            ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager.canvas$changeHolds(this.canvas$holdChanges);
++            // Canvas end - share chunk tickets between players
+         }
+ 
+         private void sendChunk(final int chunkX, final int chunkZ) {
+@@ -487,16 +_,13 @@
+             protected void removeCallback(final PlayerChunkLoaderData parameter, final int chunkX, final int chunkZ) {
+                 final long chunk = CoordinateUtils.getChunkKey(chunkX, chunkZ);
+                 final byte ticketStage = parameter.chunkTicketStage.remove(chunk);
+-                final int level = TICKET_STAGE_TO_LEVEL[ticketStage];
+-                if (level > ChunkHolderManager.MAX_TICKET_LEVEL) {
++                // Canvas start - share chunk tickets between players
++                if (ticketStage == CHUNK_TICKET_STAGE_NONE) {
+                     return;
+                 }
+ 
+-                parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addAndRemove(
+-                        chunk,
+-                        PLAYER_TICKET_DELAYED, level, parameter.idBoxed,
+-                        PLAYER_TICKET, level, parameter.idBoxed
+-                ));
++                parameter.canvas$holdChanges.add(chunk, CANVAS$TICKET_STAGE_TO_HELD[ticketStage], io.canvasmc.canvas.world.chunk.HeldChunks.NONE);
++                // Canvas end - share chunk tickets between players
+             }
+         };
+         private final SingleUserAreaMap<PlayerChunkLoaderData> tickMap = new SingleUserAreaMap<>(this) {
+@@ -522,9 +_,7 @@
+                         PLAYER_TICKET, TICK_TICKET_LEVEL, parameter.idBoxed
+                 ));
+                 // keep chunk at new generated level
+-                parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addOp(
+-                        chunk, PLAYER_TICKET, GENERATED_TICKET_LEVEL, parameter.idBoxed
+-                ));
++                parameter.canvas$holdChanges.add(chunk, io.canvasmc.canvas.world.chunk.HeldChunks.TICKED, io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED); // Canvas - share chunk tickets between players
+             }
+         };
+ 
 @@ -571,7 +_,7 @@
          }
  
@@ -183,7 +291,7 @@
 +        private boolean canvas$isIdle() {
 +            return this.loadingQueue.isEmpty() && this.loadQueue.isEmpty() && this.generatingQueue.isEmpty() && this.genQueue.isEmpty()
 +                && this.tickingQueue.isEmpty() && this.sendQueue.isEmpty() && this.vvBuildQueue.isEmpty() && this.vvBuildingQueue.isEmpty()
-+                && this.delayedTicketOps.isEmpty();
++                && this.canvas$holdChanges.isEmpty(); // Canvas - share chunk tickets between players
 +        }
 +        // Canvas end - skip unchanged players in the chunk loader
 +
@@ -225,6 +333,19 @@
              if (maxLoadsThisTick > 0) {
                  final LongArrayList chunks = new LongArrayList(maxLoadsThisTick);
                  for (int i = 0; i < maxLoadsThisTick; ++i) {
+@@ -704,11 +_,7 @@
+                     if (prev != CHUNK_TICKET_STAGE_NONE) {
+                         throw new IllegalStateException("Previous state should be " + CHUNK_TICKET_STAGE_NONE + ", not " + prev);
+                     }
+-                    this.pushDelayedTicketOp(
+-                        ChunkHolderManager.TicketOperation.addOp(
+-                            chunk, PLAYER_TICKET, LOADED_TICKET_LEVEL, this.idBoxed
+-                        )
+-                    );
++                    this.canvas$holdChanges.add(chunk, io.canvasmc.canvas.world.chunk.HeldChunks.NONE, io.canvasmc.canvas.world.chunk.HeldChunks.LOADED); // Canvas - share chunk tickets between players
+                     chunks.add(chunk);
+                     this.loadingQueue.enqueue(chunk);
+                 }
 @@ -754,6 +_,7 @@
                  this.generatingQueue.dequeueLong();
  
@@ -247,7 +368,18 @@
              long ratedGensThisTick = 0L;
              while (!this.genQueue.isEmpty()) {
                  final long chunkKey = this.genQueue.firstLong();
-@@ -801,7 +_,20 @@
+@@ -791,17 +_,24 @@
+                 if (prev != CHUNK_TICKET_STAGE_LOADED) {
+                     throw new IllegalStateException("Previous state should be " + CHUNK_TICKET_STAGE_LOADED + ", not " + prev);
+                 }
+-                this.pushDelayedTicketOp(
+-                    ChunkHolderManager.TicketOperation.addAndRemove(
+-                            chunkKey,
+-                            PLAYER_TICKET, GENERATED_TICKET_LEVEL, this.idBoxed,
+-                            PLAYER_TICKET, LOADED_TICKET_LEVEL, this.idBoxed
+-                    )
+-                );
++                this.canvas$holdChanges.add(chunkKey, io.canvasmc.canvas.world.chunk.HeldChunks.LOADED, io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED); // Canvas - share chunk tickets between players
                  this.generatingQueue.enqueue(chunkKey);
              }
              // take the allocations we actually used
@@ -269,6 +401,21 @@
  
              // try to pull ticking chunks
              while (!this.tickingQueue.isEmpty()) {
+@@ -816,13 +_,7 @@
+ 
+                 // only gets here if all neighbours were marked as generated or ticking themselves
+                 this.tickingQueue.dequeueLong();
+-                this.pushDelayedTicketOp(
+-                    ChunkHolderManager.TicketOperation.addAndRemove(
+-                            pendingTicking,
+-                            PLAYER_TICKET, TICK_TICKET_LEVEL, this.idBoxed,
+-                            PLAYER_TICKET, GENERATED_TICKET_LEVEL, this.idBoxed
+-                    )
+-                );
++                this.canvas$holdChanges.add(pendingTicking, io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED, io.canvasmc.canvas.world.chunk.HeldChunks.TICKED); // Canvas - share chunk tickets between players
+                 // note: there is no queue to add after ticking
+                 final byte prev = this.chunkTicketStage.put(pendingTicking, CHUNK_TICKET_STAGE_TICK);
+                 if (prev != CHUNK_TICKET_STAGE_GENERATED) {
 @@ -832,14 +_,22 @@
  
              // try to pull sending chunks
