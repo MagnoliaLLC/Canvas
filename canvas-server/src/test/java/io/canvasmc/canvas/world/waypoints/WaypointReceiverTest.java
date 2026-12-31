@@ -115,4 +115,79 @@ public class WaypointReceiverTest {
         this.tick(waypoints, 1);
         this.sent(1);
     }
+
+    private WaypointReceiver receiveFrom(final double distance) {
+        Mockito.when(this.sight.canSeeNMS(this.source)).thenReturn(true);
+        this.apart(distance);
+        this.receive();
+        return this.receiver.canvas$waypoints = new WaypointReceiver(this.receiver, this.slots, 100.0);
+    }
+
+    private void apart(final double distance) {
+        Mockito.when(this.receiver.distanceToSqr(this.source)).thenReturn(distance * distance);
+        Mockito.when(this.source.distanceTo(this.receiver)).thenReturn((float) distance);
+        Mockito.when(this.source.chunkPosition()).thenReturn(new ChunkPos((int) distance >> 4, 0));
+    }
+
+    @Test
+    public void looksAtSomeoneFarAwayOnlyWhenItIsToldAgain() {
+        final WaypointReceiver waypoints = this.receiveFrom(5000.0);
+        this.tick(waypoints, 1);
+        this.sent(1);
+
+        Mockito.clearInvocations(this.receiver);
+        Mockito.when(this.source.getZ()).thenReturn(5000.0);
+        int told = 1;
+        for (int tick = 1; tick <= 200; ++tick) {
+            this.receiver.tickCount = tick;
+            Mockito.when(this.receiver.getX()).thenReturn(tick * 100.0);
+            this.slots.moved(this.source, 100.0, 1);
+            waypoints.move();
+            waypoints.tick(0, new WaypointUpdates(this.slots, this.players));
+            if (tick % 20 == 0) {
+                ++told;
+            }
+            this.sent(told);
+        }
+        Mockito.verify(this.receiver, Mockito.atMost(40)).distanceToSqr(this.source);
+    }
+
+    @Test
+    public void restsWhileSomeoneFarAwayGoesToAndFro() {
+        final WaypointReceiver waypoints = this.receiveFrom(5000.0);
+        Mockito.when(this.source.getZ()).thenReturn(5000.0);
+        Mockito.when(this.source.distanceToSqr(Mockito.anyDouble(), Mockito.anyDouble(), Mockito.anyDouble())).thenReturn(5000.0 * 5000.0);
+        this.tick(waypoints, 1);
+        this.sent(1);
+
+        Mockito.clearInvocations(this.receiver);
+        for (int tick = 1; tick <= 400; ++tick) {
+            this.receiver.tickCount = tick;
+            this.slots.moved(this.source, 1.0, 1);
+            waypoints.move();
+            waypoints.tick(0, new WaypointUpdates(this.slots, this.players));
+        }
+        this.sent(1);
+        Mockito.verify(this.receiver, Mockito.atMost(10)).distanceToSqr(this.source);
+    }
+
+    @Test
+    public void showsSomeoneWhoComesCloseWithoutAWait() {
+        final WaypointReceiver waypoints = this.receiveFrom(900.0);
+        this.tick(waypoints, 1);
+        this.sent(1);
+
+        this.receiver.tickCount = 1;
+        this.slots.moved(this.source, 100.0, 1);
+        waypoints.move();
+        waypoints.tick(0, new WaypointUpdates(this.slots, this.players));
+        this.sent(1);
+
+        this.receiver.tickCount = 2;
+        this.apart(200.0);
+        this.slots.moved(this.source, 700.0, 1);
+        waypoints.move();
+        waypoints.tick(0, new WaypointUpdates(this.slots, this.players));
+        this.sent(2);
+    }
 }

@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.waypoints.Waypoint;
 import net.minecraft.world.waypoints.WaypointTransmitter;
 import org.jspecify.annotations.Nullable;
 
@@ -193,6 +194,28 @@ public final class WaypointSlots {
     }
 
     /**
+     * Gets the icon the transmitter has this tick, for what is only moved, as that keeps the one it was shown with
+     *
+     * @param slot
+     *     the transmitter's slot
+     * @param transmitter
+     *     the transmitter
+     *
+     * @return the icon
+     */
+    Waypoint.Icon icon(final int slot, final LivingEntity transmitter) {
+        final @Nullable Drawn[] icons = this.pages[slot >>> PAGE_BITS].icons;
+        final Drawn last = icons[slot & PAGE_SIZE - 1];
+        if (last != null && last.transmitter == transmitter.getId() && last.tick == transmitter.tickCount) {
+            return last.icon;
+        }
+
+        final Waypoint.Icon icon = WaypointReceiver.icon(transmitter);
+        icons[slot & PAGE_SIZE - 1] = new Drawn(icon, transmitter.getId(), transmitter.tickCount);
+        return icon;
+    }
+
+    /**
      * Gets the number the next change will have
      */
     long nextChange() {
@@ -234,5 +257,10 @@ public final class WaypointSlots {
         private final @Nullable LivingEntity[] transmitters = new LivingEntity[PAGE_SIZE];
         private final int[] travelled = new int[PAGE_SIZE];
         private final int[] steps = new int[PAGE_SIZE]; // how many blocks the transmitter came past
+        private final @Nullable Drawn[] icons = new Drawn[PAGE_SIZE];
+    }
+
+    // read by any region, so it can't change
+    private record Drawn(Waypoint.Icon icon, int transmitter, int tick) {
     }
 }
