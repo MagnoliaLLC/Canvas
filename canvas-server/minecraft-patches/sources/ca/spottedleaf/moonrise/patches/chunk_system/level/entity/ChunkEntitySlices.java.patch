@@ -31,13 +31,16 @@
  
          this.status = status;
          this.chunkData = chunkData;
-@@ -223,6 +_,10 @@
+@@ -223,6 +_,13 @@
              final Entity entity = entities[i];
              slices.addEntity(entity, ((ChunkSystemEntity)entity).moonrise$getSectionY());
          }
 +        // Canvas start - these are given up with everything in them
 +        this.canvas$countHardColliding(0);
-+        this.canvas$countTouchable(-this.canvas$touchable);
++        if (this.canvas$touchable != null) {
++            this.canvas$countTouchable(-this.canvas$touchable.count);
++            this.canvas$touchable = null;
++        }
 +        // Canvas end - these are given up with everything in them
      }
  
@@ -63,12 +66,16 @@
          final int sectionIndex = chunkSection - this.minSection;
  
          this.allEntities.addEntity(entity, sectionIndex);
-@@ -286,6 +_,12 @@
+@@ -286,6 +_,16 @@
              this.entitiesByType.put(entity.getType(), byType = new EntityCollectionBySection(this));
              byType.addEntity(entity, sectionIndex);
          }
 +        // Canvas start - only look for entities to touch where there are some
 +        if (entity.canvas$isTouchable()) {
++            if (this.canvas$touchable == null) {
++                this.canvas$touchable = new EntityCollectionBySection(this);
++            }
++            this.canvas$touchable.addEntity(entity, sectionIndex);
 +            this.canvas$countTouchable(1);
 +        }
 +        // Canvas end - only look for entities to touch where there are some
@@ -88,12 +95,13 @@
          final int sectionIndex = chunkSection - this.minSection;
  
          this.allEntities.removeEntity(entity, sectionIndex);
-@@ -315,9 +_,43 @@
+@@ -315,9 +_,49 @@
  
          final EntityCollectionBySection byType = this.entitiesByType.get(entity.getType());
          byType.removeEntity(entity, sectionIndex);
 +        // Canvas start - only look for entities to touch where there are some
-+        if (entity.canvas$isTouchable()) {
++        if (entity.canvas$isTouchable() && this.canvas$touchable != null) {
++            this.canvas$touchable.removeEntity(entity, sectionIndex);
 +            this.canvas$countTouchable(-1);
 +        }
 +        // Canvas end - only look for entities to touch where there are some
@@ -122,11 +130,16 @@
 +    }
 +    // Canvas end - keep entity boxes together
 +    // Canvas start - only look for entities to touch where there are some
-+    private int canvas$touchable;
++    private @org.jspecify.annotations.Nullable EntityCollectionBySection canvas$touchable; // created with the first one
 +
 +    private void canvas$countTouchable(final int change) {
 +        this.world.moonrise$getEntityLookup().canvas$touchable.count(this.chunkX, this.chunkZ, change);
-+        this.canvas$touchable += change;
++    }
++
++    public void canvas$getTouchableEntities(final Entity except, final AABB box, final List<Entity> into) {
++        if (this.canvas$touchable != null) {
++            this.canvas$touchable.getEntities(except, box, into, null);
++        }
 +    }
 +    // Canvas end - only look for entities to touch where there are some
  

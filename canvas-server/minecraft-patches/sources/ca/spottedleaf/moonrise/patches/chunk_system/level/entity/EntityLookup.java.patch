@@ -26,6 +26,35 @@
                              continue;
                          }
  
+@@ -659,6 +_,28 @@
+         }
+     }
+ 
++    // Canvas start - only look for entities to touch where there are some
++    public void canvas$getTouchableEntities(final Entity except, final AABB box, final List<Entity> into) {
++        if (this.canvas$touchable.noneAround(box)) {
++            return;
++        }
++
++        final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
++        final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
++        final int maxChunkX = (Mth.floor(box.maxX) + 2) >> 4;
++        final int maxChunkZ = (Mth.floor(box.maxZ) + 2) >> 4;
++
++        for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
++            for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
++                final ChunkEntitySlices chunk = this.getChunk(chunkX, chunkZ);
++                if (chunk != null && chunk.status.isOrAfter(FullChunkStatus.FULL)) {
++                    chunk.canvas$getTouchableEntities(except, box, into);
++                }
++            }
++        }
++    }
++    // Canvas end - only look for entities to touch where there are some
++
+     public <T extends Entity> void getEntities(final EntityType<?> type, final AABB box, final List<? super T> into,
+                                                final Predicate<? super T> predicate) {
+         final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
 @@ -701,6 +_,7 @@
  
      public <T extends Entity> void getEntities(final Class<? extends T> clazz, final Entity except, final AABB box, final List<? super T> into,
