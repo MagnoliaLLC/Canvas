@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -277,11 +_,35 @@
+@@ -277,11 +_,47 @@
      public final PlayerChunkSender chunkSender;
      private int tickCount;
      private int ackBlockChangesUpTo = -1;
@@ -13,7 +13,20 @@
 +        this.canvas$throttling = true;
 +    }
 +
++    private volatile boolean canvas$suggesting = true; // a throttler counts for long, a suggestion waits for a tick
++
++    private void canvas$startSuggesting() {
++        this.canvas$suggesting = true;
++    }
++
 +    private void canvas$tickThrottlers() {
++        if (this.canvas$suggesting) {
++            this.canvas$suggesting = false; // whatever waits from here on sets it again
++            this.commandSuggestionsProvider.tick(); // Canvas - only take a request that waits
++            if (this.commandSuggestionsProvider.canvas$waits()) {
++                this.canvas$suggesting = true;
++            }
++        }
 +        if (!this.canvas$throttling) {
 +            return;
 +        }
@@ -23,8 +36,7 @@
 +        this.dropSpamThrottler.tick();
 +        this.tabSpamThrottler.tick(); // Paper - configurable tab spam limits
 +        this.recipeSpamPackets.tick(); // Paper - auto recipe limit
-+        this.commandSuggestionsProvider.tick(); // Canvas - only take a request that waits
-+        if (this.commandSuggestionsProvider.canvas$waits() || this.chatSpamThrottler.canvas$isCounting() || this.commandSpamThrottler.canvas$isCounting() || this.dropSpamThrottler.canvas$isCounting()
++        if (this.chatSpamThrottler.canvas$isCounting() || this.commandSpamThrottler.canvas$isCounting() || this.dropSpamThrottler.canvas$isCounting()
 +            || this.tabSpamThrottler.canvas$isCounting() || this.recipeSpamPackets.canvas$isCounting()) {
 +            this.canvas$throttling = true;
 +        }
@@ -61,7 +73,7 @@
 +        this.signedMessageDecoder = SignedMessageChain.Decoder.unsigned(player.getUUID(), server::canvas$ncrEnforceSecureProfile); // Canvas - no chat reports
          this.chatMessageChain = new FutureChain(server.chatExecutor); // CraftBukkit - async chat
 -        this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player);
-+        this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player, this::canvas$startThrottling); // Canvas - only take a request that waits
++        this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player, this::canvas$startSuggesting); // Canvas - only take a request that waits
          this.tickEndEvent = new io.papermc.paper.event.packet.ClientTickEndEvent(player.getBukkitEntity()); // Paper - add client tick end event
          this.playerGameConnection = new io.papermc.paper.connection.PaperPlayerGameConnection(this); // Paper
      }
@@ -80,7 +92,7 @@
              if (this.player.getLastActionTime() > 0L
                  && this.server.playerIdleTimeout() > 0
                  && Util.getMillis() - this.player.getLastActionTime() > TimeUnit.MINUTES.toMillis(this.server.playerIdleTimeout())
-@@ -1659,7 +_,29 @@
+@@ -1660,7 +_,29 @@
          }
      }
  
@@ -110,7 +122,7 @@
          final double requestedX,
          final double requestedY,
          final double requestedZ,
-@@ -1838,6 +_,7 @@
+@@ -1839,6 +_,7 @@
                      } // else: no collision at all detected, why do we care?
                  }
                  // Paper end - optimise out extra getCubes
@@ -118,7 +130,7 @@
                  if (!allowMovement) {
                      io.papermc.paper.event.player.PlayerFailMoveEvent event = fireFailMove(io.papermc.paper.event.player.PlayerFailMoveEvent.FailReason.CLIPPED_INTO_BLOCK,
                          targetX, targetY, targetZ, targetYRot, targetXRot, false);
-@@ -1849,7 +_,12 @@
+@@ -1850,7 +_,12 @@
                      // Paper end - Add fail move event
                      // CraftBukkit start - fire PlayerMoveEvent
                      // Reset to old location first
@@ -132,7 +144,7 @@
  
                      org.bukkit.entity.Player player = this.getCraftPlayer();
                      if (!this.hasMoved) {
-@@ -1860,6 +_,19 @@
+@@ -1861,6 +_,19 @@
                          this.lastXRot = startXRot;
                          this.hasMoved = true;
                      }
@@ -152,7 +164,7 @@
                      Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYRot, this.lastXRot); // Get the Players previous Event location.
                      Location to = new Location(player.getWorld(), targetX, targetY, targetZ, targetYRot, targetXRot);
  
-@@ -1933,6 +_,7 @@
+@@ -1934,6 +_,7 @@
                      }
                      // Paper end
                      this.player.absSnapTo(targetX, targetY, targetZ, targetYRot, targetXRot);
@@ -160,7 +172,7 @@
                      boolean isAutoSpinAttack = this.player.isAutoSpinAttack();
                      this.clientIsFloating = oyDist >= -0.03125
                          && !playerStandsOnSomething
-@@ -1946,7 +_,14 @@
+@@ -1947,7 +_,14 @@
                      this.player.level().getChunkSource().move(this.player);
                      Vec3 clientDeltaMovement = this.player.position().subtract(start);
                      this.player.setOnGroundWithMovement(isOnGround, horizontalCollision, clientDeltaMovement);
@@ -176,7 +188,7 @@
                      this.handlePlayerKnownMovement(clientDeltaMovement);
                      if (movedUpwards) {
                          this.player.resetFallDistance();
-@@ -2038,8 +_,22 @@
+@@ -2039,8 +_,22 @@
  
      // Paper start - optimise out extra getCubes
      private boolean hasNewCollision(final ServerLevel level, final Entity entity, final AABB oldBox, final AABB newBox) {
@@ -200,7 +212,7 @@
  
          int flags = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_BORDER;
          if (level.paperConfig().chunks.preventMovingIntoUnloadedChunks) {
-@@ -2675,7 +_,7 @@
+@@ -2676,7 +_,7 @@
          command = event.getMessage().substring(1);
          // CraftBukkit end
          ParseBox.Result parsed = this.parseCommand(command);
@@ -209,7 +221,7 @@
              LOGGER.error(
                  "Received unsigned command packet from {}, but the command requires signable arguments: {}", this.player.getGameProfile().name(), command
              );
-@@ -2948,6 +_,7 @@
+@@ -2949,6 +_,7 @@
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.player.isImmobile()) return; // CraftBukkit
          this.player.resetLastActionTime();
@@ -217,7 +229,7 @@
          // CraftBukkit start - Raytrace to look for 'rogue armswings'
          Location origin = CraftLocation.toBukkit(this.player.getEyePosition(), this.player.level(), this.player.getYRot(), this.player.getXRot());
          double maxRange = Math.max(this.player.blockInteractionRange(), this.player.entityInteractionRange()); // todo flawed
-@@ -2950,7 +_,7 @@
+@@ -2956,7 +_,7 @@
          // SPIGOT-7429: Make sure to call PlayerInteractEvent for spectators and non-pickable entities
          org.bukkit.util.RayTraceResult result = this.player.level().getWorld().rayTrace(origin, origin.getDirection(), maxRange, org.bukkit.FluidCollisionMode.NEVER, false, 0.0, entity -> { // Paper - Call interact event; change raySize from 0.1 to 0.0
              Entity handle = ((CraftEntity) entity).getHandle();
@@ -226,7 +238,7 @@
          });
          if (result == null) {
              CraftEventFactory.callPlayerInteractEvent(this.player, Action.LEFT_CLICK_AIR, this.player.getInventory().getSelectedItem(), InteractionHand.MAIN_HAND);
-@@ -2941,6 +_,7 @@
+@@ -2968,6 +_,7 @@
                  CraftEventFactory.callPlayerInteractEvent(this.player, Action.LEFT_CLICK_AIR, this.player.getInventory().getSelectedItem(), InteractionHand.MAIN_HAND);
              }
          } // Paper end - Call interact event
@@ -234,7 +246,7 @@
  
          // Arm swing animation
          io.papermc.paper.event.player.PlayerArmSwingEvent event = new io.papermc.paper.event.player.PlayerArmSwingEvent(this.getCraftPlayer(), org.bukkit.inventory.EquipmentSlot.HAND); // Paper - Add PlayerArmSwingEvent
-@@ -3137,7 +_,7 @@
+@@ -3143,7 +_,7 @@
              // Spigot end
              this.player.resetLastActionTime();
              if (target != null && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(target)) return; // Folia & Canvas - region threading
@@ -243,7 +255,7 @@
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
                  ItemStack mainHandItem = this.player.getMainHandItem();
-@@ -3998,7 +_,7 @@
+@@ -4030,7 +_,7 @@
      private void resetPlayerChatState(final RemoteChatSession chatSession) {
          this.chatSession = chatSession;
          this.hasLoggedExpiry = false; // Paper - Prevent causing expired keys from impacting new joins
@@ -252,7 +264,7 @@
          this.chatMessageChain
              .append(
                  () -> {
-@@ -4048,6 +_,7 @@
+@@ -4055,6 +_,7 @@
      @Override
      public void handleClientTickEnd(final ServerboundClientTickEndPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());

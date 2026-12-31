@@ -25057,7 +25057,7 @@ index e09eb121d6d2d8f04e3e1d20c151242d3b45d524..ec6d00f392a8b23387c29d0393cd09ea
              }
              // Spigot end
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3a492a625 100644
+index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..959198d373abb47c6679381c65cfd1e51873ab05 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -307,10 +307,14 @@ public class ServerGamePacketListenerImpl
@@ -25317,7 +25317,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
                  if (packet.action() == ServerboundTestInstanceBlockActionPacket.Action.RESET) {
                      blockEntity.resetTest(this.player::sendSystemMessage);
                  } else if (packet.action() == ServerboundTestInstanceBlockActionPacket.Action.SAVE) {
-@@ -1297,7 +1419,7 @@ public class ServerGamePacketListenerImpl
+@@ -1298,7 +1420,7 @@ public class ServerGamePacketListenerImpl
      @Override
      public void handleSetJigsawBlock(final ServerboundSetJigsawBlockPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
@@ -25572,7 +25572,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
              } else {
                  chatHandler.run();
              }
-@@ -2696,7 +2891,7 @@ public class ServerGamePacketListenerImpl
+@@ -2697,7 +2892,7 @@ public class ServerGamePacketListenerImpl
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
              final String conversationInput = rawMessage;
@@ -25581,7 +25581,7 @@ index f7ac20d19597125c3d1a5ed7c034c6e00086ca5e..9752e1499a7b8f7d9744c33ef26aedc3
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
              this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
          } else {
-@@ -2902,9 +3097,27 @@ public class ServerGamePacketListenerImpl
+@@ -2903,9 +3098,27 @@ public class ServerGamePacketListenerImpl
      // Spigot end
  
      public void switchToConfig() {
