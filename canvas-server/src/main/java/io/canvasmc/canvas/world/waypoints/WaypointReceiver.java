@@ -1,6 +1,8 @@
 package io.canvasmc.canvas.world.waypoints;
 
 import ca.spottedleaf.moonrise.common.PlatformHooks;
+import ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer;
+import ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader;
 import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -428,7 +430,7 @@ public final class WaypointReceiver {
                 return true;
             }
             default -> {
-                if (!WaypointTransmitter.isReallyFar(source, this.player) || WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player)) {
+                if (!WaypointTransmitter.isReallyFar(source, this.player) || this.isChunkVisible(source)) {
                     return false;
                 }
 
@@ -456,7 +458,7 @@ public final class WaypointReceiver {
             packet = ClientboundTrackedWaypointPacket.addWaypointAzimuth(source.getUUID(), icon(source), angle);
             this.shown(page, index, AZIMUTH);
             page.where[index] = Float.floatToRawIntBits(angle);
-        } else if (!WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player)) {
+        } else if (!this.isChunkVisible(source)) {
             final ChunkPos position = source.chunkPosition();
             packet = ClientboundTrackedWaypointPacket.addWaypointChunk(source.getUUID(), icon(source), position);
             this.shown(page, index, CHUNK);
@@ -468,6 +470,13 @@ public final class WaypointReceiver {
 
         page.sources[index] = source;
         this.player.connection.send(packet);
+    }
+
+    // only looked up if the chunk is close enough
+    private boolean isChunkVisible(final LivingEntity source) {
+        final RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ChunkSystemServerPlayer) this.player).moonrise$getChunkLoader();
+        return loader != null && loader.canvas$mayHaveSent(Mth.floor(source.getX()) >> 4, Mth.floor(source.getZ()) >> 4)
+            && WaypointTransmitter.isChunkVisible(source.chunkPosition(), this.player);
     }
 
     private void hide(final Page page, final int index) {

@@ -358,3 +358,17 @@
  
              // update distance maps
              this.broadcastMap.update(currentChunkX, currentChunkZ, sendViewDistance + 1);
+@@ -1088,6 +_,13 @@
+ 
+             // now all tickets should be removed, which is all of our external state
+         }
++
++        // Canvas start - optimize waypoints
++        // whether the chunk is close enough to where the player was last for it to have been sent
++        public boolean canvas$mayHaveSent(final int chunkX, final int chunkZ) {
++            return Math.max(Math.abs(chunkX - this.lastChunkX), Math.abs(chunkZ - this.lastChunkZ)) <= Math.max(this.lastSendDistance, this.lastVVDistance) + 1;
++        }
++        // Canvas end - optimize waypoints
+ 
+         public LongOpenHashSet getSentChunksRaw() {
+             return this.sentChunks;
