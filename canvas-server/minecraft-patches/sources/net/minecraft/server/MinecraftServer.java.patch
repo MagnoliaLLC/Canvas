@@ -1,6 +1,14 @@
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1049,7 +_,7 @@
+@@ -658,6 +_,7 @@
+         io.papermc.paper.plugin.lifecycle.event.LifecycleEventRunner.INSTANCE.callReloadableRegistrarEvent(io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents.COMMANDS, io.papermc.paper.command.brigadier.PaperCommands.INSTANCE, org.bukkit.plugin.Plugin.class, io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent.Cause.INITIAL); // Paper - call commands event for regular plugins
+         this.server.getCommandMap().registerServerAliases(); // Paper - relocate initial CommandMap#registerServerAliases() call
+         ((org.bukkit.craftbukkit.help.SimpleHelpMap) this.server.getHelpMap()).initializeCommands();
++        net.minecraft.world.level.block.Blocks.AIR.defaultBlockState().asBlockData(); // Canvas - build block data at startup - else the first tick to need it builds that of every state
+         this.server.getPluginManager().callEvent(new org.bukkit.event.server.ServerLoadEvent(org.bukkit.event.server.ServerLoadEvent.LoadType.STARTUP));
+         if (this.consoleCommandView != null) this.consoleCommandView.build(); // Paper - Console command view
+         this.connection.acceptConnections();
+@@ -1065,7 +_,7 @@
          // CraftBukkit start
          if (this.server != null) {
              this.server.spark.disable(); // Paper - spark
@@ -9,7 +17,7 @@
              this.server.waitForAsyncTasksShutdown(); // Paper - Wait for Async Tasks during shutdown
          }
          // CraftBukkit end
-@@ -1103,6 +_,7 @@
+@@ -1119,6 +_,7 @@
              LOGGER.error("Failed to close saved data and resources", thrown);
          }
          // Canvas end - region threading
@@ -17,7 +25,7 @@
  
          try {
              this.storageSource.close();
-@@ -1321,11 +_,7 @@
+@@ -1337,11 +_,7 @@
                  LOGGER.info("*************************************************************************************");
              }
              // Paper end - Add onboarding message for initial server start
@@ -30,7 +38,7 @@
  
              while (this.running) {
                  final long tickStart = System.nanoTime(); // Paper - improve tick loop
-@@ -1667,12 +_,16 @@
+@@ -1676,12 +_,16 @@
          // this.tickCount++;
          // this.tickRateManager.tick();
          try {
@@ -47,7 +55,7 @@
          // Folia & Canvas end - region threading
          if (false && nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) { // Folia - region threading
              this.lastServerStatus = nano;
-@@ -1839,6 +_,8 @@
+@@ -1848,6 +_,8 @@
          if (false) while (!this.processQueue.isEmpty()) { // Folia - region threading
              this.processQueue.remove().run();
          }
@@ -56,7 +64,7 @@
  
          // this.updateEffectiveRespawnData(); // Canvas - region threading - moved to global region tick - we don't need every damn region calling this...
  
-@@ -1901,6 +_,8 @@
+@@ -1910,6 +_,8 @@
          // Folia end - region threading
              player.connection.resumeFlushing();
          }
@@ -65,7 +73,7 @@
  
          this.serverActivityMonitor.tick();
      }
-@@ -2014,7 +_,7 @@
+@@ -2023,7 +_,7 @@
      }
  
      public String getServerModName() {
@@ -74,7 +82,7 @@
      }
  
      public ServerClockManager clockManager() {
-@@ -2341,6 +_,13 @@
+@@ -2347,6 +_,13 @@
          return 256;
      }
  
@@ -88,7 +96,7 @@
      public boolean enforceSecureProfile() {
          return false;
      }
-@@ -3240,4 +_,17 @@
+@@ -3249,4 +_,17 @@
          // Folia - region threading
      }
      // Paper end - API to check if the server is sleeping

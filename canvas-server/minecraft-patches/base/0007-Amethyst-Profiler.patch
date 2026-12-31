@@ -1190,10 +1190,10 @@ index eebe15316088f7d32595cc7c235c89a6812b5641..1d7b61848df8b94060d97857d47b7ae5
              if (BuiltInRegistries.REGISTRY.keySet().isEmpty()) {
                  throw new IllegalStateException("Unable to load registries");
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 083814fb27b19b11375ae63b2638fa1085dc8c53..0b25a0a131ef1f44058c7313e9766f9b09e3dda2 100644
+index 80a5b42641a3bb03be88f6aa3ee3f57d9bd91eb7..6ce5a47013346a9bf46e1083c63e755e6d9da4f3 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1300,6 +1300,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1306,6 +1306,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              this.server.spark.enableBeforePlugins(); // Paper - spark
              // Folia start - region threading
              if (true) {

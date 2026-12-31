@@ -356,10 +356,10 @@ index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..9d168e3e6c290d237266914fad5eeaa3
      @Override
      protected void encode(final ChannelHandlerContext ctx, final Packet<T> packet, final ByteBuf output) throws Exception {
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index e8de012dd814e636ecfed9caa54b0ea214ade7d1..b37e0a6e4670dbae18d5fb7f2b762282438aeb31 100644
+index 37e317a4a94592b764bd1ea5d62006b6734da35c..8621817b0aed8e7de270d468980b1702c7f82ef6 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1798,10 +1798,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1808,10 +1808,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      protected void tickChildren(final BooleanSupplier haveTime, final io.papermc.paper.threadedregions.TickRegions.TickRegionData region, final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData) {
          // this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing());
          // this.server.getScheduler().mainThreadHeartbeat(); // CraftBukkit
@@ -375,7 +375,7 @@ index e8de012dd814e636ecfed9caa54b0ea214ade7d1..b37e0a6e4670dbae18d5fb7f2b762282
      // Folia end - region threading
          // Paper start - optimise Folia entity scheduler
          //((io.papermc.paper.threadedregions.scheduler.FoliaGlobalRegionScheduler)org.bukkit.Bukkit.getGlobalRegionScheduler()).tick(); // Folia - region threading - moved to global tick
-@@ -1897,12 +1898,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1907,12 +1908,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          // Folia & Canvas end - region threading
  
          // Folia start - region threading
