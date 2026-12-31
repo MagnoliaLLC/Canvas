@@ -12,12 +12,13 @@
      public Channel channel;
      public SocketAddress address;
      // Spigot start
-@@ -176,6 +_,10 @@
+@@ -176,6 +_,11 @@
      public void channelActive(final ChannelHandlerContext ctx) throws Exception {
          super.channelActive(ctx);
          this.channel = ctx.channel();
 +        // Canvas start - optimize connection checks
 +        this.canvas$openChannel = this.channel;
++        this.canvas$eventLoop = this.channel.eventLoop(); // Canvas - optimize flush calls with region threading
 +        this.channel.closeFuture().addListener(_ -> this.canvas$openChannel = null);
 +        // Canvas end - optimize connection checks
          this.address = this.channel.remoteAddress();
@@ -31,7 +32,7 @@
              if (!deferProcessing) this.flushQueue(); // Canvas - batch connection packet writes - defer queue processing while suspended
              // Paper end - Optimize network
          }
-@@ -538,9 +_,90 @@
+@@ -538,9 +_,102 @@
          if (this.channel.eventLoop().inEventLoop()) {
              this.doSendPacket(packet, listener, flush);
          } else {
@@ -43,11 +44,11 @@
 +    }
 +
 +    // Canvas start - coalesce tracker sends
-+    private volatile io.papermc.paper.threadedregions.TickRegionScheduler.@Nullable TickThreadRunner canvas$heldBy;
++    private volatile io.canvasmc.canvas.network.@Nullable QueuedConnections canvas$heldIn; // the last ones it was held with
 +
 +    public static io.papermc.paper.threadedregions.TickRegionScheduler.@Nullable TickThreadRunner canvas$holdSends() {
-+        if (Thread.currentThread() instanceof io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner && !runner.canvas$holdingSends) {
-+            runner.canvas$holdingSends = true;
++        if (Thread.currentThread() instanceof io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner && runner.canvas$heldConnections == null) {
++            runner.canvas$heldConnections = new io.canvasmc.canvas.network.QueuedConnections(false);
 +            return runner;
 +        }
 +
@@ -59,47 +60,59 @@
 +            return;
 +        }
 +
-+        runner.canvas$holdingSends = false;
-+        final java.util.List<Connection> held = runner.canvas$heldConnections;
-+        try {
-+            for (int i = 0, len = held.size(); i < len; ++i) {
-+                held.get(i).canvas$drainHeld();
-+            }
-+        } finally {
-+            held.clear();
-+        }
++        final io.canvasmc.canvas.network.QueuedConnections held = runner.canvas$heldConnections;
++        runner.canvas$heldConnections = null;
++        held.handOver();
 +    }
 +
 +    private boolean canvas$hold() {
-+        if (!(Thread.currentThread() instanceof io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner) || !runner.canvas$holdingSends) {
++        if (!(Thread.currentThread() instanceof io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner) || runner.canvas$heldConnections == null) {
 +            return false;
 +        }
 +
-+        if (this.canvas$heldBy != runner) {
-+            this.canvas$heldBy = runner;
++        if (this.canvas$heldIn != runner.canvas$heldConnections) {
++            this.canvas$heldIn = runner.canvas$heldConnections;
 +            runner.canvas$heldConnections.add(this);
 +        }
 +
 +        return true;
 +    }
++    // Canvas end - coalesce tracker sends
 +
-+    private void canvas$drainHeld() {
-+        this.canvas$heldBy = null;
-+        final Channel channel = this.channel;
-+        if (channel == null) {
++    // Canvas start - optimize flush calls with region threading
++    private volatile io.netty.channel.@Nullable EventLoop canvas$eventLoop; // null until it is active
++
++    public io.netty.channel.@Nullable EventLoop canvas$eventLoop() {
++        return this.canvas$eventLoop;
++    }
++
++    /**
++     * Writes everything queued, on the event loop
++     *
++     * @param flush
++     *     if all of it is flushed too, the packets that aren't ready yet once they are
++     */
++    public void canvas$writeQueued(final boolean flush) {
++        final boolean ours = this.processQueue();
++        if (!flush || !this.isConnected()) {
 +            return;
 +        }
 +
-+        try {
-+            if (channel.eventLoop() instanceof io.netty.util.concurrent.SingleThreadEventExecutor eventLoop) {
-+                eventLoop.lazyExecute(this::processQueue);
-+            } else {
-+                channel.eventLoop().execute(this::processQueue);
-+            }
-+        } catch (final RejectedExecutionException ignored) {
++        // another thread may have taken something off the queue that it hasn't posted yet
++        if (!ours || this.flushingQueue.get() || !canWaitUnflushed(this.pendingActions.peek()) || this.canvas$isWrapped()) {
++            this.flushChannel();
++        } else if (this.canvas$postedWrites.isEmpty()) {
++            this.canvas$flush();
++        } else {
++            this.canvas$post(this::canvas$flush, false);
 +        }
 +    }
-+    // Canvas end - coalesce tracker sends
++
++    // a range is flushed by whoever ends it
++    private static boolean canWaitUnflushed(final @Nullable WrappedConsumer queued) {
++        return queued == null || queued instanceof BroadcastAction;
++    }
++    // Canvas end - optimize flush calls with region threading
 +
 +    // Canvas start - optimize packet sending
 +    private final io.canvasmc.canvas.util.PostedWrites canvas$postedWrites = new io.canvasmc.canvas.util.PostedWrites();
@@ -125,6 +138,18 @@
  
      private void doSendPacket(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
          // Paper start - Optimize network
+@@ -602,6 +_,11 @@
+     private final java.util.concurrent.atomic.AtomicBoolean flushingQueue = new java.util.concurrent.atomic.AtomicBoolean();
+ 
+     private static boolean canWrite(final WrappedConsumer queued) {
++        // Canvas start - write broadcasts once
++        if (queued instanceof BroadcastAction broadcasts) {
++            return broadcasts.range.isEnded();
++        }
++        // Canvas end - write broadcasts once
+         return queued != null && (!(queued instanceof PacketSendAction packet) || packet.packet.isReady());
+     }
+ 
 @@ -618,6 +_,7 @@
  
          while (this.canWritePackets()) {
@@ -238,14 +263,29 @@
      }
      // Canvas end - batch queued packet writes
      // Paper end - Optimize network
-@@ -712,6 +_,7 @@
+@@ -712,6 +_,9 @@
      private static int joinAttemptsThisTick; // Paper - Buffer joins to world
      private static int currTick; // Paper - Buffer joins to world
      public void tick() {
-+        if (this.canvas$unflushed) // Canvas - only flush what is queued
++        // Canvas start - only flush what is queued
++        if (this.canvas$unflushed && !(this.packetListener instanceof final net.minecraft.server.network.ServerCommonPacketListenerImpl listener
++            && listener.canvas$isFlushedLater() && this.disconnectReqs.isEmpty())) // Canvas end - only flush what is queued
          this.flushQueue();
          // Folia start - this is broken
          // // Paper start - Buffer joins to world
+@@ -796,6 +_,12 @@
+ 
+     public void disconnect(final DisconnectionDetails details) {
+         this.preparing = false; // Spigot
++        // Canvas start - optimize flush calls with region threading
++        // what it was sent before may still be left to its event loop
++        if (this.canvas$unflushed && this.isConnected() && !this.channel.eventLoop().inEventLoop()) {
++            this.flushChannel();
++        }
++        // Canvas end - optimize flush calls with region threading
+         this.clearPacketQueue(); // Paper - Optimize network
+         if (this.channel == null) {
+             this.delayedDisconnect = details;
 @@ -803,7 +_,19 @@
  
          if (this.isConnected()) {

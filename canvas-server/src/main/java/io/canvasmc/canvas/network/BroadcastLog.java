@@ -242,10 +242,10 @@ public final class BroadcastLog {
         final Pages pages = range.pages;
         this.ranges[range.slot] = null;
         this.receiving[range.slot >>> 6] &= ~(1L << range.slot);
-        range.connection.canvas$endBroadcasts();
 
         // another thread may have ended it earlier, what was sent since is the player's too
         final int to = range.end();
+        range.connection.canvas$endBroadcasts(); // only now, or what another thread sends could wait behind it
         if (to < pages.size) {
             range.connection.canvas$queueBroadcasts(new Range(pages, range.connection, range.slot, to, pages.size));
         }
@@ -449,7 +449,7 @@ public final class BroadcastLog {
         final int from;
         private volatile int to;
 
-        private Range(final Pages pages, final Connection connection, final int slot, final int from) {
+        Range(final Pages pages, final Connection connection, final int slot, final int from) {
             this(pages, connection, slot, from, UNENDED);
         }
 
@@ -459,6 +459,15 @@ public final class BroadcastLog {
             this.slot = slot;
             this.from = from;
             this.to = to;
+        }
+
+        /**
+         * Gets if the range gets no more, so that it can be written
+         *
+         * @return {@code true} if it doesn't, {@code false} if it still may
+         */
+        public boolean isEnded() {
+            return this.to != UNENDED;
         }
 
         /**

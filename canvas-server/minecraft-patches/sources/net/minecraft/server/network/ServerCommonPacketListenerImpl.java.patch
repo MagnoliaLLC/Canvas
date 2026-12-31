@@ -41,12 +41,13 @@
          }
      }
  
-@@ -325,6 +_,9 @@
+@@ -325,6 +_,10 @@
      private int sentNonFlushPacketCount = 0;
  
      public void resumeFlushing() {
-+        if (this.canvas$flushedBy != null && this.canvas$flushedBy == Thread.currentThread()) {
-+            this.canvas$flushFor(this.canvas$flushedBy);
++        if (this.canvas$isFlushedLater()) {
++            this.canvas$flushedWith = null;
++            this.connection.flushChannel();
 +        }
          this.suspendFlushingOnServerThread = false;
          this.canvas$flushSuspender = null; // Canvas - optimize flush calls with region threading
