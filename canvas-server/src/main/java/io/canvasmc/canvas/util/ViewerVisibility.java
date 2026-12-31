@@ -59,29 +59,51 @@ public final class ViewerVisibility {
     public void leave() {
         this.left = true;
         for (final UUID target : this.entries.keySet()) {
-            this.entries.computeIfPresent(target, (uuid, forced) -> {
-                if (!forced.visible()) {
-                    HIDDEN.computeIfPresent(uuid, (_, viewers) -> viewers == 1 ? null : viewers - 1);
-                }
-                return forced;
-            });
+            this.uncount(target);
         }
+    }
+
+    private void uncount(final UUID target) {
+        this.entries.computeIfPresent(target, (uuid, forced) -> {
+            if (!forced.counted()) {
+                return forced;
+            }
+
+            count(uuid, -1);
+            return new Forced(forced.visible(), forced.plugins(), false);
+        });
+    }
+
+    private static void count(final UUID target, final int change) {
+        HIDDEN.compute(target, (_, viewers) -> {
+            final int now = (viewers == null ? 0 : viewers) + change;
+            return now <= 0 ? null : now;
+        });
     }
 
     // a target is hidden from before the viewer is held until after it no longer is
     private void update(final UUID target, final BiFunction<UUID, @Nullable Forced, @Nullable Forced> change) {
         this.entries.compute(target, (uuid, forced) -> {
             final Forced changed = change.apply(uuid, forced);
-            final boolean wasHidden = forced != null && !forced.visible();
-            final boolean hidden = changed != null && !changed.visible();
-            if (wasHidden != hidden && !this.left) {
-                HIDDEN.compute(uuid, (_, viewers) -> {
-                    final int now = (viewers == null ? 0 : viewers) + (hidden ? 1 : -1);
-                    return now <= 0 ? null : now;
-                });
+            if (changed == forced) {
+                return forced;
             }
-            return changed;
+
+            if (forced != null && forced.counted()) {
+                count(uuid, -1);
+            }
+            if (changed == null || changed.visible() || this.left) {
+                return changed;
+            }
+
+            count(uuid, 1);
+            return new Forced(false, changed.plugins(), true);
         });
+
+        if (this.left) {
+            // it may have left after that was read, and only have uncounted the entries there were
+            this.uncount(target);
+        }
     }
 
     /**
@@ -150,7 +172,7 @@ public final class ViewerVisibility {
                 if (held) {
                     HELD.add(target);
                 }
-                return new Forced(visible, plugins);
+                return new Forced(visible, plugins, false);
             }
 
             if (forced.visible() == visible) {
@@ -246,6 +268,6 @@ public final class ViewerVisibility {
         this.update(target, (uuid, forced) -> null);
     }
 
-    private record Forced(boolean visible, ObjectOpenHashSet<@Nullable Object> plugins) {
+    private record Forced(boolean visible, ObjectOpenHashSet<@Nullable Object> plugins, boolean counted) {
     }
 }
