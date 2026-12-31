@@ -18,6 +18,7 @@ import org.junit.jupiter.api.RepetitionInfo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Checks that the tickets of a chunk answer everything as one set in order, whichever of them are kept by player.
@@ -73,25 +74,47 @@ public class PlayerTicketsTest {
         final SectionTicketExpiry expiry = new SectionTicketExpiry();
         final TicketSet set = new TicketSet(4);
         final TreeMap<Ticket, Ticket> expected = new TreeMap<>();
-        for (int tick = 0; tick < 2_000; ++tick) {
-            for (int added = random.nextInt(4); added > 0; --added) {
+        long delay = 20L;
+        for (int tick = 0; tick < 3_000; ++tick) {
+            if (random.nextInt(200) == 0) {
+                delay = 1L + random.nextInt(60);
+            }
+            for (int changed = random.nextInt(6); changed > 0; --changed) {
                 final Ticket ticket = randomTicket(random, 40);
-                if (expected.putIfAbsent(ticket, ticket) == null) {
-                    set.add(ticket);
-                    if (ticket.moonrise$getRemoveDelay() > 0L) {
-                        expiry.stamp(ticket, 0L, 1L + random.nextInt(20));
-                    }
+                if (random.nextInt(4) == 0) {
+                    assertSame(expected.remove(ticket), set.removeAndGet(ticket));
+                    continue;
+                }
+                final boolean isDelayed = ticket.getType() == RegionizedPlayerChunkLoader.PLAYER_TICKET_DELAYED;
+                if (isDelayed) {
+                    ticket.moonrise$setRemoveDelay(delay);
+                }
+                final Ticket replaced = expected.remove(ticket);
+                expected.put(ticket, ticket);
+                assertSame(Objects.requireNonNullElse(replaced, ticket), set.replace(ticket));
+                if (ticket.moonrise$getRemoveDelay() > 0L) {
+                    expiry.stamp(ticket, 0L, isDelayed ? delay : 1L + random.nextInt(20));
                 }
             }
             final long elapsed = expiry.beginSweep();
+            if (!expiry.beginChunk(0L)) {
+                assertTrue(expected.values().stream().noneMatch(ticket -> isDue(ticket, elapsed)));
+                continue;
+            }
             final List<Ticket> due = new ArrayList<>(expected.values());
-            due.removeIf(ticket -> ticket.moonrise$getRemoveDelay() == Long.MIN_VALUE || ticket.moonrise$getRemoveDelay() > elapsed);
+            due.removeIf(ticket -> !isDue(ticket, elapsed));
             expected.values().removeAll(due);
             final Ticket[] removed = new Ticket[set.size()];
             final int count = set.expireAndRemoveInto(removed, elapsed, expiry);
-            assertEquals(due, Arrays.asList(removed).subList(0, count));
+            Arrays.sort(removed, 0, count);
+            assertSameTickets(due, Arrays.asList(removed).subList(0, count));
+            expiry.endChunk(0L);
             check(set, expected);
         }
+    }
+
+    private static boolean isDue(final Ticket<?> ticket, final long elapsed) {
+        return ticket.moonrise$getRemoveDelay() != Long.MIN_VALUE && ticket.moonrise$getRemoveDelay() <= elapsed;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

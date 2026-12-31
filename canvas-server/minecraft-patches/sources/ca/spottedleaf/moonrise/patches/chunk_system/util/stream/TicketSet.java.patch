@@ -132,16 +132,20 @@
          final int idx = binarySearch(this.tickets, 0, this.size, (Ticket)value);
  
          if (idx < 0) {
-@@ -170,7 +_,8 @@
+@@ -170,10 +_,10 @@
          return true;
      }
  
 -    public int expireAndRemoveInto(final Ticket[] array) {
-+    // Canvas - find player tickets by player - those never expire
+-        Objects.checkFromIndexSize(0, this.size, array.length);
 +    public int expireAndRemoveInto(final Ticket[] array, final long elapsed, final io.canvasmc.canvas.world.chunk.SectionTicketExpiry expiry) { // Canvas - expire chunk tickets on their due tick
-         Objects.checkFromIndexSize(0, this.size, array.length);
++        Objects.checkFromIndexSize(0, this.size(), array.length); // Canvas - find player tickets by player
  
-         int removed = 0;
+-        int removed = 0;
++        int removed = this.canvas$playerTickets.expireInto(array, elapsed, expiry); // Canvas - find player tickets by player
+         int i = 0;
+         final int len = this.size;
+         final Ticket[] tickets = this.tickets;
 @@ -184,7 +_,7 @@
              }
  
