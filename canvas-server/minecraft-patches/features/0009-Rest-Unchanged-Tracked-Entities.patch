@@ -5,7 +5,7 @@ Subject: [PATCH] Rest Unchanged Tracked Entities
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index 44371ce58da7ac6ef2ab50f7ccab7aa154876d32..c012009e7aed40350ed407389d21c3e36c93432f 100644
+index 44371ce58da7ac6ef2ab50f7ccab7aa154876d32..89b020c2197166026300480d85dabd5a3ed5e54c 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 @@ -63,6 +63,64 @@ public final class NearbyPlayers {
@@ -86,8 +86,8 @@ index 44371ce58da7ac6ef2ab50f7ccab7aa154876d32..c012009e7aed40350ed407389d21c3e3
          // Canvas end - optimize entity tracker
  
 +        // Canvas start - rest unchanged tracked entities
-+        public long canvas$wakes() {
-+            return this.canvas$wakes;
++        public int canvas$wakes() {
++            return this.nearbyPlayers.canvas$chunkWakes[this.canvas$wakeIndex];
 +        }
 +        // Canvas end - rest unchanged tracked entities
 +

@@ -5,7 +5,7 @@ Subject: [PATCH] Track Viewers By Mask
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8bd23d9ea 100644
+index 89b020c2197166026300480d85dabd5a3ed5e54c..b7263407bc37d55d984536ca9902d713cd51426b 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 @@ -63,6 +63,115 @@ public final class NearbyPlayers {
@@ -48,7 +48,7 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
 +            return;
 +        }
 +
-+        ++chunk.canvas$wakes;
++        ++this.canvas$chunkWakes[canvas$wakeIndex(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey))];
 +        final boolean sent = canvas$hasChunk(player, chunkKey);
 +        chunk.canvas$viewers.holds(player.canvas$viewerSlot, sent);
 +        if (chunk.canvas$near.contains(NearbyMapType.VIEW_DISTANCE.ordinal(), player.canvas$viewerSlot)) { // Canvas - keep nearby players by slot
@@ -124,7 +124,7 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
      // Canvas start - rest unchanged tracked entities
      private long canvas$wakes;
      private long canvas$createdChunks;
-@@ -92,14 +201,34 @@ public final class NearbyPlayers {
+@@ -92,14 +201,55 @@ public final class NearbyPlayers {
          }
      }
  
@@ -133,8 +133,15 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
 -        if (chunk != null) {
 -            ++chunk.canvas$wakes;
 -        }
++    private static final int CANVAS$WAKES_MASK = 63;
++    // how often each chunk was woken, those this far apart share a count, which only wakes some for nothing
++    private final int[] canvas$chunkWakes = new int[(CANVAS$WAKES_MASK + 1) * (CANVAS$WAKES_MASK + 1)];
 +    private long canvas$chunksWoken;
 +    private boolean canvas$allWoken;
++
++    private static int canvas$wakeIndex(final int chunkX, final int chunkZ) {
++        return (chunkX & CANVAS$WAKES_MASK) * (CANVAS$WAKES_MASK + 1) + (chunkZ & CANVAS$WAKES_MASK);
++    }
 +
 +    public void canvas$beginWakes() {
 +        this.canvas$chunksWoken = 0L;
@@ -148,15 +155,29 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
 +        }
 +
 +        final TrackedPlayer[] trackers = this.players.get(player);
-+        final int distance = trackers == null ? SingleUserAreaMap.NOT_SET : trackers[NearbyMapType.VIEW_DISTANCE.ordinal()].getLastDistance();
-+        if (distance != SingleUserAreaMap.NOT_SET) {
-+            this.canvas$chunksWoken += (2L * distance + 1L) * (2L * distance + 1L);
++        if (trackers == null) {
++            return;
 +        }
++
++        final TrackedPlayer view = trackers[NearbyMapType.VIEW_DISTANCE.ordinal()];
++        final int distance = view.getLastDistance();
++        if (distance == SingleUserAreaMap.NOT_SET) {
++            return;
++        }
++
++        this.canvas$chunksWoken += (2L * distance + 1L) * (2L * distance + 1L);
 +        if (this.canvas$chunksWoken > this.byChunk.size()) {
 +            this.canvas$allWoken = true;
 +            ++this.canvas$wakes;
-+        } else {
-+            this.canvas$forViewArea(player, 0, chunk -> ++chunk.canvas$wakes);
++            return;
++        }
++
++        final int centerX = view.getLastChunkX();
++        final int centerZ = view.getLastChunkZ();
++        for (int chunkX = centerX - distance; chunkX <= centerX + distance; ++chunkX) {
++            for (int chunkZ = centerZ - distance; chunkZ <= centerZ + distance; ++chunkZ) {
++                ++this.canvas$chunkWakes[canvas$wakeIndex(chunkX, chunkZ)];
++            }
 +        }
 +    }
 +
@@ -164,7 +185,7 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
          final TrackedPlayer[] trackers = this.players.get(player);
          if (trackers == null) {
              return;
-@@ -115,7 +244,10 @@ public final class NearbyPlayers {
+@@ -115,7 +265,10 @@ public final class NearbyPlayers {
          final int centerZ = view.getLastChunkZ();
          for (int chunkX = centerX - distance; chunkX <= centerX + distance; ++chunkX) {
              for (int chunkZ = centerZ - distance; chunkZ <= centerZ + distance; ++chunkZ) {
@@ -176,7 +197,7 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
              }
          }
      }
-@@ -126,6 +258,10 @@ public final class NearbyPlayers {
+@@ -126,6 +279,10 @@ public final class NearbyPlayers {
          if (this.players.putIfAbsent(player, newTrackers) != null) {
              throw new IllegalStateException("Already have player " + player);
          }
@@ -187,7 +208,7 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
  
          final ChunkPos chunk = player.chunkPosition();
          this.canvas$viewerSlots.view(player.canvas$viewerSlot, chunk.x(), chunk.z(), 0); // Canvas - track viewers by mask
-@@ -148,6 +284,13 @@ public final class NearbyPlayers {
+@@ -148,6 +305,13 @@ public final class NearbyPlayers {
          for (final TrackedPlayer tracker : players) {
              tracker.remove();
          }
@@ -201,21 +222,24 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
      }
  
      public void clear() {
-@@ -223,10 +366,13 @@ public final class NearbyPlayers {
+@@ -222,11 +386,15 @@ public final class NearbyPlayers {
+         private final io.canvasmc.canvas.world.entities.NearbySlots canvas$near; // Canvas - keep nearby players by slot
          private long updateCount;
          private boolean canvas$removed; // Canvas - optimize entity tracker
-         private long canvas$wakes; // Canvas - rest unchanged tracked entities
+-        private long canvas$wakes; // Canvas - rest unchanged tracked entities
++        private final int canvas$wakeIndex; // Canvas - rest unchanged tracked entities
 +        public final io.canvasmc.canvas.world.entities.ChunkViewers canvas$viewers; // Canvas - track viewers by mask
  
          public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
              this.chunkKey = chunkKey;
              this.nearbyPlayers = nearbyPlayers;
++            this.canvas$wakeIndex = canvas$wakeIndex(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey)); // Canvas - rest unchanged tracked entities
 +            this.canvas$near = new io.canvasmc.canvas.world.entities.NearbySlots(nearbyPlayers.canvas$viewerSlots, TOTAL_MAP_TYPES); // Canvas - keep nearby players by slot
 +            this.canvas$viewers = new io.canvasmc.canvas.world.entities.ChunkViewers(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey)); // Canvas - track viewers by mask
          }
  
          public boolean isEmpty() {
-@@ -270,6 +416,11 @@ public final class NearbyPlayers {
+@@ -270,6 +438,11 @@ public final class NearbyPlayers {
  
          public void addPlayer(final ServerPlayer player, final NearbyMapType type) {
              ++this.updateCount;
@@ -227,7 +251,7 @@ index c012009e7aed40350ed407389d21c3e36c93432f..a5c6dfd5774515d58a54d99ef0453df8
  
              if (!this.canvas$near.add(type.ordinal(), player.canvas$viewerSlot)) { // Canvas - keep nearby players by slot
                  throw new IllegalStateException("Already contains player " + player);
-@@ -278,6 +429,11 @@ public final class NearbyPlayers {
+@@ -278,6 +451,11 @@ public final class NearbyPlayers {
  
          public void removePlayer(final ServerPlayer player, final NearbyMapType type) {
              ++this.updateCount;
