@@ -356,7 +356,7 @@
          Map<EquipmentSlot, ItemStack> changedItems = this.collectEquipmentChanges(this.lastEquipmentItems);
          if (changedItems != null) {
              this.handleHandSwap(changedItems);
-@@ -3760,6 +_,105 @@
+@@ -3760,6 +_,121 @@
          return 50.0F;
      }
  
@@ -431,6 +431,21 @@
 +        }
 +    }
 +
++    // such as a shulker box closing below it or powder snow once its boots are gone, which changes no block
++    private boolean canvas$besideMovingShape() {
++        final AABB box = this.getBoundingBox();
++        for (final BlockPos pos : BlockPos.betweenClosed(
++            Mth.floor(box.minX) - 1, Mth.floor(box.minY) - 2, Mth.floor(box.minZ) - 1,
++            Mth.floor(box.maxX) + 1, Mth.floor(box.maxY) + 1, Mth.floor(box.maxZ) + 1
++        )) {
++            final BlockState state = this.level().getBlockStateIfLoaded(pos);
++            if (state != null && (state.hasBlockEntity() && state.getBlock().hasDynamicShape() || state.is(Blocks.POWDER_SNOW))) {
++                return true;
++            }
++        }
++        return false;
++    }
++
 +    // something between ticks may have changed these, so a travel puts them back
 +    private boolean canvas$atRestState() {
 +        return this.fallDistance == 0.0
@@ -449,7 +464,8 @@
 +            || !this.canvas$atRestState()
 +            || this.mainSupportingBlockPos.isEmpty()
 +            || !this.canvas$mayRest(input)
-+            || this.onClimbable()) {
++            || this.onClimbable()
++            || this.canvas$besideMovingShape()) {
 +            return;
 +        }
 +        this.canvas$rest = io.canvasmc.canvas.world.entities.RestFingerprint.of(
@@ -539,7 +555,7 @@
          if (!pushableEntities.isEmpty()) {
              if (this.level() instanceof ServerLevel serverLevel) {
                  // Paper - don't run getEntities if we're not going to use its result; moved up
-@@ -3977,7 +_,7 @@
+@@ -3993,7 +_,7 @@
          if (!entities.isEmpty()) {
              for (Entity entity : entities) {
                  // Paper start - entity attempt spin attack event / hidden entities - skip hidden entities
@@ -548,7 +564,7 @@
                      ++skippedAttackedEntitiesCounter;
                      continue;
                  }
-@@ -4023,7 +_,7 @@
+@@ -4033,7 +_,7 @@
      }
  
      public boolean isAutoSpinAttack() {

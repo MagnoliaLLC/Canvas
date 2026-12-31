@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/PalettedContainer.java
 +++ b/net/minecraft/world/level/chunk/PalettedContainer.java
-@@ -27,6 +_,24 @@
+@@ -27,6 +_,25 @@
      public volatile PalettedContainer.Data<T> data; // Paper - optimise collisions - public
      public final Strategy<T> strategy; // Paper - optimise chunk generation - public
      private final T @Nullable [] presetValues; // Paper - Anti-Xray - Add preset values
@@ -12,6 +12,7 @@
 +    public void canvas$countIn(final io.canvasmc.canvas.world.chunk.SectionChanges changes, final int index) {
 +        this.canvas$counted = changes;
 +        this.canvas$countedAt = index;
++        ++this.canvas$changes; // its chunk came or went, which whoever rests on it has to notice
 +        changes.count(index);
 +    }
 +
