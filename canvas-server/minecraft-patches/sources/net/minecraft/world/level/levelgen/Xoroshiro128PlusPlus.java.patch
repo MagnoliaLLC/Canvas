@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/level/levelgen/Xoroshiro128PlusPlus.java
++++ b/net/minecraft/world/level/levelgen/Xoroshiro128PlusPlus.java
+@@ -23,6 +_,15 @@
+         }
+     }
+ 
++    // Canvas start - optimize positional random numbers - the first number of a new generator
++    static long canvas$first(final long seedLo, final long seedHi) {
++        if ((seedLo | seedHi) == 0L) {
++            return new Xoroshiro128PlusPlus(seedLo, seedHi).nextLong();
++        }
++        return Long.rotateLeft(seedLo + seedHi, 17) + seedLo;
++    }
++    // Canvas end - optimize positional random numbers
++
+     public long nextLong() {
+         long s0 = this.seedLo;
+         long s1 = this.seedHi;

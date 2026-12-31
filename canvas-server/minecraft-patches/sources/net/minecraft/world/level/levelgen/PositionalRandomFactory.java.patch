@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/level/levelgen/PositionalRandomFactory.java
++++ b/net/minecraft/world/level/levelgen/PositionalRandomFactory.java
+@@ -20,6 +_,15 @@
+ 
+     RandomSource at(final int x, final int y, final int z);
+ 
++    // Canvas start - optimize positional random numbers
++    /**
++     * Gets the first {@link RandomSource#nextFloat} of the source {@link #at(int, int, int) at} a position
++     */
++    default float canvas$floatAt(final int x, final int y, final int z) {
++        return this.at(x, y, z).nextFloat();
++    }
++    // Canvas end - optimize positional random numbers
++
+     @VisibleForTesting
+     void parityConfigString(StringBuilder sb);
+ }

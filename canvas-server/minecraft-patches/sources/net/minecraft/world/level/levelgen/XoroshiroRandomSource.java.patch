@@ -1,0 +1,51 @@
+--- a/net/minecraft/world/level/levelgen/XoroshiroRandomSource.java
++++ b/net/minecraft/world/level/levelgen/XoroshiroRandomSource.java
+@@ -11,7 +_,7 @@
+     public static final Codec<XoroshiroRandomSource> CODEC = Xoroshiro128PlusPlus.CODEC
+         .xmap(generator -> new XoroshiroRandomSource(generator), source -> source.randomNumberGenerator);
+     public Xoroshiro128PlusPlus randomNumberGenerator;
+-    private final MarsagliaPolarGaussian gaussianSource = new MarsagliaPolarGaussian(this);
++    private @org.jspecify.annotations.Nullable MarsagliaPolarGaussian gaussianSource; // Canvas - optimize positional random numbers - created when it is needed, few are asked for it
+ 
+     public XoroshiroRandomSource(final long seed) {
+         this.randomNumberGenerator = new Xoroshiro128PlusPlus(RandomSupport.upgradeSeedTo128bit(seed));
+@@ -42,7 +_,11 @@
+     @Override
+     public void setSeed(final long seed) {
+         this.randomNumberGenerator = new Xoroshiro128PlusPlus(RandomSupport.upgradeSeedTo128bit(seed));
+-        this.gaussianSource.reset();
++        // Canvas start - optimize positional random numbers
++        if (this.gaussianSource != null) {
++            this.gaussianSource.reset();
++        }
++        // Canvas end - optimize positional random numbers
+     }
+ 
+     @Override
+@@ -95,6 +_,11 @@
+ 
+     @Override
+     public double nextGaussian() {
++        // Canvas start - optimize positional random numbers
++        if (this.gaussianSource == null) {
++            this.gaussianSource = new MarsagliaPolarGaussian(this);
++        }
++        // Canvas end - optimize positional random numbers
+         return this.gaussianSource.nextGaussian();
+     }
+ 
+@@ -124,6 +_,14 @@
+             long randomSeed = positionalSeed ^ this.seedLo;
+             return new XoroshiroRandomSource(randomSeed, this.seedHi);
+         }
++
++        // Canvas start - optimize positional random numbers - the same without creating the source
++        @Override
++        public float canvas$floatAt(final int x, final int y, final int z) {
++            final long randomSeed = Mth.getSeed(x, y, z) ^ this.seedLo;
++            return (float) (Xoroshiro128PlusPlus.canvas$first(randomSeed, this.seedHi) >>> Long.SIZE - 24) * FLOAT_UNIT;
++        }
++        // Canvas end - optimize positional random numbers
+ 
+         @Override
+         public RandomSource fromHashOf(final String name) {

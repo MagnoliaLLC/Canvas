@@ -1,0 +1,12 @@
+--- a/src/main/java/io/papermc/paper/world/worldgen/OptionallyFlatBedrockCondition.java
++++ b/src/main/java/io/papermc/paper/world/worldgen/OptionallyFlatBedrockCondition.java
+@@ -68,8 +_,7 @@
+                 }
+ 
+                 final double probability = Mth.map(blockY, trueAtAndBelowY, falseAtAndAboveY, 1.0, 0.0);
+-                final RandomSource random = randomFactory.at(this.context.blockX(), blockY, this.context.blockZ());
+-                return random.nextFloat() < probability;
++                return randomFactory.canvas$floatAt(this.context.blockX(), blockY, this.context.blockZ()) < probability; // Canvas - optimize positional random numbers
+             }
+         };
+     }

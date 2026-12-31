@@ -1,0 +1,12 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/VerticalGradientCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/VerticalGradientCondition.java
+@@ -42,8 +_,7 @@
+                 }
+ 
+                 double probability = Mth.map(blockY, trueAtAndBelow, falseAtAndAbove, 1.0, 0.0);
+-                RandomSource random = randomFactory.at(this.context.blockX(), blockY, this.context.blockZ());
+-                return random.nextFloat() < probability;
++                return randomFactory.canvas$floatAt(this.context.blockX(), blockY, this.context.blockZ()) < probability; // Canvas - optimize positional random numbers
+             }
+         };
+     }
