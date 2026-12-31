@@ -1,7 +1,15 @@
 --- a/net/minecraft/world/entity/EntityFluidInteraction.java
 +++ b/net/minecraft/world/entity/EntityFluidInteraction.java
-@@ -27,17 +_,36 @@
+@@ -25,19 +_,44 @@
+ public class EntityFluidInteraction {
+     private final List<EntityFluidInteraction.Tracker> fluidTrackers = new ArrayList<>();
  
++    // Canvas start - only read blocks at rest again once they changed
++    public boolean canvas$isEmpty() {
++        return this.fluidTrackers.isEmpty();
++    }
++    // Canvas end - only read blocks at rest again once they changed
++
      public boolean update(final Entity entity, final boolean ignoreCurrent) {
          this.fluidTrackers.removeIf(EntityFluidInteraction.Tracker::reset);
 -        AABB box = entity.getFluidInteractionBox();

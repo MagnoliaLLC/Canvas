@@ -645,7 +645,7 @@ index e3b87d88e387710d2a92c5a70e5db886bf436a4b..4eae7240c9f299aea0e2975f51d132fa
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index db62f5bf55b3321b7c859ae8332d21b48ab0db6e..6df3fe72c7fc0e96b7a36dfb4b6c4ba56a7805af 100644
+index 6a9997c7b3ef28e044a5a068f1f72c7abaa9291c..a356fc77098eb364b82df2d4ecd7b81befa16d58 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -519,6 +519,28 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -678,10 +678,10 @@ index db62f5bf55b3321b7c859ae8332d21b48ab0db6e..6df3fe72c7fc0e96b7a36dfb4b6c4ba5
      public final void moonrise$setRealPlayer(final boolean real) {
          this.isRealPlayer = real;
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 7a59a707ccb38c6a1c2583bf0718234645f408c9..a0e0f3ffb70ad30dd386ed0ae71184865337bd94 100644
+index 057102ff84b273aee6342cbb16b829d55406d864..75d693a2d021a63a65601b7ff50fe30bec0ac619 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -7322,6 +7322,7 @@ public abstract class Entity
+@@ -7340,6 +7340,7 @@ public abstract class Entity
          // Folia end - region threading
              final Vec3 oldPosition = this.position; // Canvas - region threading
              this.position = new Vec3(x, y, z);

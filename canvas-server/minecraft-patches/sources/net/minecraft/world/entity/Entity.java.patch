@@ -343,7 +343,7 @@
              LongSet visitedBlocks = this.visitedBlocks;
  
              for (Entity.Movement movement : movements) {
-@@ -1935,80 +_,168 @@
+@@ -1935,80 +_,169 @@
          final LongSet visitedBlocks,
          final int maxMovementIterations
      ) {
@@ -507,6 +507,7 @@
 +
 +                    if (insideFluid) {
 +                        this.effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
++                        Entity.this.canvas$dryBox = null; // Canvas - only read blocks at rest again once they changed
 +                        Entity.this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
 +                        fluidState.entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector);
 +                    }
@@ -618,7 +619,7 @@
              BlockPos pos = this.getOnPosLegacy();
              BlockState state = this.level().getBlockState(pos);
              this.updateFallDistanceAndCheckFallDamage(movement.y, onGround, state, pos);
-@@ -2316,6 +_,11 @@
+@@ -2316,6 +_,18 @@
      }
  
      protected boolean updateFluidInteraction() {
@@ -627,9 +628,37 @@
 +            return false;
 +        }
 +        // Canvas end - optimize resting entities
++        // Canvas start - only read blocks at rest again once they changed
++        final AABB box = this.getBoundingBox();
++        final int changes = this.level.canvas$sectionChanges.around(box);
++        if (this.canvas$dryBox == box && this.canvas$dryChanges == changes && this.getVehicle() == null) {
++            return false;
++        }
++        // Canvas end - only read blocks at rest again once they changed
          boolean inAnyFluid = this.fluidInteraction.update(this, !this.isPushedByFluid());
          if (!this.firstTick) {
              this.fluidInteraction.forEnteredFluids(this::onEnterFluid);
+@@ -2325,10 +_,20 @@
+             this.fluidInteraction.applyCurrentsTo(this);
+         }
+         if (!isInLava()) this.lastLavaContact = null; // Paper - update last laval contact field
++        // Canvas start - only read blocks at rest again once they changed
++        this.canvas$dryBox = !inAnyFluid && this.fluidInteraction.canvas$isEmpty() && this.canvas$hasPlainFluidInteractionBox() ? box : null;
++        this.canvas$dryChanges = changes;
++        // Canvas end - only read blocks at rest again once they changed
+ 
+         return inAnyFluid;
+     }
+ 
++    // Canvas start - only read blocks at rest again once they changed
++    // where it was last found to be in no fluid, compared by identity as each move makes another one
++    protected @Nullable AABB canvas$dryBox;
++    private int canvas$dryChanges;
++    // Canvas end - only read blocks at rest again once they changed
++
+     protected void onEnterFluid(final Holder<Fluid> fluid) {
+         if (fluid.is(FluidIds.WATER)) {
+             this.doWaterSplashEffect();
 @@ -2353,6 +_,7 @@
          BlockPos checkPos = fluidPos != null ? fluidPos : this.blockPosition;
          float yt = Mth.floor(checkPos.getY()) + this.level.getFluidState(checkPos).getHeight(this.level, checkPos);

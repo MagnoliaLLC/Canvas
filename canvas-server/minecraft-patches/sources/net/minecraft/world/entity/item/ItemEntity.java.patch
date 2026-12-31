@@ -47,7 +47,7 @@
              if (this.tickCount % rate == 0 && !this.level().isClientSide() && this.isMergable()) {
                  this.mergeWithNeighbours();
              }
-@@ -228,6 +_,102 @@
+@@ -228,6 +_,138 @@
          }
      }
  
@@ -56,6 +56,37 @@
 +    private @Nullable Vec3 canvas$restPosition;
 +    private @Nullable Vec3 canvas$restMovement;
 +    private net.minecraft.world.level.block.state.BlockState @Nullable [] canvas$restStates;
++    // Canvas start - only read blocks at rest again once they changed
++    private int canvas$restChanges;
++    private int canvas$restedTick = Integer.MIN_VALUE;
++    private @Nullable Boolean canvas$restInsideEffectFree;
++
++    private boolean canvas$restAreaHolds(final net.minecraft.world.level.block.state.BlockState[] states) {
++        final int changes = this.level().canvas$sectionChanges.around(this.getBoundingBox());
++        if (changes == this.canvas$restChanges) {
++            return true;
++        }
++        if (!this.canvas$restBlocksHold(states)) {
++            return false;
++        }
++        this.canvas$restChanges = changes;
++        this.canvas$restInsideEffectFree = null;
++        return true;
++    }
++
++    // the check reads the same blocks as on the rest's first tick
++    @Override
++    protected @Nullable Boolean canvas$insideEffectFreeAtRest() {
++        return this.canvas$restedTick == this.tickCount ? this.canvas$restInsideEffectFree : null;
++    }
++
++    @Override
++    protected void canvas$noteInsideEffectFree(final boolean free) {
++        if (this.canvas$restedTick == this.tickCount) {
++            this.canvas$restInsideEffectFree = free;
++        }
++    }
++    // Canvas end - only read blocks at rest again once they changed
 +
 +    private boolean canvas$mayRest() {
 +        return this.onGround()
@@ -73,13 +104,14 @@
 +        if (!this.position().equals(this.canvas$restPosition)
 +            || !this.getDeltaMovement().equals(this.canvas$restMovement)
 +            || !this.canvas$mayRest()
-+            || !this.canvas$restBlocksHold(states)
++            || !this.canvas$restAreaHolds(states) // Canvas - only read blocks at rest again once they changed
 +            || ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions(
 +                this.level(), this, this.getBoundingBox().deflate(1.0E-7), null, ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_ONLY, null
 +            )) {
 +            this.canvas$restStates = null;
 +            return false;
 +        }
++        this.canvas$restedTick = this.tickCount; // Canvas - only read blocks at rest again once they changed
 +        return true;
 +    }
 +
@@ -95,6 +127,10 @@
 +        this.canvas$restStates = this.canvas$readRestBlocks();
 +        this.canvas$restPosition = this.position();
 +        this.canvas$restMovement = this.getDeltaMovement();
++        // Canvas start - only read blocks at rest again once they changed
++        this.canvas$restChanges = this.level().canvas$sectionChanges.around(this.getBoundingBox());
++        this.canvas$restInsideEffectFree = null;
++        // Canvas end - only read blocks at rest again once they changed
 +    }
 +
 +    // none when unloaded or when a block entity moves a shape without a block write

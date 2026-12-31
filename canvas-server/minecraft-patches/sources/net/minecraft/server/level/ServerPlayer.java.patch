@@ -42,7 +42,15 @@
      }
  
      // Folia & Canvas start - region threading
-@@ -842,6 +_,8 @@
+@@ -793,6 +_,7 @@
+ 
+                 FluidState fluidState = state.getFluidState();
+                 if (this.collidedWithFluid(fluidState, pos, fromPos, toPos)) {
++                    this.canvas$dryBox = null; // Canvas - only read blocks at rest again once they changed
+                     this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
+                 }
+ 
+@@ -836,6 +_,8 @@
          this.respawnConfig = input.read("respawn", ServerPlayer.RespawnConfig.CODEC).orElse(null);
          this.spawnExtraParticlesOnFall = input.getBooleanOr("spawn_extra_particles_on_fall", false);
          this.raidOmenPosition = input.read("raid_omen_position", BlockPos.CODEC).orElse(null);

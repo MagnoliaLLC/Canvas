@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -82,10 +_,18 @@
+@@ -82,11 +_,27 @@
      @Override
      public final void moonrise$setFullChunk(final int chunkX, final int chunkZ, final LevelChunk chunk) {
          final long key = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ);
@@ -15,10 +15,20 @@
              this.fullChunks.remove(key);
          } else {
              this.fullChunks.put(key, chunk);
+-        }
 +            chunk.canvas$fullChunk = true; // Canvas - reduce chunk lookups
-         }
++        }
++        // Canvas start - only read blocks at rest again once they changed
++        if (previous != null) {
++            previous.canvas$countAsChanged();
++        }
++        if (chunk != null) {
++            chunk.canvas$countAsChanged();
++        }
++        // Canvas end - only read blocks at rest again once they changed
      }
  
+     @Override
 @@ -94,6 +_,24 @@
          return this.fullChunks.get(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ));
      }

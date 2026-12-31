@@ -1,5 +1,13 @@
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
+@@ -130,6 +_,7 @@
+     public float rainLevel;
+     protected float oThunderLevel;
+     public float thunderLevel;
++    public final io.canvasmc.canvas.world.chunk.SectionChanges canvas$sectionChanges = new io.canvasmc.canvas.world.chunk.SectionChanges(); // Canvas - only read blocks at rest again once they changed
+     protected final RandomSource random = io.papermc.paper.threadedregions.util.ThreadLocalRandomSource.INSTANCE; // Paper - replace random // Folia - region threading
+     @Deprecated
+     private final RandomSource soundSeedGenerator = RandomSource.createThreadSafe();
 @@ -212,7 +_,7 @@
  
      @Override

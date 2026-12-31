@@ -66,7 +66,7 @@
  
          for (Heightmap.Types type : ChunkStatus.FULL.heightmapsAfter()) {
              this.heightmaps.put(type, new Heightmap(this, type));
-@@ -176,7 +_,27 @@
+@@ -176,7 +_,42 @@
          final boolean empty = ((Object)this instanceof EmptyLevelChunk);
          this.defaultBlockState = empty ? VOID_AIR_BLOCKSTATE : AIR_BLOCKSTATE;
          // Paper end - get block chunk optimisation
@@ -75,6 +75,7 @@
 +        // Canvas start - optimize random tick
 +        for (int i = 0; i < this.sections.length; ++i) {
 +            this.sections[i].canvas$attachRandomTickSchedule(this.canvas$randomTickSchedule, i);
++            this.canvas$countSectionChanges(i); // Canvas - only read blocks at rest again once they changed
 +        }
 +        // Canvas end - optimize random tick
 +    }
@@ -87,11 +88,25 @@
 +            if (section != this.canvas$scheduledSections[i]) {
 +                this.canvas$scheduledSections[i] = section;
 +                section.canvas$attachRandomTickSchedule(this.canvas$randomTickSchedule, i);
++                this.canvas$countSectionChanges(i); // Canvas - only read blocks at rest again once they changed
 +            }
 +        }
 +        return this.canvas$randomTickSchedule;
 +    }
 +    // Canvas end - optimize random tick
++    // Canvas start - only read blocks at rest again once they changed
++    private void canvas$countSectionChanges(final int section) {
++        this.sections[section].getStates().canvas$countIn(
++            this.level.canvas$sectionChanges, io.canvasmc.canvas.world.chunk.SectionChanges.index(this.locX, this.minSection + section, this.locZ)
++        );
++    }
++
++    public void canvas$countAsChanged() {
++        for (int i = 0; i < this.sections.length; ++i) {
++            this.canvas$countSectionChanges(i);
++        }
++    }
++    // Canvas end - only read blocks at rest again once they changed
  
      public LevelChunk(final ServerLevel level, final ProtoChunk protoChunk, final LevelChunk.@Nullable PostLoadProcessor postLoad) {
          this(
