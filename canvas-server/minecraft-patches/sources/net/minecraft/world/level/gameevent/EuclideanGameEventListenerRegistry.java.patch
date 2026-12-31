@@ -1,0 +1,39 @@
+--- a/net/minecraft/world/level/gameevent/EuclideanGameEventListenerRegistry.java
++++ b/net/minecraft/world/level/gameevent/EuclideanGameEventListenerRegistry.java
+@@ -85,12 +_,14 @@
+ 
+             while (iterator.hasNext()) {
+                 GameEventListener listener = iterator.next();
+-                if (this.listenersToRemove.remove(listener)) {
++                if (!this.listenersToRemove.isEmpty() && this.listenersToRemove.remove(listener)) { // Canvas - optimize game events
+                     iterator.remove();
+                 } else {
+-                    Optional<Vec3> optionalPosition = getPostableListenerPosition(this.level, sourcePosition, listener);
+-                    if (optionalPosition.isPresent()) {
+-                        action.visit(listener, optionalPosition.get());
++                    // Canvas start - optimize game events
++                    final Vec3 listenerPosition = listener.getListenerSource().canvas$getPositionWithin(this.level, sourcePosition, listener.getListenerRadius());
++                    if (listenerPosition != null) {
++                        action.visit(listener, listenerPosition);
++                        // Canvas end - optimize game events
+                         applicable = true;
+                     }
+                 }
+@@ -110,17 +_,6 @@
+         }
+ 
+         return applicable;
+-    }
+-
+-    private static Optional<Vec3> getPostableListenerPosition(final ServerLevel level, final Vec3 sourcePosition, final GameEventListener listener) {
+-        Optional<Vec3> position = listener.getListenerSource().getPosition(level);
+-        if (position.isEmpty()) {
+-            return Optional.empty();
+-        }
+-
+-        double distanceFromOrigin = BlockPos.containing(position.get()).distSqr(BlockPos.containing(sourcePosition));
+-        int radiusSqr = listener.getListenerRadius() * listener.getListenerRadius();
+-        return distanceFromOrigin > radiusSqr ? Optional.empty() : position;
+     }
+ 
+     @FunctionalInterface

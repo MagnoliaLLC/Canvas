@@ -1,0 +1,23 @@
+--- a/net/minecraft/world/level/gameevent/PositionSource.java
++++ b/net/minecraft/world/level/gameevent/PositionSource.java
+@@ -17,5 +_,20 @@
+ 
+     Optional<Vec3> getPosition(final Level level);
+ 
++    // Canvas start - optimize game events
++    // null where the position is not known, or too far from there in whole blocks
++    default @org.jspecify.annotations.Nullable Vec3 canvas$getPositionWithin(final Level level, final Vec3 from, final int radius) {
++        final Vec3 position = this.getPosition(level).orElse(null);
++        return position != null && canvas$isWithin(position.x, position.y, position.z, from, radius) ? position : null;
++    }
++
++    static boolean canvas$isWithin(final double x, final double y, final double z, final Vec3 from, final int radius) {
++        final double distanceX = net.minecraft.util.Mth.floor(x) - net.minecraft.util.Mth.floor(from.x);
++        final double distanceY = net.minecraft.util.Mth.floor(y) - net.minecraft.util.Mth.floor(from.y);
++        final double distanceZ = net.minecraft.util.Mth.floor(z) - net.minecraft.util.Mth.floor(from.z);
++        return distanceX * distanceX + distanceY * distanceY + distanceZ * distanceZ <= radius * radius;
++    }
++    // Canvas end - optimize game events
++
+     PositionSourceType<? extends PositionSource> getType();
+ }

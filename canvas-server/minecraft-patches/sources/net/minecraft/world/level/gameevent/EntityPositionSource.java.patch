@@ -1,0 +1,26 @@
+--- a/net/minecraft/world/level/gameevent/EntityPositionSource.java
++++ b/net/minecraft/world/level/gameevent/EntityPositionSource.java
+@@ -52,6 +_,23 @@
+         return this.entityOrUuidOrId.left().map(entity -> entity.position().add(0.0, this.yOffset, 0.0));
+     }
+ 
++    // Canvas start - optimize game events
++    private @org.jspecify.annotations.Nullable Entity canvas$resolved;
++
++    @Override
++    public @org.jspecify.annotations.Nullable Vec3 canvas$getPositionWithin(final Level level, final Vec3 from, final int radius) {
++        if (this.canvas$resolved == null) {
++            this.canvas$resolved = this.entityOrUuidOrId.left().orElse(null);
++            if (this.canvas$resolved == null) {
++                return PositionSource.super.canvas$getPositionWithin(level, from, radius);
++            }
++        }
++
++        final Vec3 position = this.canvas$resolved.position();
++        return PositionSource.canvas$isWithin(position.x, position.y + this.yOffset, position.z, from, radius) ? position.add(0.0, this.yOffset, 0.0) : null;
++    }
++    // Canvas end - optimize game events
++
+     private void resolveEntity(final Level level) {
+         this.entityOrUuidOrId
+             .map(
