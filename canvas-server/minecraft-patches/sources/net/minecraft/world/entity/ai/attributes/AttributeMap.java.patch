@@ -32,7 +32,7 @@
          this.attributesToUpdate.add(attributeInstance);
          if (attributeInstance.getAttribute().value().isClientSyncable()) {
              this.attributesToSync.add(attributeInstance);
-@@ -39,34 +_,90 @@
+@@ -39,34 +_,91 @@
      }
  
      public Collection<AttributeInstance> getSyncableAttributes() {
@@ -49,6 +49,7 @@
 +            instance = this.supplier.createInstance(this::onAttributeModified, attribute);
 +            if (instance != null) {
 +                this.putInstance(attribute, instance);
++                this.canvas$modifications++;
 +            }
 +        }
 +

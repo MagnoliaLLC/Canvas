@@ -52,15 +52,37 @@
      }
  
      private void saveParentVehicle(final ValueOutput playerOutput) {
-@@ -1107,6 +_,8 @@
+@@ -1078,7 +_,18 @@
          }
      }
  
-+    private static final Stat<?> CANVAS$PLAY_TIME = Stats.CUSTOM.get(Stats.PLAY_TIME); // Canvas - optimize stat increments
++    // Canvas start - optimize attributes
++    private int canvas$rangesSetAt;
++    private int canvas$rangesSetFor = -1;
 +
++    // Canvas end - optimize attributes
+     private void updatePlayerAttributes() {
++        // Canvas start - optimize attributes - the modifiers only depend on these two
++        final int setFor = (this.isCreative() ? 1 : 0) | (this.isCrouching() ? 2 : 0);
++        if (this.canvas$rangesSetFor == setFor && this.canvas$rangesSetAt == this.getAttributes().canvas$modifications()) {
++            return;
++        }
++        // Canvas end - optimize attributes
+         AttributeInstance blockInteractionRange = this.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
+         if (blockInteractionRange != null) {
+             if (this.isCreative()) {
+@@ -1105,7 +_,11 @@
+                 waypointTransmitRange.removeModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
+             }
+         }
++        this.canvas$rangesSetFor = setFor; // Canvas - optimize attributes
++        this.canvas$rangesSetAt = this.getAttributes().canvas$modifications(); // Canvas - optimize attributes
+     }
++
++    private static final Stat<?> CANVAS$PLAY_TIME = Stats.CUSTOM.get(Stats.PLAY_TIME); // Canvas - optimize stat increments
+ 
      public void doTick() {
          try {
-             if (this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) { // Paper - don't tick dead players that are not in the world currently (pending respawn)
 @@ -1117,6 +_,9 @@
                  }
  

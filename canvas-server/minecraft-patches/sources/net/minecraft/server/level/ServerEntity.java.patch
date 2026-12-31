@@ -135,11 +135,10 @@
          if (this.entity.syncVelocity) {
              // CraftBukkit start - Create PlayerVelocity event
              boolean cancelled = false;
-@@ -264,6 +_,34 @@
-             this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityMotionPacket(this.entity));
+@@ -265,6 +_,34 @@
          }
      }
-+
+ 
 +    // Canvas start - optimize movement packets
 +    private boolean canvas$changesNothing(final MovementPacket<ClientGamePacketListener> packet) {
 +        final boolean unchanged = switch (packet) {
@@ -167,6 +166,57 @@
 +        this.canvas$settledUpdates = 0;
 +    }
 +    // Canvas end - optimize movement packets
- 
++
      private @Nullable MovementPacket<ClientGamePacketListener> createMovePacket(
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
+     ) {
+@@ -416,6 +_,26 @@
+     }
+     // Paper end - Rework map holder tracking
+ 
++    // Canvas start - optimize attributes - every viewer but the entity itself gets the same
++    private @Nullable ClientboundUpdateAttributesPacket canvas$packedAttributes;
++    private int canvas$packedModifications;
++    private boolean canvas$packedOldAttackDelay;
++    private boolean canvas$packed;
++
++    private @Nullable ClientboundUpdateAttributesPacket canvas$packAttributes(final LivingEntity livingEntity) {
++        final int modifications = livingEntity.getAttributes().canvas$modifications();
++        final boolean oldAttackDelay = this.level.canvasConfig().combat.restoreOldAttackDelayMechanics;
++        if (!this.canvas$packed || this.canvas$packedModifications != modifications || this.canvas$packedOldAttackDelay != oldAttackDelay) {
++            final Collection<AttributeInstance> attributes = livingEntity.getAttributes().getSyncableAttributes();
++            this.canvas$packedAttributes = attributes.isEmpty() ? null : new ClientboundUpdateAttributesPacket(this.entity.getId(), attributes);
++            this.canvas$packedModifications = modifications;
++            this.canvas$packedOldAttackDelay = oldAttackDelay;
++            this.canvas$packed = true;
++        }
++        return this.canvas$packedAttributes;
++    }
++    // Canvas end - optimize attributes - every viewer but the entity itself gets the same
++
+     public void sendPairingData(final ServerPlayer player, final Consumer<Packet<ClientGamePacketListener>> broadcast) {
+         this.entity.updateDataBeforeSync();
+         if (this.entity.isRemoved()) {
+@@ -442,6 +_,13 @@
+         }
+ 
+         if (this.entity instanceof LivingEntity livingEntity) {
++            // Canvas start - optimize attributes - every viewer but the entity itself gets the same
++            if (this.entity != player) {
++                final ClientboundUpdateAttributesPacket packed = this.canvas$packAttributes(livingEntity);
++                if (packed != null) {
++                    broadcast.accept(packed);
++                }
++            } else {
+             Collection<AttributeInstance> attributes = livingEntity.getAttributes().getSyncableAttributes();
+             if (!attributes.isEmpty()) {
+                 // CraftBukkit start - If sending own attributes send scaled health instead of current maximum health
+@@ -451,6 +_,8 @@
+                 // CraftBukkit end
+                 broadcast.accept(new ClientboundUpdateAttributesPacket(this.entity.getId(), attributes));
+             }
++            }
++            // Canvas end - optimize attributes - every viewer but the entity itself gets the same
+         }
+ 
+         if (this.entity instanceof LivingEntity livingEntity) {
