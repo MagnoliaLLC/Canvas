@@ -452,7 +452,7 @@
          final BlockPos start,
          final NaturalSpawner.SpawnPredicate extraTest,
          final NaturalSpawner.AfterSpawnCallback spawnCallback,
-@@ -254,47 +_,64 @@
+@@ -254,47 +_,63 @@
          final @Nullable Consumer<Entity> trackEntity
      ) {
          // Paper end - Optional per player mob spawns
@@ -506,10 +506,9 @@
 -                        double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
 -                        if (level.isLoadedAndInBounds(pos) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) { // Paper - don't load chunks for mob spawn
 +                    // Canvas start - cheaper nearest player check for spawning
-+                    double nearestPlayerDistanceSqr = canvas$nearestPlayerDistanceSqr(regionizedWorldData, xx, yStart, zz);
-+                    if (nearestPlayerDistanceSqr != -1.0) {
++                    if (canvas$hasPlayer(regionizedWorldData)) {
 +                    // Canvas end - cheaper nearest player check for spawning
-+                        if (border.isWithinBounds(pos) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) { // Paper - don't load chunks for mob spawn // Canvas - reduce chunk lookups
++                        if (border.isWithinBounds(pos) && !canvas$isPlayerTooClose(regionizedWorldData, xx, yStart, zz) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos)) { // Paper - don't load chunks for mob spawn // Canvas - reduce chunk lookups
 +                            final LevelChunk posChunk = (x >> 4) == chunk.locX && (z >> 4) == chunk.locZ ? chunk : level.getChunkIfLoaded(x >> 4, z >> 4); // Canvas - optimize natural spawning
                              if (currentSpawnData == null) {
                                  Optional<MobSpawnSettings.SpawnerData> nextSpawnData = getRandomSpawnMobAt(
@@ -527,61 +526,77 @@
  
                              // Paper start - PreCreatureSpawnEvent
 -                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, nearestPlayerDistanceSqr);
-+                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, posChunk, fastRandom, nearestPlayerDistanceSqr); // Canvas - pass chunk and random
++                            PreSpawnStatus doSpawning = isValidSpawnPostitionForType(level, mobCategory, structureManager, generator, currentSpawnData, pos, posChunk, fastRandom, regionizedWorldData); // Canvas - pass chunk and random
                              // Paper start - per player mob count backoff
                              if (doSpawning == PreSpawnStatus.ABORT || doSpawning == PreSpawnStatus.CANCELLED) {
                                  level.getChunkSource().chunkMap.updateFailurePlayerMobTypeMap(pos.getX() >> 4, pos.getZ() >> 4, mobCategory);
-@@ -311,7 +_,7 @@
+@@ -311,8 +_,8 @@
                                      return;
                                  }
  
 -                                mob.snapTo(xx, yStart, zz, level.random.nextFloat() * 360.0F, 0.0F);
+-                                if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
 +                                mob.snapTo(xx, yStart, zz, fastRandom.nextFloat() * 360.0F, 0.0F); // Canvas - optimize natural spawning
-                                 if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
++                                if (isValidPositionForMob(level, mob, canvas$nearestPlayerDistanceSqr(regionizedWorldData, mob.getType(), xx, yStart, zz))) { // Canvas - cheaper nearest player check for spawning
                                      groupData = mob.finalizeSpawn(
                                          level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.NATURAL, groupData
-@@ -346,6 +_,39 @@
+                                     );
+@@ -343,21 +_,60 @@
          }
      }
  
 +    // Canvas start - cheaper nearest player check for spawning
-+    // the distance is only compared with 24 blocks and with despawn distances, so nearer than all of those is near enough
-+    private static final double canvas$TOO_CLOSE_SQR = 576.0; // see isRightDistanceToPlayerAndSpawnPoint
-+    private static final double canvas$NEAR_ENOUGH_SQR = Mth.square((double) java.util.Arrays.stream(MobCategory.values()).mapToInt(MobCategory::getDespawnDistance).min().orElseThrow());
++    private static boolean canvas$hasPlayer(final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData) {
++        for (final net.minecraft.server.level.ServerPlayer player : regionizedWorldData.getLocalPlayers()) {
++            if (!player.isSpectator()) {
++                return true;
++            }
++        }
++        return false;
++    }
 +
-+    private static double canvas$nearestPlayerDistanceSqr(
++    private static boolean canvas$isPlayerTooClose(
 +        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, final double x, final double y, final double z
 +    ) {
 +        // has everyone within 32 blocks
 +        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType type = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_REALLY_REALLY_SMALL;
 +        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk near = regionizedWorldData.getNearbyPlayers().getChunk(Mth.floor(x) >> 4, Mth.floor(z) >> 4);
-+        double nearest = -1.0;
 +        for (int slot = near == null ? -1 : near.canvas$next(type, 0); slot != -1; slot = near.canvas$next(type, slot + 1)) {
-+            nearest = canvas$nearerDistanceSqr(near.canvas$player(slot), x, y, z, nearest);
-+            if (nearest != -1.0 && nearest <= canvas$TOO_CLOSE_SQR) {
-+                return nearest;
++            final net.minecraft.server.level.ServerPlayer player = near.canvas$player(slot);
++            if (player.distanceToSqr(x, y, z) <= 576.0 && !player.isSpectator()) {
++                return true;
 +            }
 +        }
-+        if (nearest != -1.0 && nearest <= canvas$NEAR_ENOUGH_SQR) {
-+            return nearest;
-+        }
++        return false;
++    }
 +
++    // or of any player that is near enough for the type not to despawn
++    private static double canvas$nearestPlayerDistanceSqr(
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, final EntityType<?> type, final double x, final double y, final double z
++    ) {
++        final double nearEnough = Mth.square((double) type.getCategory().getDespawnDistance());
++        double nearest = Double.MAX_VALUE;
 +        for (final net.minecraft.server.level.ServerPlayer player : regionizedWorldData.getLocalPlayers()) {
-+            nearest = canvas$nearerDistanceSqr(player, x, y, z, nearest);
++            final double distance = player.distanceToSqr(x, y, z);
++            if (distance < nearest && !player.isSpectator()) {
++                nearest = distance;
++                if (nearest <= nearEnough) {
++                    break;
++                }
++            }
 +        }
 +        return nearest;
 +    }
-+
-+    private static double canvas$nearerDistanceSqr(final net.minecraft.server.level.ServerPlayer player, final double x, final double y, final double z, final double nearest) {
-+        final double distance = player.distanceToSqr(x, y, z);
-+        return (nearest == -1.0 || distance < nearest) && !player.isSpectator() ? distance : nearest;
-+    }
 +    // Canvas end - cheaper nearest player check for spawning
      private static boolean isRightDistanceToPlayerAndSpawnPoint(
-         final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr
+-        final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr
++        final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos // Canvas - cheaper nearest player check for spawning
      ) {
-@@ -352,12 +_,11 @@
- 
+-        if (nearestPlayerDistanceSqr <= 576.0) {
+-            return false;
+-        }
+-
++        // Canvas - cheaper nearest player check for spawning - see canvas$isPlayerTooClose
          LevelData.RespawnData respawnData = level.getRespawnData();
          if (respawnData.dimension() == level.dimension()
 -            && respawnData.pos().closerToCenterThan(new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5), 24.0)) {
@@ -599,9 +614,10 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
+-        final double nearestPlayerDistanceSqr
 +        final LevelChunk chunk, // Canvas - pass chunk
 +        final RandomSource random, // Canvas - pass random
-         final double nearestPlayerDistanceSqr
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData // Canvas - cheaper nearest player check for spawning
      ) {
          // Paper start - PreCreatureSpawnEvent
          EntityType<?> type = currentSpawnData.type();
@@ -616,12 +632,13 @@
 +        } // Canvas - optimize natural spawning
          final boolean success = type.getCategory() != MobCategory.MISC
          // Paper end - PreCreatureSpawnEvent
-             && (type.canSpawnFarFromPlayer() || !(nearestPlayerDistanceSqr > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance()))
+-            && (type.canSpawnFarFromPlayer() || !(nearestPlayerDistanceSqr > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance()))
              && type.canSummon()
 -            && canSpawnMobAt(level, structureManager, generator, mobCategory, currentSpawnData, pos)
 -            && SpawnPlacements.isSpawnPositionOk(type, level, pos)
 -            && SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, level.random)
 +            && SpawnPlacements.isSpawnPositionOk(type, level, pos) // Canvas - optimize natural spawning - fails most often, check before the mob lookup
++            && (type.canSpawnFarFromPlayer() || !(canvas$nearestPlayerDistanceSqr(regionizedWorldData, type, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5) > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance())) // Canvas - cheaper nearest player check for spawning
 +            && canSpawnMobAt(chunk, structureManager, generator, mobCategory, currentSpawnData, pos) // Canvas - pass chunk
 +            && SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, random) // Canvas - pass faster random
              && level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
