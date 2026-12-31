@@ -123,16 +123,15 @@
          }
  
          private double getMaxChunkLoadRate() {
-@@ -636,7 +_,29 @@
+@@ -636,7 +_,28 @@
              return Math.max(Math.abs(dx), Math.abs(dz)) <= this.lastTickDistance;
          }
  
 +        // Canvas start - chunk send backpressure
 +        private boolean canvas$canSend() {
-+            final io.netty.channel.Channel channel = this.player.connection.connection.channel;
-+            final io.netty.channel.Channel.Unsafe unsafe = channel == null ? null : channel.unsafe();
-+            final io.netty.channel.ChannelOutboundBuffer unsent = unsafe == null ? null : unsafe.outboundBuffer();
-+            return unsent == null || unsent.totalPendingWriteBytes() < MAX_UNSENT_BYTES;
++            final net.minecraft.network.Connection connection = this.player.connection.connection;
++            final io.canvasmc.canvas.network.UnsentWrites unsent = connection.canvas$unsentWrites;
++            return (unsent == null || unsent.isEmpty()) && io.canvasmc.canvas.network.UnsentWrites.unsentBytes(connection.channel) < MAX_UNSENT_BYTES;
 +        }
 +        // Canvas end - chunk send backpressure
 +

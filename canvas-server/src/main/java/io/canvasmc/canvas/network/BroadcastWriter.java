@@ -70,6 +70,7 @@ public final class BroadcastWriter {
         final byte[] bytes = pages.bytes;
         final Packet<?>[] packets = pages.packets;
         final boolean profiles = JvmProfiler.INSTANCE instanceof JfrProfiler && (PacketSentEvent.TYPE.isEnabled() || NetworkSummaryEvent.TYPE.isEnabled());
+        final UnsentWrites unsent = route.framed ? UnsentWrites.ofSlow(range.connection, route.context) : null;
 
         int written = 0;
         for (int from = range.from; from < to; from = (from | BroadcastLog.BLOCK - 1) + 1) {
@@ -86,7 +87,9 @@ public final class BroadcastWriter {
                     if (profiles) {
                         JvmProfiler.INSTANCE.onPacketSent(ConnectionProtocol.PLAY, packets[entry].type(), route.context.channel().remoteAddress(), end - bodyStart(bytes, start, pages.threshold));
                     }
-                    if (route.framed) {
+                    if (unsent != null) {
+                        unsent.keep(bytes, ends, entry);
+                    } else if (route.framed) {
                         this.addRun(start, end);
                     } else {
                         writeBody(route.context, bytes, bodyStart(bytes, start, pages.threshold), end);
@@ -97,6 +100,29 @@ public final class BroadcastWriter {
 
         this.writeRuns(route.context, bytes);
         return written;
+    }
+
+    /**
+     * Writes packets that were kept for a slow client
+     *
+     * @param packets
+     *     the packets
+     * @param context
+     *     the handler in front of which they enter
+     */
+    static void write(final UnsentWrites.Packets packets, final ChannelHandlerContext context) {
+        LOCAL.get().writeKept(packets, context);
+    }
+
+    private void writeKept(final UnsentWrites.Packets packets, final ChannelHandlerContext context) {
+        final int[] ends = packets.ends();
+        for (int block = 0; block < packets.blocks(); ++block) {
+            for (long left = packets.kept(block); left != 0L; left &= left - 1L) {
+                final int entry = packets.firstEntry() + block * BroadcastLog.BLOCK + Long.numberOfTrailingZeros(left);
+                this.addRun(entry == 0 ? 0 : ends[entry - 1], ends[entry]);
+            }
+        }
+        this.writeRuns(context, packets.bytes());
     }
 
     private void addRun(final int start, final int end) {
@@ -114,18 +140,21 @@ public final class BroadcastWriter {
     }
 
     private void writeRuns(final @Nullable ChannelHandlerContext context, final byte[] bytes) {
-        if (this.runLength == 0) {
+        final int length = this.runLength;
+        final int size = this.runBytes;
+        if (length == 0) {
             return;
         }
 
-        // a buffer of its own, as encryption works in place
-        final ByteBuf buffer = context.alloc().directBuffer(this.runBytes);
-        for (int run = 0; run < this.runLength; run += 2) {
-            buffer.writeBytes(bytes, this.runs[run], this.runs[run + 1] - this.runs[run]);
-        }
-
+        // before anything can fail, as the next range written on this event loop starts from here
         this.runLength = 0;
         this.runBytes = 0;
+
+        // a buffer of its own, as encryption works in place
+        final ByteBuf buffer = context.alloc().directBuffer(size);
+        for (int run = 0; run < length; run += 2) {
+            buffer.writeBytes(bytes, this.runs[run], this.runs[run + 1] - this.runs[run]);
+        }
         context.write(buffer, context.voidPromise());
     }
 

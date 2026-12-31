@@ -137,7 +137,7 @@ index cbbefa59f47b1eca159b9e1e6925c696e1f4dc30..afc9670030b6a3b83820c85b5609429d
                  // Canvas end - optimize flush calls with region threading
              }
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d7853e6f5 100644
+index da75a5fb396828a4773fc1feda8bc4f10154d293..ec8c00609a61ba44f626bc2ffc01417b4c3bb8ef 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -405,7 +405,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
@@ -180,13 +180,14 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
              this.flushQueue(); // Folia - region threading - connection fixes
          }
      }
-@@ -553,6 +558,63 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -553,6 +558,69 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  
 +    // Canvas start - write broadcasts once
 +    private volatile io.canvasmc.canvas.network.BroadcastLog.@Nullable Range canvas$broadcasts; // the last one queued, while it still gets more
 +    private io.canvasmc.canvas.network.BroadcastWriter.@Nullable Route canvas$route; // on the event loop, until the next flush
++    public volatile io.canvasmc.canvas.network.@Nullable UnsentWrites canvas$unsentWrites; // null until the client was too slow once
 +
 +    public void canvas$startBroadcasts(final io.canvasmc.canvas.network.BroadcastLog.Range range) {
 +        this.canvas$broadcasts = range;
@@ -228,10 +229,15 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
 +
 +    private void canvas$writeBroadcasts(final io.canvasmc.canvas.network.BroadcastLog.Range range) {
 +        if (this.isConnected()) {
-+            if (this.canvas$route == null || !this.canvas$route.fits(range)) {
-+                this.canvas$route = io.canvasmc.canvas.network.BroadcastWriter.Route.of(this.channel.pipeline(), range);
++            try {
++                if (this.canvas$route == null || !this.canvas$route.fits(range)) {
++                    this.canvas$route = io.canvasmc.canvas.network.BroadcastWriter.Route.of(this.channel.pipeline(), range);
++                }
++                this.sentPackets += io.canvasmc.canvas.network.BroadcastWriter.write(range, this.canvas$route, packet -> this.doSendPacket(packet, null, false));
++            } catch (final Throwable throwable) {
++                // as for any packet that can't be written, or the client would miss some without anybody knowing
++                this.channel.pipeline().fireExceptionCaught(throwable);
 +            }
-+            this.sentPackets += io.canvasmc.canvas.network.BroadcastWriter.write(range, this.canvas$route, packet -> this.doSendPacket(packet, null, false));
 +        }
 +    }
 +
@@ -244,7 +250,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
      // Canvas start - coalesce tracker sends
      private volatile io.canvasmc.canvas.network.@Nullable QueuedConnections canvas$heldIn; // the last ones it was held with
  
-@@ -645,6 +707,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -645,6 +713,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              return;
          }
          try {
@@ -256,7 +262,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
          final ChannelFuture future;
          // Paper end - Optimize network
          if (listener != null) {
-@@ -673,16 +740,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -673,16 +746,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (false && this.isConnected()) { // Folia - region threading - connection fixes
              this.flush();
          } else {
@@ -276,7 +282,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
          }
      }
  
-@@ -751,7 +818,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -751,7 +824,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                          }
  
                          final boolean inline = inEventLoop ? batch == null && this.canvas$postedWrites.isEmpty() : !canBatch; // Canvas - optimize packet sending
@@ -285,7 +291,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
                              if (batch == null) {
                                  batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(4); // Canvas - optimize packet sending - few hold more
                              }
-@@ -831,7 +898,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -831,7 +904,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              if (action instanceof PacketSendAction send) {
                  ++sends;
                  flush |= send.flush;
@@ -294,7 +300,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
                  flush = true;
              }
          }
-@@ -842,11 +909,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -842,11 +915,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              for (final WrappedConsumer action : batch) {
                  if (action instanceof PacketSendAction send) {
                      this.doSendPacket(send.packet, send.listener, false);
@@ -311,7 +317,7 @@ index da75a5fb396828a4773fc1feda8bc4f10154d293..8915c98d2fd9005500f131e85da8db2d
              }
          }, !flushAtEnd);
          // Canvas end - optimize packet sending
-@@ -1388,6 +1459,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -1388,6 +1465,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      // Canvas end - batch queued packet writes
