@@ -1,5 +1,13 @@
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -234,6 +_,7 @@
+     private final Map<Holder<MobEffect>, MobEffectInstance> activeEffects = new HashMap<>();
+     private final Map<EquipmentSlot, ItemStack> lastEquipmentItems = Util.makeEnumMap(EquipmentSlot.class, slot -> ItemStack.EMPTY);
+     private final LivingEntity.SwingState swingState = new LivingEntity.SwingState();
++    private boolean canvas$swings; // Canvas - only tick a swing while there is one - or its animation still ends
+     private boolean discardFriction = false;
+     public int removeArrowTime;
+     public int removeStingerTime;
 @@ -295,6 +_,7 @@
      public @Nullable List<DefaultDrop> deathDropItems = null;
      public final org.bukkit.craftbukkit.attribute.CraftAttributeMap craftAttributes;
@@ -40,6 +48,20 @@
                  // CraftBukkit end - visibility API
              }
          }
+@@ -471,7 +_,12 @@
+ 
+     @Override
+     public void baseTick() {
+-        this.swingState.tick();
++        // Canvas start - only tick a swing while there is one
++        if (this.canvas$swings) {
++            this.swingState.tick();
++            this.canvas$swings = this.swingState.currentSwing != null || this.swingState.animation != 0.0F || this.swingState.oldAnimation != 0.0F;
++        }
++        // Canvas end - only tick a swing while there is one
+         if (this.firstTick) {
+             this.getSleepingPos().ifPresent(bedPosition -> {
+                 if (!this.setPosToBed(bedPosition)) {
 @@ -480,14 +_,14 @@
              });
          }
@@ -245,6 +267,14 @@
      }
  
      public final void setStingerCount(final int count) {
+@@ -2746,6 +_,7 @@
+ 
+     public boolean swing(final InteractionHand hand, final SwingAnimation animation, final boolean sendToSwingingEntity) {
+         if (this.swingState.startIfAble(hand, animation, this.getModifiedSwingDuration(animation))) {
++            this.canvas$swings = true; // Canvas - only tick a swing while there is one
+             if (this.level() instanceof ServerLevel serverLevel) {
+                 ClientboundSwingAnimationPacket packet = new ClientboundSwingAnimationPacket(this, hand, animation);
+                 ServerChunkCache chunkSource = serverLevel.getChunkSource();
 @@ -2832,7 +_,7 @@
                  this.swapHandItems();
                  break;
@@ -305,6 +335,15 @@
              slowDown += (0.54600006F - slowDown) * waterWalker;
              speed += (this.getSpeed() - speed) * waterWalker;
          }
+@@ -3534,7 +_,7 @@
+             }
+         }
+ 
+-        if (this.swingState.animation > 0.0F) {
++        if (this.canvas$swings && this.swingState.animation > 0.0F) { // Canvas - only tick a swing while there is one
+             yBodyRotT = this.getYRot();
+         }
+ 
 @@ -3638,6 +_,11 @@
      }
  
