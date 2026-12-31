@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Path types by position, in cells of 4x4x4 blocks that take one cache line each, since a search goes
  * from block to block. A cell gives way to another one that wants its place, and there are more
- * places once that happens a lot.
+ * places once that happens a lot, and fewer again once it does not.
  */
 public final class PathTypeCells {
 
@@ -22,6 +22,7 @@ public final class PathTypeCells {
 
     private long[] cells = noCells(FEWEST);
     private byte[] types = new byte[FEWEST << BLOCKS_SHIFT]; // one more than the ordinal, 0 is not known
+    private int placed;
     private int replaced;
 
     private static long[] noCells(final int count) {
@@ -57,10 +58,9 @@ public final class PathTypeCells {
         final long cell = cellOf(x, y, z);
         int place = this.placeOf(cell);
         if (this.cells[place] != cell) {
+            ++this.placed;
             if (this.cells[place] != NO_CELL && ++this.replaced > this.cells.length && this.cells.length < MOST) {
-                this.replaced = 0;
-                this.types = new byte[this.types.length << 1];
-                this.cells = noCells(this.cells.length << 1);
+                this.resize(this.cells.length << 1);
                 place = this.placeOf(cell);
             } else {
                 Arrays.fill(this.types, place << BLOCKS_SHIFT, place + 1 << BLOCKS_SHIFT, (byte) 0);
@@ -68,6 +68,26 @@ public final class PathTypeCells {
             this.cells[place] = cell;
         }
         this.types[blockOf(place, x, y, z)] = (byte) (type.ordinal() + 1);
+    }
+
+    private void resize(final int places) {
+        this.cells = noCells(places);
+        this.types = new byte[places << BLOCKS_SHIFT];
+        this.placed = 0;
+        this.replaced = 0;
+    }
+
+    // has half the places when less than a quarter of them were taken since the last time
+    public void trim() {
+        if (this.cells.length > FEWEST && this.placed < this.cells.length >> 2) {
+            this.resize(this.cells.length >> 1);
+        }
+        this.placed = 0;
+        this.replaced = 0;
+    }
+
+    int places() {
+        return this.cells.length;
     }
 
     public void forget(final int x, final int y, final int z) {

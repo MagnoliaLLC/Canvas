@@ -8,6 +8,7 @@ import net.minecraft.world.level.pathfinder.PathType;
 import org.bukkit.support.environment.Normal;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.RepetitionInfo;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -55,5 +56,36 @@ public class PathTypeCellsTest {
             }
         }
         assertTrue(known > 0 || reach > 64, "nothing was remembered");
+    }
+
+    private static void visit(final PathTypeCells cells, final int from, final int count) {
+        for (int cell = from; cell < from + count; ++cell) {
+            cells.put(cell << 2, 0, 0, PathType.WALKABLE);
+        }
+    }
+
+    @Test
+    public void hasNoMorePlacesThanItNeedsForLong() {
+        final PathTypeCells cells = new PathTypeCells();
+        final int fewest = cells.places();
+        for (int minute = 0; minute < 1000; ++minute) {
+            visit(cells, minute * fewest, fewest);
+            cells.trim();
+        }
+        assertEquals(fewest, cells.places(), "a region where little is searched for long has as many as a busy one");
+
+        for (int second = 0; second < 60; ++second) {
+            visit(cells, 0, 4096);
+        }
+        final int most = cells.places();
+        assertTrue(most >= 1024, () -> "has only " + most);
+        cells.trim();
+        assertEquals(most, cells.places(), "has fewer while they are needed");
+
+        for (int minute = 0; minute < 20; ++minute) {
+            cells.trim();
+        }
+        assertEquals(fewest, cells.places());
+        assertNull(cells.get(0, 0, 0));
     }
 }

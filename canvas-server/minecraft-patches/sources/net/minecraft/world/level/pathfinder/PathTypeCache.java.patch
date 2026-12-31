@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/pathfinder/PathTypeCache.java
 +++ b/net/minecraft/world/level/pathfinder/PathTypeCache.java
-@@ -1,43 +_,76 @@
+@@ -1,43 +_,89 @@
  package net.minecraft.world.level.pathfinder;
  
 -import it.unimi.dsi.fastutil.HashCommon;
@@ -20,6 +20,19 @@
 +    // what an amphibious mob gets into there where it is water
 +    private final io.canvasmc.canvas.world.block.PathTypeCells canvas$ofWater = new io.canvasmc.canvas.world.block.PathTypeCells();
 +    private int canvas$notLoaded;
++    private int canvas$ticks;
++
++    // once a minute, as a region may go on for days after a crowd of mobs left it
++    public void canvas$tick() {
++        if (++this.canvas$ticks < 60 * net.minecraft.SharedConstants.TICKS_PER_SECOND) {
++            return;
++        }
++
++        this.canvas$ticks = 0;
++        this.canvas$ofBlock.trim();
++        this.canvas$ofSurroundings.trim();
++        this.canvas$ofWater.trim();
++    }
  
      public PathType getOrCompute(final BlockGetter level, final BlockPos pos) {
 -        long key = pos.asLong();
