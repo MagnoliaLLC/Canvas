@@ -1,6 +1,6 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-@@ -78,7 +_,7 @@
+@@ -78,10 +_,10 @@
      public final ReentrantAreaLock ticketLockArea;
  
      private final ConcurrentChainedLong2ReferenceHashTable<TicketSet> tickets = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
@@ -8,7 +8,11 @@
 +    private final ConcurrentChainedLong2ReferenceHashTable<io.canvasmc.canvas.world.chunk.SectionTicketExpiry> sectionToChunkToExpireCount = new ConcurrentChainedLong2ReferenceHashTable<>(); // Canvas - expire chunk tickets on their due tick
      final ChunkUnloadQueue unloadQueue;
  
-     private final ConcurrentChainedLong2ReferenceHashTable<NewChunkHolder> chunkHolders = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
+-    private final ConcurrentChainedLong2ReferenceHashTable<NewChunkHolder> chunkHolders = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
++    private final io.canvasmc.canvas.world.chunk.ChunkTable<NewChunkHolder> chunkHolders = new io.canvasmc.canvas.world.chunk.ChunkTable<>(); // Canvas - look up chunks by squares
+     private final ServerLevel world;
+     private final ChunkTaskScheduler taskScheduler;
+     // Folia start - region threading
 @@ -545,7 +_,7 @@
          try {
              final TicketSet tickets = this.tickets.get(coordinate);

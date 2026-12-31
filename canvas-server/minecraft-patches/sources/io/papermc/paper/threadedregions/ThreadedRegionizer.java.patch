@@ -1,0 +1,11 @@
+--- a/io/papermc/paper/threadedregions/ThreadedRegionizer.java
++++ b/io/papermc/paper/threadedregions/ThreadedRegionizer.java
+@@ -46,7 +_,7 @@
+     public final double maxDeadRegionPercent;
+     public final ServerLevel world;
+ 
+-    private final ConcurrentChainedLong2ReferenceHashTable<ThreadedRegionSection<R, S>> sections = new ConcurrentChainedLong2ReferenceHashTable<>(); // Canvas - region threading
++    private final io.canvasmc.canvas.world.chunk.ChunkTable<ThreadedRegionSection<R, S>> sections = new io.canvasmc.canvas.world.chunk.ChunkTable<>(); // Canvas - region threading // Canvas - look up chunks by squares
+     private final ConcurrentChainedLong2ReferenceHashTable<ThreadedRegion<R, S>> regionsById = new ConcurrentChainedLong2ReferenceHashTable<>(); // Canvas - region threading
+     private final RegionCallbacks<R, S> callbacks;
+     // Canvas start - region threading

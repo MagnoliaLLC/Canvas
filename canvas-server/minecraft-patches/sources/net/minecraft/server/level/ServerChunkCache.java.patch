@@ -1,5 +1,14 @@
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -71,7 +_,7 @@
+     private final @Nullable ChunkAccess[] lastChunk = new ChunkAccess[4];
+     // Folia - moved to regionized world data
+     // Paper start
+-    public final ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable<net.minecraft.world.level.chunk.LevelChunk> fullChunks = ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
++    public final io.canvasmc.canvas.world.chunk.ChunkTable<net.minecraft.world.level.chunk.LevelChunk> fullChunks = new io.canvasmc.canvas.world.chunk.ChunkTable<>(); // Canvas - look up chunks by squares
+     public int getFullChunksCount() {
+         return this.fullChunks.size();
+     }
 @@ -82,11 +_,27 @@
      @Override
      public final void moonrise$setFullChunk(final int chunkX, final int chunkZ, final LevelChunk chunk) {

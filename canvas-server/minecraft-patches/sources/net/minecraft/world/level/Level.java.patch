@@ -9,6 +9,15 @@
      protected final RandomSource random = io.papermc.paper.threadedregions.util.ThreadLocalRandomSource.INSTANCE; // Paper - replace random // Folia - region threading
      @Deprecated
      private final RandomSource soundSeedGenerator = RandomSource.createThreadSafe();
+@@ -195,7 +_,7 @@
+ 
+     // Paper start - rewrite chunk system
+     private ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup entityLookup;
+-    private final ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable<ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData> chunkData = ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
++    private final io.canvasmc.canvas.world.chunk.ChunkTable<ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData> chunkData = new io.canvasmc.canvas.world.chunk.ChunkTable<>(); // Canvas - look up chunks by squares
+ 
+     @Override
+     public final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup moonrise$getEntityLookup() {
 @@ -212,7 +_,7 @@
  
      @Override
@@ -27,6 +36,24 @@
  
          ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this).moonrise$getEntityLookup().getHardCollidingEntities(entity, box, ret, predicate);
  
+@@ -260,7 +_,7 @@
+ 
+     @Override
+     public final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData moonrise$requestChunkData(final long chunkKey) {
+-        return this.chunkData.compute(chunkKey, (final long keyInMap, final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData valueInMap) -> {
++        return this.chunkData.compute(chunkKey, (final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData valueInMap) -> { // Canvas - look up chunks by squares
+             if (valueInMap == null) {
+                 final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData ret = new ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData();
+                 ret.increaseRef();
+@@ -274,7 +_,7 @@
+ 
+     @Override
+     public final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData moonrise$releaseChunkData(final long chunkKey) {
+-        return this.chunkData.compute(chunkKey, (final long keyInMap, final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData chunkData) -> {
++        return this.chunkData.compute(chunkKey, (final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData chunkData) -> { // Canvas - look up chunks by squares
+             return chunkData.decreaseRef() == 0 ? null : chunkData;
+         });
+     }
 @@ -606,8 +_,13 @@
          final int maxBlockZ = Mth.floor(aabb.maxZ + ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON) + 1;
  
