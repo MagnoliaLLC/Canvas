@@ -168,7 +168,7 @@
  
              final int lowerChunkX = CoordinateUtils.getChunkX(sectionKey) << sectionShift;
              final int lowerChunkZ = CoordinateUtils.getChunkZ(sectionKey) << sectionShift;
-@@ -980,16 +_,25 @@
+@@ -980,25 +_,37 @@
              );
  
              try {
@@ -196,11 +196,16 @@
                      final int expireCount = entry.getIntValue();
  
                      final TicketSet tickets = this.tickets.get(chunkKey);
-@@ -998,7 +_,8 @@
-                     if (tickets.size() > removedList.length) {
-                         removedList = new Ticket[tickets.size()];
+                     final int levelBefore = getTicketLevelAt(tickets);
+ 
+-                    if (tickets.size() > removedList.length) {
+-                        removedList = new Ticket[tickets.size()];
++                    // Canvas start - find player tickets by player
++                    if (tickets.canvas$mayExpire() > removedList.length) {
++                        removedList = new Ticket[tickets.canvas$mayExpire()];
                      }
 -                    final int removed = tickets.expireAndRemoveInto(removedList);
++                    // Canvas end - find player tickets by player
 +                    final int removed = tickets.expireAndRemoveInto(removedList, elapsed, expiry); // Canvas - expire chunk tickets on their due tick
 +                    expiry.endChunk(chunkKey); // Canvas - expire chunk tickets on their due tick
                      final int levelAfter = getTicketLevelAt(tickets);

@@ -147,6 +147,10 @@ public final class PlayerTickets {
         return this.table.size();
     }
 
+    public int delayedCount() {
+        return this.delayedCount;
+    }
+
     /**
      * Returns the lowest level of the tickets, or {@link Integer#MAX_VALUE} without any.
      */

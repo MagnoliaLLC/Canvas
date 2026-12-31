@@ -1,6 +1,6 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/util/stream/TicketSet.java
-@@ -15,15 +_,33 @@
+@@ -15,15 +_,38 @@
  
      private Ticket[] tickets;
      private int size;
@@ -24,6 +24,11 @@
 +    public int canvas$getLowestLevel() {
 +        final int playerLevel = this.canvas$playerTickets.level();
 +        return this.size == 0 ? playerLevel : Math.min(playerLevel, this.tickets[0].getTicketLevel());
++    }
++
++    // how many tickets may expire at once, which those a player holds while a chunk is in its distance never do
++    public int canvas$mayExpire() {
++        return this.size + this.canvas$playerTickets.delayedCount();
 +    }
 +
 +    private Ticket[] canvas$sorted() {
@@ -139,7 +144,7 @@
 -    public int expireAndRemoveInto(final Ticket[] array) {
 -        Objects.checkFromIndexSize(0, this.size, array.length);
 +    public int expireAndRemoveInto(final Ticket[] array, final long elapsed, final io.canvasmc.canvas.world.chunk.SectionTicketExpiry expiry) { // Canvas - expire chunk tickets on their due tick
-+        Objects.checkFromIndexSize(0, this.size(), array.length); // Canvas - find player tickets by player
++        Objects.checkFromIndexSize(0, this.canvas$mayExpire(), array.length); // Canvas - find player tickets by player
  
 -        int removed = 0;
 +        int removed = this.canvas$playerTickets.expireInto(array, elapsed, expiry); // Canvas - find player tickets by player
