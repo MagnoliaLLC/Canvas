@@ -1,6 +1,14 @@
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -379,7 +_,7 @@
+@@ -340,6 +_,7 @@
+     private int vehiclePositionLastResetAt;
+     private static final int MAX_SIGN_LINE_LENGTH = Integer.getInteger("Paper.maxSignLength", 80); // Paper - Limit client sign length
+     private final io.papermc.paper.event.packet.ClientTickEndEvent tickEndEvent; // Paper - add client tick end event
++    public final boolean canvas$takesBroadcasts = io.canvasmc.canvas.network.BroadcastLog.takesBroadcasts(this); // Canvas - write broadcasts once
+     public final io.papermc.paper.connection.PaperPlayerGameConnection playerGameConnection; // Paper
+ 
+     // Folia start - region threading
+@@ -358,7 +_,7 @@
          this.player = player;
          player.connection = this;
          player.getTextFilter().join();

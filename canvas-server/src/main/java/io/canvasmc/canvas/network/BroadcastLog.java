@@ -12,8 +12,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.network.Connection;
-import net.minecraft.network.ProtocolInfo;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.RateKickingConnection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
@@ -36,7 +35,6 @@ import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundTrackedWaypointPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
-import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -55,7 +53,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class BroadcastLog {
     private static final int MAX_FRAME_HEADER_BYTES = 4;
-    private static final int INITIAL_ENTRIES = 64;
+    static final int BLOCK = Long.SIZE; // entries
+    private static final int INITIAL_ENTRIES = BLOCK;
+    private static final int FEW = 8; // entries, up to which turning a block around isn't worth it
+    private static final VarHandle ROWS = MethodHandles.arrayElementVarHandle(long[][].class);
     private static final int INITIAL_BYTES = 1024;
     // what every player is written the same bytes for, whatever its language
     private static final Set<EntityDataSerializer<?>> SHARED_VALUES = Set.of(
@@ -63,7 +64,6 @@ public final class BroadcastLog {
         EntityDataSerializers.POSE, EntityDataSerializers.ROTATIONS, EntityDataSerializers.BLOCK_POS, EntityDataSerializers.DIRECTION,
         EntityDataSerializers.VECTOR3, EntityDataSerializers.QUATERNION, EntityDataSerializers.VILLAGER_DATA, EntityDataSerializers.HUMANOID_ARM
     );
-    private static volatile @Nullable ProtocolInfo<ClientGamePacketListener> protocol;
 
     private final ViewerSlots slots;
     private final ByteBuf scratch = Unpooled.buffer(256);
@@ -187,7 +187,7 @@ public final class BroadcastLog {
                 final int slot = (word << 6) + Long.numberOfTrailingZeros(starting);
                 final ServerPlayer player = this.slots.player(slot);
                 final ServerGamePacketListenerImpl listener = player == null ? null : player.connection;
-                if (listener == null || !takesRanges(listener)) {
+                if (listener == null || !listener.canvas$takesBroadcasts) {
                     this.audience[word] &= ~(1L << slot);
                     if (listener != null) {
                         others = others == null ? new ArrayList<>() : others;
@@ -207,9 +207,19 @@ public final class BroadcastLog {
         }
     }
 
-    // a plugin's player may do anything with what it is sent
-    private static boolean takesRanges(final ServerGamePacketListenerImpl listener) {
-        return listener.getClass() == ServerGamePacketListenerImpl.class && listener.connection.getClass() == Connection.class;
+    /**
+     * Gets if a player can be sent what is written for everyone. A plugin's own may do anything with what it is sent, while a
+     * rate limit only concerns what a player sends.
+     *
+     * @param listener
+     *     the player's listener
+     *
+     * @return {@code true} if it can, {@code false} if it has to be sent each packet
+     */
+    public static boolean takesBroadcasts(final ServerGamePacketListenerImpl listener) {
+        final Class<?> connection = listener.connection.getClass();
+        return listener.getClass() == ServerGamePacketListenerImpl.class && (connection == Connection.class || connection == RateKickingConnection.class)
+            && !listener.connection.canvas$isWrapped();
     }
 
     private void start(final Pages pages, final int slot, final ServerGamePacketListenerImpl listener) {
@@ -269,14 +279,6 @@ public final class BroadcastLog {
         };
     }
 
-    private static ProtocolInfo<ClientGamePacketListener> protocol() {
-        ProtocolInfo<ClientGamePacketListener> bound = protocol;
-        if (bound == null) {
-            protocol = bound = GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(MinecraftServer.getServer().registryAccess()));
-        }
-        return bound;
-    }
-
     /**
      * The log itself: per entry the packet, its receivers and, if every receiver gets the same ones, its bytes with the length
      * in front.
@@ -290,17 +292,19 @@ public final class BroadcastLog {
         volatile boolean displaced;
         volatile int size; // read before the arrays, which then hold that many entries
         volatile Packet<?>[] packets;
-        volatile long[] receivers;
+        volatile long[][] receivers; // per block: per entry, the slots that receive it
+        volatile long[][] rows; // per full block and word of slots: per slot, the entries it receives
         volatile int[] ends;
         volatile byte[] bytes;
 
-        private Pages(final BroadcastLog log, final Thread writer, final int words, final int threshold) {
+        Pages(final BroadcastLog log, final Thread writer, final int words, final int threshold) {
             this.log = log;
             this.writer = writer;
             this.words = words;
             this.threshold = threshold;
             this.packets = new Packet<?>[INITIAL_ENTRIES];
-            this.receivers = new long[INITIAL_ENTRIES * words];
+            this.receivers = new long[INITIAL_ENTRIES / BLOCK][];
+            this.rows = new long[words][];
             this.ends = new int[INITIAL_ENTRIES];
             this.bytes = new byte[INITIAL_BYTES];
         }
@@ -309,19 +313,79 @@ public final class BroadcastLog {
             return this.size == 0 ? 0 : this.ends[this.size - 1];
         }
 
-        private void add(final Packet<? super ClientGamePacketListener> packet, final long[] audience, final ByteBuf scratch) {
+        void add(final Packet<? super ClientGamePacketListener> packet, final long[] audience, final ByteBuf scratch) {
             final int entry = this.size;
             if (entry == this.packets.length) {
                 final int capacity = entry << 1;
                 this.packets = Arrays.copyOf(this.packets, capacity);
-                this.receivers = Arrays.copyOf(this.receivers, capacity * this.words);
+                this.receivers = Arrays.copyOf(this.receivers, capacity / BLOCK);
+                this.rows = Arrays.copyOf(this.rows, capacity / BLOCK * this.words);
                 this.ends = Arrays.copyOf(this.ends, capacity);
             }
 
             this.packets[entry] = packet;
-            System.arraycopy(audience, 0, this.receivers, entry * this.words, this.words);
+            final int index = entry % BLOCK * this.words;
+            if (index == 0) {
+                this.receivers[entry / BLOCK] = new long[BLOCK * this.words];
+            }
+            System.arraycopy(audience, 0, this.receivers[entry / BLOCK], index, this.words);
             this.ends[entry] = this.write(packet, this.byteSize(), scratch);
             this.size = entry + 1;
+        }
+
+        /**
+         * Gets which entries of one block the slot receives
+         *
+         * @param slot
+         *     the slot
+         * @param from
+         *     the first entry to look at
+         * @param to
+         *     the entry to stop before, in the same block or the first of the next
+         *
+         * @return a bit per entry of the block
+         */
+        long received(final int slot, final int from, final int to) {
+            final int size = this.size;
+            final int block = from / BLOCK;
+            final int word = slot >>> 6;
+            if (to - from <= FEW || size < (block + 1) * BLOCK) {
+                final long[] receivers = this.receivers[block];
+                long received = 0L;
+                for (int entry = from, index = from % BLOCK * this.words + word; entry < to; ++entry, index += this.words) {
+                    received |= (receivers[index] >>> slot & 1L) << entry;
+                }
+                return received;
+            }
+
+            final long[][] rows = this.rows;
+            final int index = block * this.words + word;
+            long[] turned = (long[]) ROWS.getAcquire(rows, index);
+            if (turned == null) {
+                // two event loops may both do this, for the same result
+                turned = this.turn(block, word);
+                ROWS.setRelease(rows, index, turned);
+            }
+            return turned[slot & Long.SIZE - 1] & -1L << from & -1L >>> -to;
+        }
+
+        // turns a square of bits around its diagonal, halves first
+        private long[] turn(final int block, final int word) {
+            final long[] receivers = this.receivers[block];
+            final long[] square = new long[Long.SIZE];
+            for (int row = 0, index = word; row < Long.SIZE; ++row, index += this.words) {
+                square[row] = receivers[index];
+            }
+
+            long mask = 0x00000000FFFFFFFFL;
+            for (int half = Long.SIZE >> 1; half != 0; half >>= 1, mask ^= mask << half) {
+                for (int row = 0; row < Long.SIZE; row = (row | half) + 1 & ~half) {
+                    final long swapped = (square[row] >>> half ^ square[row | half]) & mask;
+                    square[row] ^= swapped << half;
+                    square[row | half] ^= swapped;
+                }
+            }
+            return square;
         }
 
         private int write(final Packet<? super ClientGamePacketListener> packet, final int start, final ByteBuf scratch) {
@@ -331,7 +395,7 @@ public final class BroadcastLog {
 
             scratch.clear();
             try {
-                protocol().codec().encode(scratch, packet);
+                MinecraftServer.getServer().canvas$clientboundPlayProtocol().codec().encode(scratch, packet);
             } catch (final RuntimeException ignored) {
                 // left to each connection, which knows what to do with a packet it can't write
                 return start;

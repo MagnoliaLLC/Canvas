@@ -1,0 +1,148 @@
+--- a/net/minecraft/server/level/ChunkHolder.java
++++ b/net/minecraft/server/level/ChunkHolder.java
+@@ -276,12 +_,15 @@
+         if (this.hasChangesToBroadcast()) {
+             Level level = chunk.getLevel();
+             if (!this.skyChangedLightSectionFilter.isEmpty() || !this.blockChangedLightSectionFilter.isEmpty()) {
+-                List<ServerPlayer> borderPlayers = this.moonrise$getPlayers(true); // Paper - rewrite chunk system
+-                if (!borderPlayers.isEmpty()) {
++                // Canvas start - write broadcasts once
++                final long[] borderHolders = this.canvas$holders(level, true);
++                List<ServerPlayer> borderPlayers = borderHolders == null ? this.moonrise$getPlayers(true) : List.of(); // Paper - rewrite chunk system
++                if (!borderPlayers.isEmpty() || canvas$any(borderHolders)) {
++                // Canvas end - write broadcasts once
+                     ClientboundLightUpdatePacket lightPacket = new ClientboundLightUpdatePacket(
+                         chunk.getPos(), this.lightEngine, this.skyChangedLightSectionFilter, this.blockChangedLightSectionFilter
+                     );
+-                    this.broadcast(borderPlayers, lightPacket);
++                    this.canvas$broadcast(borderPlayers, borderHolders, level, lightPacket); // Canvas - write broadcasts once
+                 }
+ 
+                 this.skyChangedLightSectionFilter.clear();
+@@ -289,25 +_,29 @@
+             }
+ 
+             if (this.hasChangedSections) {
+-                List<ServerPlayer> players = this.moonrise$getPlayers(false); // Paper - rewrite chunk system
++                // Canvas start - write broadcasts once
++                final long[] holders = this.canvas$holders(level, false);
++                List<ServerPlayer> players = holders == null ? this.moonrise$getPlayers(false) : List.of(); // Paper - rewrite chunk system
++                final boolean anyPlayers = !players.isEmpty() || canvas$any(holders);
++                // Canvas end - write broadcasts once
+ 
+                 for (int sectionIndex = 0; sectionIndex < this.changedBlocksPerSection.length; sectionIndex++) {
+                     ShortSet changedBlocks = this.changedBlocksPerSection[sectionIndex];
+                     if (changedBlocks != null) {
+                         this.changedBlocksPerSection[sectionIndex] = null;
+-                        if (!players.isEmpty()) {
++                        if (anyPlayers) { // Canvas - write broadcasts once
+                             int sectionY = this.levelHeightAccessor.getSectionYFromSectionIndex(sectionIndex);
+                             SectionPos sectionPos = SectionPos.of(chunk.getPos(), sectionY);
+                             if (changedBlocks.size() == 1) {
+                                 BlockPos pos = sectionPos.relativeToBlockPos(changedBlocks.iterator().nextShort());
+                                 BlockState state = level.getBlockState(pos);
+-                                this.broadcast(players, new ClientboundBlockUpdatePacket(pos, state));
+-                                this.broadcastBlockEntityIfNeeded(players, level, pos, state);
++                                this.canvas$broadcast(players, holders, level, new ClientboundBlockUpdatePacket(pos, state)); // Canvas - write broadcasts once
++                                this.broadcastBlockEntityIfNeeded(players, holders, level, pos, state); // Canvas - write broadcasts once
+                             } else {
+                                 LevelChunkSection section = chunk.getSection(sectionIndex);
+                                 ClientboundSectionBlocksUpdatePacket packet = new ClientboundSectionBlocksUpdatePacket(sectionPos, changedBlocks, section);
+-                                this.broadcast(players, packet);
+-                                packet.runUpdates((pos, state) -> this.broadcastBlockEntityIfNeeded(players, level, pos, state));
++                                this.canvas$broadcast(players, holders, level, packet); // Canvas - write broadcasts once
++                                packet.runUpdates((pos, state) -> this.broadcastBlockEntityIfNeeded(players, holders, level, pos, state)); // Canvas - write broadcasts once
+                             }
+                         }
+                     }
+@@ -318,18 +_,86 @@
+         }
+     }
+ 
+-    private void broadcastBlockEntityIfNeeded(final List<ServerPlayer> players, final Level level, final BlockPos pos, final BlockState state) {
++    // Canvas start - write broadcasts once
++    // who has the chunk by slot, or null if they have to be told one by one
++    long @org.jspecify.annotations.Nullable [] canvas$holders(final Level level, final boolean onlyOnWatchDistanceEdge) {
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        if (worldData == null || worldData.world != level) {
++            return null;
++        }
++
++        final long[] holders = worldData.getNearbyPlayers().canvas$holders(this.pos.x(), this.pos.z(), this.playersSentChunkTo.size(), onlyOnWatchDistanceEdge);
++        if (holders == null) {
++            return null;
++        }
++        if (onlyOnWatchDistanceEdge) {
++            // chunks past the view distance may not be known by slot
++            final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader loader = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)worldData.world).moonrise$getPlayerChunkLoader();
++            for (int word = 0; word < holders.length; ++word) {
++                for (long left = holders[word]; left != 0L; left &= left - 1L) {
++                    final ServerPlayer player = worldData.getNearbyPlayers().canvas$viewerSlots().player((word << 6) + Long.numberOfTrailingZeros(left));
++                    if (!loader.isChunkSentBorderOnly(player, this.pos.x(), this.pos.z())) {
++                        holders[word] &= ~Long.lowestOneBit(left);
++                    }
++                }
++            }
++        }
++        return holders.clone(); // telling them may run plugin logic
++    }
++
++    private static boolean canvas$any(final long @org.jspecify.annotations.Nullable [] holders) {
++        if (holders != null) {
++            for (final long word : holders) {
++                if (word != 0L) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    @SuppressWarnings("unchecked")
++    private void canvas$broadcast(final List<ServerPlayer> players, final long @org.jspecify.annotations.Nullable [] holders, final Level level, final Packet<?> packet) {
++        if (holders == null) {
++            this.broadcast(players, packet);
++            return;
++        }
++
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = level.getCurrentWorldData();
++        final io.canvasmc.canvas.network.BroadcastLog log = worldData.getNearbyPlayers().canvas$broadcasts();
++        final long[] audience = log.audience(packet);
++        if (audience == null || audience.length != holders.length) {
++            final io.canvasmc.canvas.world.entities.ViewerSlots slots = worldData.getNearbyPlayers().canvas$viewerSlots();
++            final List<ServerPlayer> told = new java.util.ArrayList<>();
++            for (int word = 0; word < holders.length; ++word) {
++                for (long left = holders[word]; left != 0L; left &= left - 1L) {
++                    final ServerPlayer player = slots.player((word << 6) + Long.numberOfTrailingZeros(left));
++                    if (player != null) {
++                        told.add(player);
++                    }
++                }
++            }
++            this.broadcast(told, packet);
++            return;
++        }
++
++        System.arraycopy(holders, 0, audience, 0, holders.length);
++        log.send((Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener>)packet);
++    }
++
++    private void broadcastBlockEntityIfNeeded(final List<ServerPlayer> players, final long @org.jspecify.annotations.Nullable [] holders, final Level level, final BlockPos pos, final BlockState state) {
+         if (state.hasBlockEntity()) {
+-            this.broadcastBlockEntity(players, level, pos);
++            this.broadcastBlockEntity(players, holders, level, pos);
+         }
++        // Canvas end - write broadcasts once
+     }
+ 
+-    private void broadcastBlockEntity(final List<ServerPlayer> players, final Level level, final BlockPos blockPos) {
++    private void broadcastBlockEntity(final List<ServerPlayer> players, final long @org.jspecify.annotations.Nullable [] holders, final Level level, final BlockPos blockPos) { // Canvas - write broadcasts once
+         BlockEntity blockEntity = level.getBlockEntity(blockPos);
+         if (blockEntity != null) {
+             Packet<?> packet = blockEntity.getUpdatePacket();
+             if (packet != null) {
+-                this.broadcast(players, packet);
++                this.canvas$broadcast(players, holders, level, packet); // Canvas - write broadcasts once
+             }
+         }
+     }

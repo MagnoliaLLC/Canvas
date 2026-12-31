@@ -1,6 +1,5 @@
 package io.canvasmc.canvas.world.waypoints;
 
-import ca.spottedleaf.moonrise.common.misc.NearbyPlayers;
 import io.canvasmc.canvas.world.entities.ChunkViewers;
 import io.canvasmc.canvas.world.entities.ViewerSlots;
 import java.util.Arrays;

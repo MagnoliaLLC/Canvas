@@ -79,3 +79,21 @@
      public boolean enforceSecureProfile() {
          return false;
      }
+@@ -3240,4 +_,17 @@
+         // Folia - region threading
+     }
+     // Paper end - API to check if the server is sleeping
++
++    // Canvas start - share play protocol
++    private volatile net.minecraft.network.@Nullable ProtocolInfo<net.minecraft.network.protocol.game.ClientGamePacketListener> canvas$clientboundPlayProtocol;
++
++    // what is sent in play is written the same way for everyone, and the registries stay for as long as the server runs
++    public net.minecraft.network.ProtocolInfo<net.minecraft.network.protocol.game.ClientGamePacketListener> canvas$clientboundPlayProtocol() {
++        net.minecraft.network.ProtocolInfo<net.minecraft.network.protocol.game.ClientGamePacketListener> protocol = this.canvas$clientboundPlayProtocol;
++        if (protocol == null) {
++            this.canvas$clientboundPlayProtocol = protocol = net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE.bind(net.minecraft.network.RegistryFriendlyByteBuf.decorator(this.registryAccess()));
++        }
++        return protocol;
++    }
++    // Canvas end - share play protocol
+ }

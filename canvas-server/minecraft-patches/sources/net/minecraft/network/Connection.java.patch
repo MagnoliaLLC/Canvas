@@ -102,7 +102,15 @@
  
      private void doSendPacket(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
          // Paper start - Optimize network
-@@ -648,7 +_,8 @@
+@@ -618,6 +_,7 @@
+ 
+         while (this.canWritePackets()) {
+             final boolean set = false == this.flushingQueue.get() && false == this.flushingQueue.compareAndExchange(false, true);
++            boolean handedOver = false; // Canvas - optimize packet sending
+             try {
+                 if (!set) {
+                     // we didn't acquire the lock, break
+@@ -648,9 +_,10 @@
                              break;
                          }
  
@@ -110,19 +118,28 @@
 +                        final boolean inline = inEventLoop ? batch == null && this.canvas$postedWrites.isEmpty() : !canBatch; // Canvas - optimize packet sending
 +                        if (!inline && (holder instanceof PacketSendAction || holder instanceof FlushAction)) { // Canvas - optimize packet sending
                              if (batch == null) {
-                                 batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+-                                batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++                                batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(4); // Canvas - optimize packet sending - few hold more
                              }
-@@ -664,6 +_,17 @@
+ 
+                             // not in event loop, and is a send or flush action
+@@ -664,6 +_,23 @@
                              batch = null;
                          }
  
 +                        // Canvas start - optimize packet sending
 +                        if (inEventLoop && !inline) {
 +                            final WrappedConsumer consumer = holder;
++                            // with the lock, or another thread could run a later action before this one
 +                            this.canvas$post(() -> {
-+                                consumer.accept(this);
++                                try {
++                                    consumer.accept(this);
++                                } finally {
++                                    this.flushingQueue.set(false);
++                                }
 +                                this.processQueue();
 +                            }, false);
++                            handedOver = true;
 +                            return true;
 +                        }
 +                        // Canvas end - optimize packet sending
@@ -130,6 +147,14 @@
                          holder.accept(this);
                      }
                  } finally {
+@@ -675,6 +_,6 @@
+                 // Canvas end - batch queued packet writes
+             } finally {
+-                if (set) {
++                if (set && !handedOver) { // Canvas - optimize packet sending
+                     this.flushingQueue.set(false);
+                 }
+             }
 @@ -687,7 +_,7 @@
      // Canvas start - batch queued packet writes
  

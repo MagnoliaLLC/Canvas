@@ -121,7 +121,7 @@ index 3376a13dc7036f38b2437caf629a98afba6d1dc9..0085d69c34e33624cfabfd38b051905c
                      player.connection.resumeFlushing();
                  }
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index 97a6a059e91c7b1b5cb7b6e42c36849a04f0edd0..8919030e2326bc1e130d7031ac9a5e21a6f3f067 100644
+index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef35265d93 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -395,7 +395,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
@@ -256,7 +256,7 @@ index 97a6a059e91c7b1b5cb7b6e42c36849a04f0edd0..8919030e2326bc1e130d7031ac9a5e21
          }
      }
  
-@@ -720,9 +783,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -721,9 +784,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                          if (holder == null) {
                              break;
                          }
@@ -270,9 +270,9 @@ index 97a6a059e91c7b1b5cb7b6e42c36849a04f0edd0..8919030e2326bc1e130d7031ac9a5e21
 -                        if (!inline && (holder instanceof PacketSendAction || holder instanceof FlushAction)) { // Canvas - optimize packet sending
 +                        if (!inline && (holder instanceof PacketSendAction || holder instanceof FlushAction || holder instanceof BroadcastAction)) { // Canvas - optimize packet sending // Canvas - write broadcasts once
                              if (batch == null) {
-                                 batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+                                 batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(4); // Canvas - optimize packet sending - few hold more
                              }
-@@ -791,7 +859,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -798,7 +866,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              if (action instanceof PacketSendAction send) {
                  ++sends;
                  flush |= send.flush;
@@ -281,7 +281,7 @@ index 97a6a059e91c7b1b5cb7b6e42c36849a04f0edd0..8919030e2326bc1e130d7031ac9a5e21
                  flush = true;
              }
          }
-@@ -802,11 +870,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -809,11 +877,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              for (final WrappedConsumer action : batch) {
                  if (action instanceof PacketSendAction send) {
                      this.doSendPacket(send.packet, send.listener, false);
@@ -298,7 +298,7 @@ index 97a6a059e91c7b1b5cb7b6e42c36849a04f0edd0..8919030e2326bc1e130d7031ac9a5e21
              }
          }, !flushAtEnd);
          // Canvas end - optimize packet sending
-@@ -1333,6 +1405,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -1340,6 +1412,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      // Canvas end - batch queued packet writes
@@ -343,7 +343,7 @@ index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..9d168e3e6c290d237266914fad5eeaa3
      @Override
      protected void encode(final ChannelHandlerContext ctx, final Packet<T> packet, final ByteBuf output) throws Exception {
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 940abd3aa131bba61a305b2a87d9a59ca76d5849..79b59a692778895618d638d2682d71d3991065b2 100644
+index 2c152fe940f0669cb6825105aca050c41cc61427..14a0950839f373891dbecbdd23af1e96c78fc148 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -1802,6 +1802,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa

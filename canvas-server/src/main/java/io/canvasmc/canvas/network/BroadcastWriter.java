@@ -62,19 +62,18 @@ public final class BroadcastWriter {
     private int writePackets(final BroadcastLog.Range range, final Route route, final Consumer<Packet<?>> writer) {
         final BroadcastLog.Pages pages = range.pages;
         final int to = range.end();
-        final long[] receivers = pages.receivers;
         final int[] ends = pages.ends;
         final byte[] bytes = pages.bytes;
         final Packet<?>[] packets = pages.packets;
-        final int words = pages.words;
-        final long bit = 1L << range.slot;
         final boolean profiles = JvmProfiler.INSTANCE instanceof JfrProfiler && (PacketSentEvent.TYPE.isEnabled() || NetworkSummaryEvent.TYPE.isEnabled());
 
         int written = 0;
-        int start = range.from == 0 ? 0 : ends[range.from - 1];
-        for (int entry = range.from, index = range.from * words + (range.slot >>> 6); entry < to; ++entry, index += words) {
-            final int end = ends[entry];
-            if ((receivers[index] & bit) != 0L) {
+        for (int from = range.from; from < to; from = (from | BroadcastLog.BLOCK - 1) + 1) {
+            final int block = from & -BroadcastLog.BLOCK;
+            for (long left = pages.received(range.slot, from, Math.min(to, block + BroadcastLog.BLOCK)); left != 0L; left &= left - 1L) {
+                final int entry = block + Long.numberOfTrailingZeros(left);
+                final int start = entry == 0 ? 0 : ends[entry - 1];
+                final int end = ends[entry];
                 ++written;
                 if (end == start || route.context == null) {
                     this.writeRuns(route.context, bytes);
@@ -90,7 +89,6 @@ public final class BroadcastWriter {
                     }
                 }
             }
-            start = end;
         }
 
         this.writeRuns(route.context, bytes);
