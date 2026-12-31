@@ -60,6 +60,15 @@
      @Override
      public final net.minecraft.server.level.FullChunkStatus moonrise$getChunkStatus() {
          return this.chunkStatus;
+@@ -971,7 +_,7 @@
+     public void baseTick() {
+         if (this.firstTick && this instanceof net.minecraft.world.entity.NeutralMob neutralMob) neutralMob.tickInitialPersistentAnger(this.level); // Paper - Prevent entity loading causing async lookups
+         this.computeSpeed();
+-        this.inBlockState = null;
++        this.canvas$inBlockKept = true; // Canvas - only read blocks at rest again once they changed
+         if (this.isPassenger() && this.getVehicle().isRemoved()) {
+             this.stopRiding();
+         }
 @@ -981,7 +_,7 @@
          }
  
@@ -753,7 +762,7 @@
 +
 +                    if (insideFluid) {
 +                        this.effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
-+                        Entity.this.canvas$dryBox = null; // Canvas - only read blocks at rest again once they changed
++                        Entity.this.canvas$dry = false; // Canvas - only read blocks at rest again once they changed
 +                        Entity.this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
 +                        fluidState.entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector);
 +                    }
@@ -876,7 +885,54 @@
          this.fallDistance = this.fallDistance * this.fluidInteraction.getFallDistanceMultiplier();
          this.checkFallDamage(onGround, state, pos);
      }
-@@ -2316,6 +_,18 @@
+@@ -2248,7 +_,7 @@
+     }
+ 
+     public boolean isInWater() {
+-        return this.fluidInteraction.isInFluid(FluidIds.WATER);
++        return !this.canvas$dry && this.fluidInteraction.isInFluid(FluidIds.WATER); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isInRain() {
+@@ -2261,15 +_,15 @@
+     }
+ 
+     public boolean isInLiquid() {
+-        return this.fluidInteraction.isInFluid();
++        return !this.canvas$dry && this.fluidInteraction.isInFluid(); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isInSwimmableLiquid() {
+-        return this.fluidInteraction.isInFluid(FluidTags.SWIMMABLE);
++        return !this.canvas$dry && this.fluidInteraction.isInFluid(FluidTags.SWIMMABLE); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isInFloatableFluid() {
+-        return this.fluidInteraction.isInFluid(FluidTags.ENTITY_FLOATABLE);
++        return !this.canvas$dry && this.fluidInteraction.isInFluid(FluidTags.ENTITY_FLOATABLE); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isInShallowWater() {
+@@ -2277,15 +_,15 @@
+     }
+ 
+     public boolean isUnderWater() {
+-        return this.fluidInteraction.isEyeInFluid(FluidIds.WATER);
++        return !this.canvas$dry && this.fluidInteraction.isEyeInFluid(FluidIds.WATER); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isEyeInFluid(final TagKey<Fluid> type) {
+-        return this.fluidInteraction.isEyeInFluid(type);
++        return !this.canvas$dry && this.fluidInteraction.isEyeInFluid(type); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isInLava() {
+-        return this.fluidInteraction.isInFluid(FluidIds.LAVA);
++        return !this.canvas$dry && this.fluidInteraction.isInFluid(FluidIds.LAVA); // Canvas - only read blocks at rest again once they changed
+     }
+ 
+     public boolean isInClouds() {
+@@ -2316,6 +_,26 @@
      }
  
      protected boolean updateFluidInteraction() {
@@ -888,29 +944,52 @@
 +        // Canvas start - only read blocks at rest again once they changed
 +        final AABB box = this.getBoundingBox();
 +        final int changes = this.level.canvas$sectionChanges.around(box);
-+        if (this.canvas$dryBox == box && this.canvas$dryChanges == changes && this.getVehicle() == null) {
++        final long sections = io.canvasmc.canvas.world.chunk.SectionChanges.sectionsAround(box);
++        if (this.canvas$fluidSections != sections || this.canvas$fluidChanges != changes) {
++            this.canvas$fluidSections = sections;
++            this.canvas$fluidChanges = changes;
++            this.canvas$fluidAround = EntityFluidInteraction.canvas$mayHaveFluidAround(this.level, box);
++            this.canvas$dryBox = null;
++            this.canvas$touchedFluids = null;
++        }
++        if (this.canvas$dry && (!this.canvas$fluidAround || this.canvas$dryBox == box) && this.getVehicle() == null) {
 +            return false;
 +        }
 +        // Canvas end - only read blocks at rest again once they changed
          boolean inAnyFluid = this.fluidInteraction.update(this, !this.isPushedByFluid());
          if (!this.firstTick) {
              this.fluidInteraction.forEnteredFluids(this::onEnterFluid);
-@@ -2325,10 +_,20 @@
+@@ -2325,10 +_,35 @@
              this.fluidInteraction.applyCurrentsTo(this);
          }
          if (!isInLava()) this.lastLavaContact = null; // Paper - update last laval contact field
 +        // Canvas start - only read blocks at rest again once they changed
-+        this.canvas$dryBox = !inAnyFluid && this.fluidInteraction.canvas$isEmpty() && this.canvas$hasPlainFluidInteractionBox() ? box : null;
-+        this.canvas$dryChanges = changes;
++        this.canvas$dry = !inAnyFluid && this.fluidInteraction.canvas$isEmpty() && this.canvas$hasPlainFluidInteractionBox();
++        this.canvas$dryBox = this.canvas$dry ? box : null;
 +        // Canvas end - only read blocks at rest again once they changed
  
          return inAnyFluid;
      }
  
 +    // Canvas start - only read blocks at rest again once they changed
-+    // where it was last found to be in no fluid, compared by identity as each move makes another one
-+    protected @Nullable AABB canvas$dryBox;
-+    private int canvas$dryChanges;
++    protected boolean canvas$dry; // the last look found no fluid, and none was touched since
++    // where it was then, compared by identity as each move makes another one
++    private @Nullable AABB canvas$dryBox;
++    // the sections around this when they were last looked at, and if there was any fluid in them
++    private long canvas$fluidSections = -1L;
++    private int canvas$fluidChanges;
++    private boolean canvas$fluidAround;
++    private io.canvasmc.canvas.world.entities.@Nullable TouchedFluids canvas$touchedFluids; // null once anything in the sections changed
++
++    final io.canvasmc.canvas.world.entities.TouchedFluids canvas$getTouchedFluids(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        io.canvasmc.canvas.world.entities.TouchedFluids fluids = this.canvas$touchedFluids;
++        if (fluids == null || !fluids.areIn(minX, minY, minZ, maxX, maxY, maxZ)) {
++            fluids = new io.canvasmc.canvas.world.entities.TouchedFluids(this.level, minX, minY, minZ, maxX, maxY, maxZ);
++            // any other box may reach further than the sections looked at
++            this.canvas$touchedFluids = this.canvas$hasPlainFluidInteractionBox() ? fluids : null;
++        }
++        return fluids;
++    }
 +    // Canvas end - only read blocks at rest again once they changed
 +
      protected void onEnterFluid(final Holder<Fluid> fluid) {
@@ -1171,6 +1250,38 @@
          // CraftBukkit end
      }
  
+@@ -6811,13 +_,31 @@
+     }
+ 
+     public BlockState getInBlockState() {
++        // Canvas start - only read blocks at rest again once they changed
++        if (this.canvas$inBlockKept) {
++            this.canvas$inBlockKept = false;
++            if (this.inBlockState != null && this.canvas$inBlockChanges != this.level.canvas$sectionChanges.at(this.canvas$inBlockSection)) {
++                this.inBlockState = null;
++            }
++        }
++        // Canvas end - only read blocks at rest again once they changed
+         if (this.inBlockState == null) {
++            // Canvas start - only read blocks at rest again once they changed
++            this.canvas$inBlockSection = canvas$sectionOf(this.blockPosition.getX(), this.blockPosition.getY(), this.blockPosition.getZ());
++            this.canvas$inBlockChanges = this.level.canvas$sectionChanges.at(this.canvas$inBlockSection);
++            // Canvas end - only read blocks at rest again once they changed
+             this.inBlockState = this.level().getBlockState(this.blockPosition());
+         }
+ 
+         return this.inBlockState;
+     }
+ 
++    // Canvas start - only read blocks at rest again once they changed
++    private boolean canvas$inBlockKept; // read in an earlier tick, only good if its section didn't change since
++    private int canvas$inBlockSection;
++    private int canvas$inBlockChanges;
++    // Canvas end - only read blocks at rest again once they changed
++
+     public ChunkPos chunkPosition() {
+         return this.chunkPosition;
+     }
 @@ -6970,7 +_,12 @@
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
@@ -1185,10 +1296,14 @@
          }
          // Paper end - Block invalid positions and bounding box
      }
-@@ -7190,6 +_,7 @@
+@@ -7190,6 +_,11 @@
  
      public void setLevel(final Level level) {
          this.level = level;
++        // Canvas start - only read blocks at rest again once they changed
++        this.canvas$fluidSections = -1L;
++        this.inBlockState = null;
++        // Canvas end - only read blocks at rest again once they changed
 +        this.canvas$fullBlock = null; // Canvas - optimize supporting block search
      }
  

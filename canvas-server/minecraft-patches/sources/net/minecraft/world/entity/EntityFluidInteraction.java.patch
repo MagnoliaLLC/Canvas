@@ -54,15 +54,109 @@
          if (!hasFluidAndLoaded(entity.level(), x0 - 1, y0, z0 - 1, x1 + 1, y1, z1 + 1)) {
              return false;
          }
-@@ -60,7 +_,7 @@
-                     if (!fluidState.isEmpty()) {
-                         double fluidBottom = mutablePos.getY();
-                         double fluidTop = fluidBottom + fluidState.getHeight(level, mutablePos);
+@@ -50,17 +_,16 @@
+         EntityFluidInteraction.Tracker tracker = null;
+         EntityFluidInteraction.CurrentAccumulator current = null;
+         BlockGetter level = entity.level();
+-        BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
+-
+-        for (int x = x0; x <= x1; x++) {
+-            for (int y = y0; y <= y1; y++) {
+-                for (int z = z0; z <= z1; z++) {
+-                    mutablePos.set(x, y, z);
+-                    FluidState fluidState = level.getFluidState(mutablePos);
+-                    if (!fluidState.isEmpty()) {
+-                        double fluidBottom = mutablePos.getY();
+-                        double fluidTop = fluidBottom + fluidState.getHeight(level, mutablePos);
 -                        if (!(fluidTop < box.minY)) {
++        // Canvas start - only read blocks at rest again once they changed
++        final io.canvasmc.canvas.world.entities.TouchedFluids fluids = entity.canvas$getTouchedFluids(x0, y0, z0, x1, y1, z1);
++        for (int i = 0, len = fluids.size(); i < len; ++i) {
++                        final BlockPos pos = fluids.position(i);
++                        final FluidState fluidState = fluids.state(i);
++                        double fluidBottom = pos.getY();
++                        final float fluidHeight = fluids.height(i);
++                        double fluidTop = pos.getY() + fluidHeight;
++                        // Canvas end - only read blocks at rest again once they changed
 +                        if (!(fluidTop < minY)) { // Canvas - optimize fluid trackers
                              Holder<Fluid> fluidType = fluidState.typeHolder();
                              if (fluidType != lastFluidType) {
                                  lastFluidType = fluidType;
+@@ -70,9 +_,12 @@
+                                 }
+                             }
+ 
+-                            tracker.pos = mutablePos.immutable();
+-                            if (x == eyeBlockX && z == eyeBlockZ && eyeY >= fluidBottom) {
+-                                double fluidTopForCamera = fluidBottom + fluidState.getHeightForCamera(level, mutablePos);
++                            // Canvas start - only read blocks at rest again once they changed
++                            tracker.pos = pos;
++                            if (pos.getX() == eyeBlockX && pos.getZ() == eyeBlockZ && eyeY >= fluidBottom) {
++                                // it is at least as high for the camera, and never higher than its block
++                                double fluidTopForCamera = fluidBottom + (eyeY <= fluidBottom + fluidHeight || eyeY > fluidBottom + 1.0 ? fluidHeight : fluidState.getHeightForCamera(level, pos));
++                                // Canvas end - only read blocks at rest again once they changed
+                                 if (eyeY <= fluidTopForCamera) {
+                                     tracker.eyesInside = true;
+                                 }
+@@ -80,7 +_,7 @@
+ 
+                             tracker.height = Math.max(fluidTop - entityY, tracker.height);
+                             if (current != null) {
+-                                Vec3 flow = fluidState.getFlow(level, mutablePos);
++                                Vec3 flow = fluids.flow(level, i); // Canvas - only read blocks at rest again once they changed
+                                 current.height = Math.max(tracker.height, current.height);
+                                 if (current.height < 0.4) {
+                                     flow = flow.scale(current.height);
+@@ -89,19 +_,44 @@
+                                 current.accumulate(flow);
+                                 // CraftBukkit start - store last lava contact location
+                                 if (fluidState.is(net.minecraft.tags.FluidTags.LAVA)) {
+-                                    entity.lastLavaContact = mutablePos.immutable();
++                                    entity.lastLavaContact = pos; // Canvas - only read blocks at rest again once they changed
+                                 }
+                                 // CraftBukkit end - store last lava contact location
+                             }
+                         }
+-                    }
+-                }
+-            }
+-        }
++        } // Canvas - only read blocks at rest again once they changed
+ 
+         return lastFluidType != null;
+     }
+ 
++    // Canvas start - only read blocks at rest again once they changed
++    // looks at all sections of SectionChanges#sectionsAround, true if one of them isn't loaded
++    static boolean canvas$mayHaveFluidAround(final Level level, final AABB box) {
++        final int minY = Mth.floor(box.minY) - 2 >> 4;
++        final int maxX = Mth.floor(box.maxX) + 1 >> 4;
++        final int maxY = Mth.floor(box.maxY) + 1 >> 4;
++        final int maxZ = Mth.floor(box.maxZ) + 1 >> 4;
++        for (int chunkZ = Mth.floor(box.minZ) - 1 >> 4; chunkZ <= maxZ; ++chunkZ) {
++            for (int chunkX = Mth.floor(box.minX) - 1 >> 4; chunkX <= maxX; ++chunkX) {
++                final ChunkAccess chunk = level.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false);
++                if (chunk == null) {
++                    return true;
++                }
++
++                final LevelChunkSection[] sections = chunk.getSections();
++                for (int sectionY = minY; sectionY <= maxY; ++sectionY) {
++                    final int sectionIndex = chunk.getSectionIndexFromSectionY(sectionY);
++                    if (sectionIndex >= 0 && sectionIndex < sections.length && sections[sectionIndex].hasFluid()) {
++                        return true;
++                    }
++                }
++            }
++        }
++
++        return false;
++    }
++    // Canvas end - only read blocks at rest again once they changed
++
+     private static boolean hasFluidAndLoaded(final Level level, final int x0, final int y0, final int z0, final int x1, final int y1, final int z1) {
+         int sectionX0 = SectionPos.blockToSectionCoord(x0);
+         int sectionY0 = SectionPos.blockToSectionCoord(y0);
 @@ -182,7 +_,8 @@
      public double getFluidHeight(final TagKey<Fluid> fluid) {
          double height = 0.0;
