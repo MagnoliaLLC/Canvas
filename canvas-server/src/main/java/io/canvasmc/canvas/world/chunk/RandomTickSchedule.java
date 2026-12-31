@@ -2,6 +2,7 @@ package io.canvasmc.canvas.world.chunk;
 
 import java.util.Arrays;
 import net.minecraft.util.RandomSource;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The pick each section's next random tick and the chunk's next precipitation draw land on, so a tick in which nothing
@@ -35,6 +36,13 @@ public final class RandomTickSchedule {
     private int landedSection = -1;
     private long landedPick;
 
+    // kept by those
+    @Nullable TickingChunks<?> chunks;
+    int index;
+    long seen;
+    long inhabited;
+    boolean comparesSections = true;
+
     public RandomTickSchedule(final int sections) {
         this.ticking = new short[sections];
         this.nextLandings = new long[sections];
@@ -57,6 +65,46 @@ public final class RandomTickSchedule {
         this.ticking[section] = (short) ticking;
         this.nextLandings[section] = STALE;
         this.nextEvent = STALE;
+
+        final TickingChunks<?> chunks = this.chunks;
+
+        if (chunks != null) {
+            chunks.lookAt(this.index);
+        }
+    }
+
+    /**
+     * The ticks from the next one on in which nothing lands, unless the blocks change until then.
+     */
+    public long idleTicks(final int tickSpeed) {
+        if (this.nextEvent == STALE) {
+            return 0L;
+        }
+
+        return tickSpeed <= 0 ? Long.MAX_VALUE : Math.max(0L, (this.nextEvent - this.picks) / tickSpeed);
+    }
+
+    /**
+     * Leaves out picks which nothing lands on.
+     */
+    void pass(final long picks) {
+        this.picks += picks;
+    }
+
+    /**
+     * The ticks the chunk was inhabited for while others kept count of them.
+     */
+    public long inhabitedTicks() {
+        final TickingChunks<?> chunks = this.chunks;
+
+        return chunks == null ? this.inhabited : this.inhabited + chunks.inhabited(this.index);
+    }
+
+    /**
+     * If the chunk's sections are to be compared with those counted here, as a plugin may have put others in their place.
+     */
+    public boolean comparesSections() {
+        return this.comparesSections;
     }
 
     public boolean idle(final int tickSpeed) {

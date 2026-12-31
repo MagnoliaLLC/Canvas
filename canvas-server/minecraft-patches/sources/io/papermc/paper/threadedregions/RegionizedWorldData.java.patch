@@ -23,6 +23,14 @@
                  if (tileEntity != null) {
                      tileEntity.updateTicks(fromTickOffset, fromRedstoneTimeOffset);
                  }
+@@ -182,6 +_,7 @@
+             // ticking chunks
+             for (final LevelChunk entityTickingChunk : from.entityTickingChunks) {
+                 into.entityTickingChunks.add(entityTickingChunk);
++                into.canvas$addTickingChunk(entityTickingChunk); // Canvas - only look at chunks something happens in
+             }
+             for (final LevelChunk tickingChunk : from.tickingChunks) {
+                 into.tickingChunks.add(tickingChunk);
 @@ -193,7 +_,7 @@
              // redstone torches
              if (from.redstoneUpdateInfos != null && !from.redstoneUpdateInfos.isEmpty()) {
@@ -63,6 +71,17 @@
                  final int chunkX = pos.getX() >> 4;
                  final int chunkZ = pos.getZ() >> 4;
  
+@@ -341,6 +_,10 @@
+                 // Impossible for get() to return null, as the chunk is entity ticking - thus the chunk holder is loaded
+                 regionToData.get(CoordinateUtils.getChunkKey(pos.x() >> chunkToRegionShift, pos.z() >> chunkToRegionShift))
+                     .entityTickingChunks.add(chunk);
++                // Canvas start - only look at chunks something happens in
++                regionToData.get(CoordinateUtils.getChunkKey(pos.x() >> chunkToRegionShift, pos.z() >> chunkToRegionShift))
++                    .canvas$addTickingChunk(chunk);
++                // Canvas end - only look at chunks something happens in
+             }
+             for (final LevelChunk chunk : from.tickingChunks) {
+                 final ChunkPos pos = chunk.getPos();
 @@ -365,7 +_,7 @@
                      final RegionizedWorldData worldData = regionToData.get(CoordinateUtils.getChunkKey((pos.getX() >> 4) >> chunkToRegionShift, (pos.getZ() >> 4) >> chunkToRegionShift));
                      if (worldData != null) {
@@ -216,3 +235,27 @@
              this.pendingBlockEntityTickers.clear();
          }
      }
+@@ -972,13 +_,23 @@
+     // ticking chunks
+     public void addEntityTickingChunk(final LevelChunk chunk) {
+         this.entityTickingChunks.add(chunk);
++        this.canvas$addTickingChunk(chunk); // Canvas - only look at chunks something happens in
+         TickRegions.RegionStats.updateCurrentRegion();
+     }
+ 
+     public void removeEntityTickingChunk(final LevelChunk chunk) {
+         this.entityTickingChunks.remove(chunk);
++        this.canvas$tickingChunks.remove(chunk.canvas$getRandomTickSchedule()); // Canvas - only look at chunks something happens in
+         TickRegions.RegionStats.updateCurrentRegion();
+     }
++
++    // Canvas start - only look at chunks something happens in
++    public final io.canvasmc.canvas.world.chunk.TickingChunks<LevelChunk> canvas$tickingChunks = new io.canvasmc.canvas.world.chunk.TickingChunks<>();
++
++    private void canvas$addTickingChunk(final LevelChunk chunk) {
++        this.canvas$tickingChunks.add(chunk, chunk.canvas$getRandomTickSchedule(), chunk.getPos().longKey());
++    }
++    // Canvas end - only look at chunks something happens in
+ 
+     public ReferenceList<LevelChunk> getEntityTickingChunks() {
+         return this.entityTickingChunks;

@@ -1,14 +1,11 @@
 package io.canvasmc.canvas.world.chunk;
 
-import ca.spottedleaf.moonrise.common.list.ReferenceList;
 import com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
  * Original code from LeafMC
@@ -55,6 +52,8 @@ public class NatureSpawnChunkMap {
 
     private final LongOpenHashSet[] centersByRadius;
     private final Long2LongOpenHashMap regionBitSets;
+    private long lastRegion; // chunks next to each other are mostly asked for together
+    private long lastBitSet;
 
     public NatureSpawnChunkMap() {
         this.centersByRadius = new LongOpenHashSet[SIZE_RADIUS];
@@ -69,6 +68,8 @@ public class NatureSpawnChunkMap {
             centers.clear();
         }
         this.regionBitSets.clear();
+        this.lastBitSet = 0L;
+        this.lastRegion = 0L;
     }
 
     public void addPlayer(ServerPlayer player) {
@@ -97,6 +98,8 @@ public class NatureSpawnChunkMap {
         for (int index = 0; index < SIZE_RADIUS; index++) {
             buildBy(index);
         }
+        this.lastRegion = 0L;
+        this.lastBitSet = this.regionBitSets.get(0L);
     }
 
     private void buildBy(int index) {
@@ -114,20 +117,14 @@ public class NatureSpawnChunkMap {
         }
     }
 
-    public void collectSpawningChunks(ReferenceList<LevelChunk> chunks, List<LevelChunk> out) {
-        LevelChunk[] raw = chunks.getRawDataUnchecked();
-        for (int i = 0, length = chunks.size(); i < length; i++) {
-            LevelChunk chunk = raw[i];
-            if (contains(chunk.locX, chunk.locZ)) {
-                out.add(chunk);
-            }
+    public boolean contains(final long position) {
+        final int chunkX = ChunkPos.getX(position);
+        final int chunkZ = ChunkPos.getZ(position);
+        final long region = ChunkPos.pack(chunkX >> REGION_SHIFT, chunkZ >> REGION_SHIFT);
+        if (region != this.lastRegion) {
+            this.lastRegion = region;
+            this.lastBitSet = this.regionBitSets.get(region);
         }
-    }
-
-    public boolean contains(int chunkX, int chunkZ) {
-        int regionX = chunkX >> REGION_SHIFT;
-        int regionZ = chunkZ >> REGION_SHIFT;
-        long bitset = this.regionBitSets.get(ChunkPos.pack(regionX, regionZ));
-        return (bitset & bit(chunkX, chunkZ)) != 0L;
+        return (this.lastBitSet & bit(chunkX, chunkZ)) != 0L;
     }
 }

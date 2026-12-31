@@ -127,7 +127,22 @@
              this.setBlockEntity(blockEntity);
          }
  
-@@ -242,7 +_,29 @@
+@@ -235,14 +_,43 @@
+     // Paper start
+     @Override
+     public long getInhabitedTime() {
+-        return this.level.paperConfig().chunks.fixedChunkInhabitedTime < 0 ? super.getInhabitedTime() : this.level.paperConfig().chunks.fixedChunkInhabitedTime;
++        return this.level.paperConfig().chunks.fixedChunkInhabitedTime < 0 ? super.getInhabitedTime() + this.canvas$randomTickSchedule.inhabitedTicks() : this.level.paperConfig().chunks.fixedChunkInhabitedTime; // Canvas - only look at chunks something happens in
+     }
+     // Paper end
++
++    // Canvas start - only look at chunks something happens in
++    @Override
++    public void setInhabitedTime(final long inhabitedTime) {
++        super.setInhabitedTime(inhabitedTime - this.canvas$randomTickSchedule.inhabitedTicks());
++    }
++    // Canvas end - only look at chunks something happens in
+ 
      @Override
      public void markUnsaved() {
          super.markUnsaved(); // Folia - region threading - unsavedListener is not really use

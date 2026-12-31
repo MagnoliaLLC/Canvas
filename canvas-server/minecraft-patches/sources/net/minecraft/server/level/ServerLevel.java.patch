@@ -46,7 +46,7 @@
      @Deprecated
      @VisibleForTesting
      public EnvironmentAttributeSystem setEnvironmentAttributes(final EnvironmentAttributeSystem environmentAttributes) {
-@@ -1097,72 +_,91 @@
+@@ -1097,72 +_,87 @@
      // Paper start - optimise random ticking
      private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading
  
@@ -143,15 +143,11 @@
 +    public void tickChunk(final LevelChunk chunk, final int tickSpeed, io.papermc.paper.threadedregions.RegionizedWorldData worldData) { // Canvas - optimize random tick
 +        // Canvas start - optimize random tick
 +        final io.canvasmc.canvas.world.chunk.RandomTickSchedule schedule = chunk.canvas$getRandomTickSchedule();
-+        final boolean lookForSwapped = (chunk.locX + chunk.locZ + io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() & 3) == 0;
-+        if (lookForSwapped) {
++        if (schedule.comparesSections()) {
 +            chunk.canvas$attachSwappedSections();
 +        }
 +        if (schedule.idle(tickSpeed)) {
 +            return;
-+        }
-+        if (!lookForSwapped) {
-+            chunk.canvas$attachSwappedSections();
 +        }
 +        final net.minecraft.util.RandomSource random = worldData.simpleUnsafeLocalRandom;
 +        final int precipitations = schedule.begin(tickSpeed, random);

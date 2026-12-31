@@ -63,25 +63,33 @@
      @Override
      public void moonrise$chunkHolderUnload(final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder) {
          this.level.getCurrentWorldData().chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder); // Canvas - region threading
-@@ -166,7 +_,8 @@
+@@ -166,24 +_,8 @@
  
          // TODO check on update: impl of forEachBlockTickingChunk will only iterate ENTITY ticking chunks!
          // TODO check on update: consumer just runs tickChunk
 -        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> entityTickingChunks = world.getCurrentWorldData().getEntityTickingChunks(); // Folia - region threading
-+        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = world.getCurrentWorldData(); // Canvas - optimize random tick
-+        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> entityTickingChunks = worldData.getEntityTickingChunks(); // Folia - region threading // Canvas - optimize random tick
- 
-         // note: we can use the backing array here because:
-         // 1. we do not care about new additions
-@@ -176,7 +_,7 @@
- 
-         java.util.Objects.checkFromToIndex(0, size, raw.length);
-         for (int i = 0; i < size; ++i) {
+-
+-        // note: we can use the backing array here because:
+-        // 1. we do not care about new additions
+-        // 2. _removes_ are impossible at this stage in the tick
+-        final LevelChunk[] raw = entityTickingChunks.getRawDataUnchecked();
+-        final int size = entityTickingChunks.size();
+-
+-        java.util.Objects.checkFromToIndex(0, size, raw.length);
+-        for (int i = 0; i < size; ++i) {
 -            world.tickChunk(raw[i], randomTickSpeed);
-+            world.tickChunk(raw[i], randomTickSpeed, worldData); // Canvas - optimize random tick
+-
+-            // call mid-tick tasks for chunk system
+-            if ((i & 7) == 0) {
+-                // ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.level.getServer()).moonrise$executeMidTickTasks(); // Canvas - region threading - do not process mid tick tasks during random tick
+-                continue;
+-            }
+-        }
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = world.getCurrentWorldData(); // Canvas - optimize random tick
++        worldData.canvas$tickingChunks.tick(randomTickSpeed, chunk -> world.tickChunk(chunk, randomTickSpeed, worldData)); // Canvas - only look at chunks something happens in
+     }
+     // Paper end - chunk tick iteration optimisations
  
-             // call mid-tick tasks for chunk system
-             if ((i & 7) == 0) {
 @@ -281,7 +_,7 @@
  
      @Nullable
@@ -233,14 +241,20 @@
          } else {
              spawningCategories = List.of();
          }
-@@ -578,16 +_,21 @@
+@@ -578,16 +_,27 @@
          List<LevelChunk> spawningChunks = regionizedWorldData.temporaryChunkTickList; // Folia - region threading
  
          try {
 -            this.chunkMap.collectSpawningChunks(spawningChunks);
 +            // Canvas start - optimize collect spawning chunks
 +            regionizedWorldData.getCanvasWorldData().natureSpawnChunkMap.build();
-+            regionizedWorldData.getCanvasWorldData().natureSpawnChunkMap.collectSpawningChunks(regionizedWorldData.getEntityTickingChunks(), spawningChunks);
++            // Canvas start - only look at chunks something happens in
++            if (spawningCategories.isEmpty() && !(this.level.isRaining() && this.level.isThundering())) {
++                regionizedWorldData.canvas$tickingChunks.inhabit(regionizedWorldData.getCanvasWorldData().natureSpawnChunkMap);
++            } else {
++                regionizedWorldData.canvas$tickingChunks.collect(regionizedWorldData.getCanvasWorldData().natureSpawnChunkMap, spawningChunks);
++            }
++            // Canvas end - only look at chunks something happens in
 +            // this.chunkMap.collectSpawningChunks(spawningChunks);
 +            // Canvas end - optimize collect spawning chunks
              // Paper start - chunk tick iteration optimisation

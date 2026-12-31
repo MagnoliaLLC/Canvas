@@ -38,7 +38,7 @@ public class NatureSpawnChunkMapTest {
                 for (int x = middleX - REACH; x <= middleX + REACH; ++x) {
                     final int chunkX = x;
                     final int chunkZ = z;
-                    assertEquals(centers.stream().anyMatch(center -> Mth.square(chunkX - center.x()) + Mth.square(chunkZ - center.z()) <= Mth.square(center.radius())), map.contains(x, z));
+                    assertEquals(centers.stream().anyMatch(center -> Mth.square(chunkX - center.x()) + Mth.square(chunkZ - center.z()) <= Mth.square(center.radius())), map.contains(ChunkPos.pack(x, z)));
                 }
             }
             map.clear();
