@@ -1,5 +1,56 @@
 --- a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
 +++ b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+@@ -205,6 +_,50 @@
+         return null;
+     }
+ 
++    // Canvas start - optimize light updates
++    public void canvas$fillLightUpdate(
++        final ChunkPos chunkPos,
++        final int minLightSection,
++        final int sectionCount,
++        final java.util.@org.jspecify.annotations.Nullable BitSet skyFilter,
++        final java.util.@org.jspecify.annotations.Nullable BitSet blockFilter,
++        final java.util.BitSet skyMask,
++        final java.util.BitSet blockMask,
++        final java.util.BitSet emptySkyMask,
++        final java.util.BitSet emptyBlockMask,
++        final List<byte[]> skyUpdates,
++        final List<byte[]> blockUpdates
++    ) {
++        final ChunkAccess chunk = this.getAnyChunkNow(chunkPos.x(), chunkPos.z());
++        if (chunk == null) {
++            return;
++        }
++
++        final StarlightChunk starlightChunk = (StarlightChunk) chunk;
++        final boolean hasSky = this.hasSkyLight
++            && (this.isClientSide || chunk.isLightCorrect())
++            && chunk.getPersistedStatus().isOrAfter(ChunkStatus.LIGHT)
++            && starlightChunk.starlight$getSkyEmptinessMap() != null;
++        final SWMRNibbleArray[] skyNibbles = hasSky ? starlightChunk.starlight$getSkyNibbles() : null;
++        final SWMRNibbleArray[] blockNibbles = this.hasBlockLight ? starlightChunk.starlight$getBlockNibbles() : null;
++
++        for (int sectionIndex = 0; sectionIndex < sectionCount; ++sectionIndex) {
++            final int sectionY = minLightSection + sectionIndex;
++            if (sectionY < this.minLightSection || sectionY > this.maxLightSection) {
++                continue;
++            }
++
++            final int nibbleIndex = sectionY - this.minLightSection;
++            if (skyNibbles != null && (skyFilter == null || skyFilter.get(sectionIndex))) {
++                skyNibbles[nibbleIndex].canvas$fillLightUpdate(sectionIndex, skyMask, emptySkyMask, skyUpdates);
++            }
++            if (blockNibbles != null && (blockFilter == null || blockFilter.get(sectionIndex))) {
++                blockNibbles[nibbleIndex].canvas$fillLightUpdate(sectionIndex, blockMask, emptyBlockMask, blockUpdates);
++            }
++        }
++    }
++    // Canvas end - optimize light updates
++
+     public ServerLightQueue getServerLightQueue() {
+         if (this.lightQueue instanceof ServerLightQueue serverLightQueue) {
+             return serverLightQueue;
 @@ -220,6 +_,15 @@
          return this.hasBlockLight;
      }

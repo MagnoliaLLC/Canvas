@@ -1,5 +1,27 @@
 --- a/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
 +++ b/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
+@@ -40,6 +_,21 @@
+         final @Nullable BitSet blockChangedLightSectionFilter
+     ) {
+         this(new BitSet(), new BitSet(), new BitSet(), new BitSet(), new ArrayList<>(), new ArrayList<>());
++        // Canvas start - optimize light updates
++        final Class<?> engineType = lightEngine.getClass();
++        if (engineType == LevelLightEngine.class || engineType == net.minecraft.server.level.ThreadedLevelLightEngine.class) {
++            final ca.spottedleaf.moonrise.patches.starlight.light.StarLightInterface starlight = lightEngine.starlight$getLightEngine();
++            if (starlight != null) {
++                starlight.canvas$fillLightUpdate(
++                    chunkPos, lightEngine.getMinLightSection(), lightEngine.getLightSectionCount(),
++                    skyChangedLightSectionFilter, blockChangedLightSectionFilter,
++                    this.skyYMask, this.blockYMask, this.emptySkyYMask, this.emptyBlockYMask,
++                    this.skyUpdates, this.blockUpdates
++                );
++                return;
++            }
++        }
++        // Canvas end - optimize light updates
+ 
+         for (int sectionIndex = 0; sectionIndex < lightEngine.getLightSectionCount(); sectionIndex++) {
+             if (skyChangedLightSectionFilter == null || skyChangedLightSectionFilter.get(sectionIndex)) {
 @@ -67,7 +_,7 @@
                  emptyMask.set(sectionIndex);
              } else {

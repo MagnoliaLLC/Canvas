@@ -60,3 +60,26 @@
                      this.storageVisible = this.storageUpdating.clone();
                  } else {
                      if (this.storageUpdating != this.storageVisible) {
+@@ -375,6 +_,22 @@
+             }
+         }
+     }
++
++    // Canvas start - optimize light updates
++    public void canvas$fillLightUpdate(final int sectionIndex, final java.util.BitSet mask, final java.util.BitSet emptyMask, final java.util.List<byte[]> updates) {
++        synchronized (this) {
++            switch (this.stateVisible) {
++                case INIT_STATE_HIDDEN, INIT_STATE_NULL -> {}
++                case INIT_STATE_UNINIT -> emptyMask.set(sectionIndex);
++                case INIT_STATE_INIT -> {
++                    mask.set(sectionIndex);
++                    updates.add(this.storageVisible.clone());
++                }
++                default -> throw new IllegalStateException();
++            }
++        }
++    }
++    // Canvas end - optimize light updates
+ 
+     /* x | (z << 4) | (y << 8) */
+ 
