@@ -1,6 +1,97 @@
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -504,9 +_,11 @@
+@@ -14,11 +_,9 @@
+ import io.papermc.paper.configuration.GlobalConfiguration;
+ import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
+ import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
+-import it.unimi.dsi.fastutil.objects.ObjectHeapPriorityQueue;
+ import it.unimi.dsi.fastutil.objects.Reference2ReferenceMap;
+ import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
+ import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+-import java.util.Comparator;
+ import java.util.Iterator;
+ import java.util.List;
+ import java.util.concurrent.CompletableFuture;
+@@ -371,7 +_,7 @@
+         private final AtomicBoolean hasPackets = new AtomicBoolean(false);
+         // Canvas start - region threading
+         public final TicketContainer canvas$tickets = new TicketContainer(SaveAllTicket.class);
+-        private final ObjectHeapPriorityQueue<PacketSource> sources = new ObjectHeapPriorityQueue<>(16, OLDEST_PACKET_FIRST);
++        private final io.canvasmc.canvas.network.PacketSources<PacketSource> sources = new io.canvasmc.canvas.network.PacketSources<>();
+         private final List<org.bukkit.craftbukkit.entity.CraftPlayer> waiting = new java.util.ArrayList<>(); // only used by the thread ticking this
+ 
+         private long lastTickEndNanos;
+@@ -405,21 +_,7 @@
+         }
+ 
+         // Canvas start - region threading
+-        private static final Comparator<PacketSource> OLDEST_PACKET_FIRST = (a, b) -> Long.signum(a.arrivalNanos - b.arrivalNanos);
+-
+-        private static final class PacketSource {
+-            private final ServerPlayer player;
+-            private final PacketProcessor processor;
+-
+-            // note: we update this every iteration instead of building a new one
+-            private long arrivalNanos;
+-
+-            private PacketSource(final ServerPlayer player, final PacketProcessor processor, final long arrivalNanos) {
+-                this.player = player;
+-                this.processor = processor;
+-                this.arrivalNanos = arrivalNanos;
+-            }
+-        }
++        private record PacketSource(ServerPlayer player, PacketProcessor processor) {}
+ 
+         private void addSource(final ServerPlayer player, final PacketProcessor packetProcessor, final long cutoff) {
+             final PacketProcessor.ListenerAndPacket<?> head = packetProcessor.peek();
+@@ -432,7 +_,7 @@
+                 return;
+             }
+ 
+-            sources.enqueue(new PacketSource(player, packetProcessor, head.arrivalNanos()));
++            sources.add(new PacketSource(player, packetProcessor), head.arrivalNanos());
+         }
+ 
+         private void waitAgain(final ServerPlayer player) {
+@@ -443,6 +_,8 @@
+         private void drainPackets(final boolean everyone, final int max) {
+             final long cutoff = System.nanoTime();
+ 
++            sources.start(cutoff);
++
+             // before looking at anyone, so that a player whose packets arrive from here on is noticed
+             this.hasPackets.set(false);
+             if (everyone) {
+@@ -475,7 +_,7 @@
+                     // the player is out of region now or the player ran out of packets
+                     // there is nothing to do with this player, move to next source
+ 
+-                    sources.dequeue();
++                    sources.removeFirst();
+                     continue;
+                 }
+                 --remaining;
+@@ -483,7 +_,7 @@
+                 final PacketProcessor.ListenerAndPacket<?> head = source.processor.peek();
+                 if (head == null || head.arrivalNanos() - cutoff > 0L) {
+                     // nothing left in the queue that arrived before the cutoff, move to next source
+-                    sources.dequeue();
++                    sources.removeFirst();
+                     if (head != null) {
+                         this.waitAgain(source.player);
+                     }
+@@ -493,18 +_,19 @@
+                 // has more packets still, update arrival nanos in place
+                 // this keeps the player first until another player has an older packet
+ 
+-                source.arrivalNanos = head.arrivalNanos();
+-                sources.changed();
++                sources.updateFirst(head.arrivalNanos());
+             }
+ 
+             while (!sources.isEmpty()) {
+-                this.waitAgain(sources.dequeue().player);
++                this.waitAgain(sources.removeFirst().player);
              }
          }
  
@@ -15,7 +106,7 @@
  
              final boolean hasMore;
              try {
-@@ -527,6 +_,7 @@
+@@ -525,6 +_,7 @@
                          break;
                      }
                  }

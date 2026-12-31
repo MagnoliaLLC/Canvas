@@ -11307,7 +11307,7 @@ index 0000000000000000000000000000000000000000..09e165a66a7d4d9e7fe9e48251019c43
 +    }
 +}
 diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
-index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de10e1796f 100644
+index 8424cf9d4617b4732d44cc460d25b04481068989..52e401d971129959491a41d19cc2d518013a8281 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
 @@ -1,10 +1,822 @@
@@ -11440,8 +11440,8 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        final TickRegionData data = region.getData();
 +        // post-region merge/split regioninfo update
 +        data.getRegionStats().updateFrom(data.getOrCreateRegionizedData(data.world.worldRegionData));
-+    }
-+
+     }
+ 
 +    @Override
 +    public void onRegionDestroy(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> region) {
 +        // nothing for now
@@ -11532,8 +11532,8 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        static void updateCurrentRegion() {
 +            TickRegionScheduler.getCurrentRegion().getData().getRegionStats().updateFrom(TickRegionScheduler.getCurrentRegionizedWorldData());
 +        }
-     }
- 
++    }
++
 +    // Canvas start - region threading
 +    public static final class TickRegionData implements ThreadedRegionizer.ThreadedRegionData<TickRegionData, TickRegionSectionData>, RegionTickData {
 +

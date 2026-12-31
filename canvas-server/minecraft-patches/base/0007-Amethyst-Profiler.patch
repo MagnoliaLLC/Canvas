@@ -1116,10 +1116,10 @@ index 09e165a66a7d4d9e7fe9e48251019c4364323235..25d00136a894eadf88a2bca1a2fdf09a
              // the scheduler will try to schedule for the same time.
              if (this.cancelled.get()) {
 diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
-index 8b4a06db2a4b6ee3b38d20ed13d815de10e1796f..9faec0cd4ee88f473b09dfa27990c1b605400b10 100644
+index 52e401d971129959491a41d19cc2d518013a8281..a30fe368c8c36ca568956a38e9a8516706eb485b 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -125,6 +125,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -124,6 +124,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
          final TickRegionData data = region.getData();
          // post-region merge/split regioninfo update
          data.getRegionStats().updateFrom(data.getOrCreateRegionizedData(data.world.worldRegionData));
@@ -1127,7 +1127,7 @@ index 8b4a06db2a4b6ee3b38d20ed13d815de10e1796f..9faec0cd4ee88f473b09dfa27990c1b6
      }
  
      @Override
-@@ -144,6 +145,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -143,6 +144,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
              ticket.callback().run();
          });
          // Canvas end - region threading
@@ -1135,7 +1135,7 @@ index 8b4a06db2a4b6ee3b38d20ed13d815de10e1796f..9faec0cd4ee88f473b09dfa27990c1b6
      }
  
      @Override
-@@ -152,6 +154,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -151,6 +153,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
  
          data.tickHandle.checkInitialSchedule();
          scheduler.scheduleRegion(data.tickHandle);
@@ -1143,7 +1143,7 @@ index 8b4a06db2a4b6ee3b38d20ed13d815de10e1796f..9faec0cd4ee88f473b09dfa27990c1b6
      }
  
      @Override
-@@ -159,18 +162,21 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -160,11 +163,13 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
          scheduler.descheduleRegion(data.tickHandle);
          // old handle cannot be scheduled anymore, copy to a new handle
          data.tickHandle = data.tickHandle.copy();
@@ -1157,7 +1157,7 @@ index 8b4a06db2a4b6ee3b38d20ed13d815de10e1796f..9faec0cd4ee88f473b09dfa27990c1b6
          from.getData().canvas$tickets.close();
          from.getData().canvas$tickets.consumeIfPresent(SaveAllTicket.class, into.getData().canvas$tickets::softPropagate);
      }
- 
+@@ -172,6 +177,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
      @Override
      public void preSplit(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> from,
                           final java.util.List<ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData>> into) {

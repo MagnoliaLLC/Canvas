@@ -97,10 +97,10 @@ index e9f321ae5ef54d963520c3e2a18c50eca3389f77..658ddf51ce19661f788d04c668519636
          // its loader took back all it sent before this, unless it did so where the region of the player didn't notice
          if (player.canvas$holdsUnknown || ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader() != null) {
 diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
-index cbbefa59f47b1eca159b9e1e6925c696e1f4dc30..afc9670030b6a3b83820c85b5609429dfa004479 100644
+index ea1096efd7fdcd040cbceb67afbb9eef61e795c7..0676358474b97d5597a3a79d4bd1c582dd85cbc3 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -510,24 +510,21 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+@@ -493,24 +493,21 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
              final boolean suspended = runner.canvas$suspendFlushing();
              // Canvas end - optimize flush calls with region threading
  
