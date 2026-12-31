@@ -91,6 +91,15 @@
  
              if (ret != null) {
                  return ret;
+@@ -326,7 +_,7 @@
+     @Override
+     public @Nullable LevelChunk getChunkNow(final int x, final int z) {
+         // Paper start - rewrite chunk system
+-        final LevelChunk ret = this.fullChunks.get(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(x, z));
++        final LevelChunk ret = this.canvas$getFullChunk(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(x, z)); // Canvas - reduce chunk lookups
+         if (!ca.spottedleaf.moonrise.common.PlatformHooks.get().hasCurrentlyLoadingChunk()) {
+             return ret;
+         }
 @@ -448,13 +_,19 @@
      }
  
