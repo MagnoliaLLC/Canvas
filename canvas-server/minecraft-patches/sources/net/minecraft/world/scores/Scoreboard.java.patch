@@ -1,0 +1,44 @@
+--- a/net/minecraft/world/scores/Scoreboard.java
++++ b/net/minecraft/world/scores/Scoreboard.java
+@@ -92,11 +_,21 @@
+         ensureMainThread("Cannot add objective async"); // Canvas - region threading
+         Objective objective = new Objective(this, name, criteria, displayName, renderType, displayAutoUpdate, numberFormat);
+         // Canvas - region threading
++        if (criteria != ObjectiveCriteria.DUMMY) CANVAS$COUNTING.incrementAndGet(); // Canvas - optimize stat increments
+         this.objectivesByName.put(name, objective);
+         this.onObjectiveAdded(objective);
+         return objective;
+     }
+ 
++    // Canvas start - optimize stat increments
++    // the objectives of every scoreboard that something else than a command or a plugin counts for, those of a forgotten scoreboard included
++    private static final java.util.concurrent.atomic.AtomicInteger CANVAS$COUNTING = new java.util.concurrent.atomic.AtomicInteger();
++
++    public static boolean canvas$mayCount(final ObjectiveCriteria criteria) {
++        return criteria == ObjectiveCriteria.DUMMY || CANVAS$COUNTING.get() != 0;
++    }
++    // Canvas end - optimize stat increments
++
+     public final void forAllObjectives(final ObjectiveCriteria criteria, final ScoreHolder name, final Consumer<ScoreAccess> operation) {
+         // Canvas start - region threading
+ 
+@@ -104,6 +_,7 @@
+         // even internally. stats incrementing is also thread-safe in Vanilla, and
+         // this system is technically thread-safe now, so it's fine to run async
+ 
++        if (this.objectivesByName.isEmpty()) return; // Canvas - optimize stat increments - an empty table is searched whole for its first entry
+         // this basically is just for each objective that has a certain criteria instance
+         for (final Objective objective : this.objectivesByName.values()) {
+             if (objective.getCriteria() == criteria) {
+@@ -313,7 +_,10 @@
+             playerScore.remove(objective);
+         }
+ 
+-        this.objectivesByName.remove(objective.getName()); // Canvas - region threading
++        // Canvas start - region threading
++        final Objective removed = this.objectivesByName.remove(objective.getName());
++        if (removed != null && removed.getCriteria() != ObjectiveCriteria.DUMMY) CANVAS$COUNTING.decrementAndGet(); // Canvas - optimize stat increments
++        // Canvas end - region threading
+         this.onObjectiveRemoved(objective);
+     }
+ 

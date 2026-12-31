@@ -1,0 +1,11 @@
+--- a/net/minecraft/stats/Stat.java
++++ b/net/minecraft/stats/Stat.java
+@@ -16,6 +_,8 @@
+     private final StatFormatter formatter;
+     private final T value;
+     private final StatType<T> type;
++    public org.bukkit.@Nullable Statistic canvas$bukkitStatistic; // Canvas - optimize stat increments
++    public byte canvas$countedAt = -1; // Canvas - optimize stat increments
+ 
+     protected Stat(final StatType<T> type, final T value, final StatFormatter formatter) {
+         super(buildName(type, value));

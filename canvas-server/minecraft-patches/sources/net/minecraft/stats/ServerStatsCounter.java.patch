@@ -1,0 +1,126 @@
+--- a/net/minecraft/stats/ServerStatsCounter.java
++++ b/net/minecraft/stats/ServerStatsCounter.java
+@@ -51,6 +_,73 @@
+         }, map -> map.entrySet().stream().collect(Collectors.groupingBy(entry -> entry.getKey().getType(), Util.toMap())));
+     private final Path file;
+     private final Set<Stat<?>> dirty = new HashSet<>();
++    // Canvas start - optimize stat increments
++    // gained every tick or move and never put to an event: counted here, and put in the map when it's read whole
++    private static final Stat<?>[] CANVAS$COUNTED = java.util.stream.Stream.of(
++        Stats.PLAY_TIME, Stats.TOTAL_WORLD_TIME, Stats.TIME_SINCE_DEATH, Stats.TIME_SINCE_REST, Stats.CROUCH_TIME,
++        Stats.WALK_ONE_CM, Stats.CROUCH_ONE_CM, Stats.SPRINT_ONE_CM, Stats.WALK_ON_WATER_ONE_CM, Stats.WALK_UNDER_WATER_ONE_CM,
++        Stats.SWIM_ONE_CM, Stats.CLIMB_ONE_CM, Stats.FALL_ONE_CM, Stats.FLY_ONE_CM, Stats.AVIATE_ONE_CM, Stats.BOAT_ONE_CM,
++        Stats.MINECART_ONE_CM, Stats.HORSE_ONE_CM, Stats.PIG_ONE_CM, Stats.STRIDER_ONE_CM, Stats.HAPPY_GHAST_ONE_CM, Stats.NAUTILUS_ONE_CM
++    ).map(Stats.CUSTOM::get).toArray(Stat[]::new);
++
++    static {
++        for (byte i = 0; i < CANVAS$COUNTED.length; i++) {
++            CANVAS$COUNTED[i].canvas$countedAt = i;
++        }
++    }
++
++    private final int[] canvas$counts = new int[CANVAS$COUNTED.length];
++    private int canvas$countsChanged;
++
++    private void canvas$readCounts() {
++        for (int i = 0; i < CANVAS$COUNTED.length; i++) {
++            this.canvas$counts[i] = this.stats.getInt(CANVAS$COUNTED[i]);
++        }
++        this.canvas$countsChanged = 0;
++    }
++
++    private void canvas$writeCounts() {
++        for (int changed = this.canvas$countsChanged; changed != 0; changed &= changed - 1) {
++            final int i = Integer.numberOfTrailingZeros(changed);
++            this.stats.put(CANVAS$COUNTED[i], this.canvas$counts[i]);
++            this.dirty.add(CANVAS$COUNTED[i]);
++        }
++        this.canvas$countsChanged = 0;
++    }
++
++    // what a player gains every tick, the first of the counted ones, or false if they have to be awarded one by one
++    public boolean canvas$countTick(final boolean alive, final boolean crouching, final boolean awake) {
++        final io.papermc.paper.configuration.GlobalConfiguration.Stats config = io.papermc.paper.configuration.GlobalConfiguration.get().stats;
++        if (config.disableSaving || !config.forcedCustomStatValues.isEmpty()) {
++            return false;
++        }
++
++        final int gained = 0b11 | (alive ? 0b100 : 0) | (awake ? 0b1000 : 0) | (crouching ? 0b10000 : 0);
++        for (int left = gained; left != 0; left &= left - 1) {
++            final int i = Integer.numberOfTrailingZeros(left);
++            if (this.canvas$counts[i] != Integer.MAX_VALUE) {
++                ++this.canvas$counts[i];
++            }
++        }
++        this.canvas$countsChanged |= gained;
++        return true;
++    }
++
++    @Override
++    public void increment(final Player player, final Stat<?> stat, final int count) {
++        if (stat.canvas$countedAt < 0) {
++            super.increment(player, stat, count);
++            return;
++        }
++        this.setValue(player, stat, (int) Math.min((long) this.getValue(stat) + count, 2147483647L));
++    }
++
++    @Override
++    public int getValue(final Stat<?> stat) {
++        final int countedAt = stat.canvas$countedAt;
++        return countedAt < 0 ? super.getValue(stat) : this.canvas$counts[countedAt];
++    }
++    // Canvas end - optimize stat increments
+ 
+     private static <T> Codec<Map<Stat<?>, Integer>> createTypedStatsCodec(final StatType<T> type) {
+         Codec<T> valueCodec = type.getRegistry().byNameCodec();
+@@ -85,6 +_,7 @@
+         }
+         // Spigot end
+         // Paper end - Moved after stat fetching for player state file
++        this.canvas$readCounts(); // Canvas - optimize stat increments
+     }
+ 
+     public void save() {
+@@ -103,7 +_,15 @@
+     @Override
+     public void setValue(final Player player, final Stat<?> stat, final int count) {
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().stats.disableSaving) return; // Spigot
+-        if (stat.getType() == Stats.CUSTOM && stat.getValue() instanceof final net.minecraft.resources.Identifier key && io.papermc.paper.configuration.GlobalConfiguration.get().stats.forcedCustomStatValues.containsKey(BuiltInRegistries.CUSTOM_STAT.wrapAsHolder(key))) return; // Paper - disable saving forced stats
++        if (!io.papermc.paper.configuration.GlobalConfiguration.get().stats.forcedCustomStatValues.isEmpty() && stat.getType() == Stats.CUSTOM && stat.getValue() instanceof final net.minecraft.resources.Identifier key && io.papermc.paper.configuration.GlobalConfiguration.get().stats.forcedCustomStatValues.containsKey(BuiltInRegistries.CUSTOM_STAT.wrapAsHolder(key))) return; // Paper - disable saving forced stats // Canvas - optimize stat increments
++        // Canvas start - optimize stat increments
++        final int countedAt = stat.canvas$countedAt;
++        if (countedAt >= 0) {
++            this.canvas$counts[countedAt] = count;
++            this.canvas$countsChanged |= 1 << countedAt;
++            return;
++        }
++        // Canvas end - optimize stat increments
+         super.setValue(player, stat, count);
+         this.dirty.add(stat);
+     }
+@@ -117,9 +_,11 @@
+                     .resultOrPartial(error -> LOGGER.error("Failed to parse statistics for {}: {}", this.file, error))
+                     .orElse(Map.of())
+             );
++        this.canvas$readCounts(); // Canvas - optimize stat increments
+     }
+ 
+     protected JsonElement toJson() {
++        this.canvas$writeCounts(); // Canvas - optimize stat increments
+         JsonObject result = new JsonObject();
+         result.add("stats", STATS_CODEC.encodeStart(JsonOps.INSTANCE, this.stats).getOrThrow());
+         result.addProperty("DataVersion", SharedConstants.getCurrentVersion().dataVersion().version());
+@@ -127,10 +_,12 @@
+     }
+ 
+     public void markAllDirty() {
++        this.canvas$writeCounts(); // Canvas - optimize stat increments
+         this.dirty.addAll(this.stats.keySet());
+     }
+ 
+     public void sendStats(final ServerPlayer player) {
++        this.canvas$writeCounts(); // Canvas - optimize stat increments
+         Object2IntMap<Stat<?>> statsToSend = new Object2IntOpenHashMap<>();
+ 
+         for (Stat<?> stat : this.dirty) {

@@ -1,0 +1,10 @@
+--- a/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
++++ b/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
+@@ -99,6 +_,7 @@
+ 
+     // CraftBukkit method
+     public void forAllObjectives(ObjectiveCriteria criteria, ScoreHolder holder, Consumer<ScoreAccess> consumer) {
++        if (!net.minecraft.world.scores.Scoreboard.canvas$mayCount(criteria)) return; // Canvas - optimize stat increments
+         for (CraftScoreboard scoreboard : this.scoreboards) {
+             scoreboard.getHandle().forAllObjectives(criteria, holder, consumer);
+         }

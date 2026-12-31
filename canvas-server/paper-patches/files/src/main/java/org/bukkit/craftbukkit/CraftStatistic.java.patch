@@ -1,0 +1,24 @@
+--- a/src/main/java/org/bukkit/craftbukkit/CraftStatistic.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftStatistic.java
+@@ -134,6 +_,12 @@
+ 
+     public static org.bukkit.Statistic getBukkitStatistic(net.minecraft.stats.Stat<?> statistic) {
+         Preconditions.checkArgument(statistic != null, "NMS Statistic cannot be null");
++        // Canvas start - optimize stat increments
++        final org.bukkit.Statistic known = statistic.canvas$bukkitStatistic;
++        if (known != null) {
++            return known;
++        }
++        // Canvas end - optimize stat increments
+         Registry statRegistry = statistic.getType().getRegistry();
+         Identifier nmsKey = BuiltInRegistries.STAT_TYPE.getKey(statistic.getType());
+ 
+@@ -141,7 +_,7 @@
+             nmsKey = (Identifier) statistic.getValue();
+         }
+ 
+-        return statistics.get(nmsKey);
++        return statistic.canvas$bukkitStatistic = statistics.get(nmsKey); // Canvas - optimize stat increments
+     }
+ 
+     public static net.minecraft.stats.Stat getNMSStatistic(org.bukkit.Statistic bukkit) {

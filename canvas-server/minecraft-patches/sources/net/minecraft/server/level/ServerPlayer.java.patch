@@ -52,7 +52,34 @@
      }
  
      private void saveParentVehicle(final ValueOutput playerOutput) {
-@@ -2624,7 +_,7 @@
+@@ -1107,6 +_,8 @@
+         }
+     }
+ 
++    private static final Stat<?> CANVAS$PLAY_TIME = Stats.CUSTOM.get(Stats.PLAY_TIME); // Canvas - optimize stat increments
++
+     public void doTick() {
+         try {
+             if (this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) { // Paper - don't tick dead players that are not in the world currently (pending respawn)
+@@ -1117,6 +_,9 @@
+                 }
+ 
+                 this.foodData.tick(this);
++                // Canvas start - optimize stat increments
++                if (net.minecraft.world.scores.Scoreboard.canvas$mayCount(CANVAS$PLAY_TIME) || !this.stats.canvas$countTick(this.isAlive(), this.isDiscrete(), !this.isSleeping())) {
++                // Canvas end - optimize stat increments
+                 this.awardStat(Stats.PLAY_TIME);
+                 this.awardStat(Stats.TOTAL_WORLD_TIME);
+                 if (this.isAlive()) {
+@@ -1130,6 +_,7 @@
+                 if (!this.isSleeping()) {
+                     this.awardStat(Stats.TIME_SINCE_REST);
+                 }
++                } // Canvas - optimize stat increments
+             // Paper start - Rework map holder tracking - spectators touching unloaded chunks are not ticked, still keep their map holders up to date
+             } else if (this.valid) {
+                 this.tickInventoryMapsWithoutInventoryTick();
+@@ -2539,7 +_,7 @@
                          new AABB(bedCenter.x() - 8.0, bedCenter.y() - 5.0, bedCenter.z() - 8.0, bedCenter.x() + 8.0, bedCenter.y() + 5.0, bedCenter.z() + 8.0),
                          monster -> monster.isPreventingPlayerRest(this.level(), this)
                      );
