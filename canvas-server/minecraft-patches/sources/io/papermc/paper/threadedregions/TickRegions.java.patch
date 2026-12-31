@@ -1,0 +1,25 @@
+--- a/io/papermc/paper/threadedregions/TickRegions.java
++++ b/io/papermc/paper/threadedregions/TickRegions.java
+@@ -501,9 +_,11 @@
+             }
+         }
+ 
+-            for (final ServerPlayer player : localPlayers) {
+-                player.connection.suspendFlushing();
+-            }
++        private void drainAndUpdatePackets(final boolean everyone, final int max) {
++            // Canvas start - optimize flush calls with region threading
++            final TickRegionScheduler.TickThreadRunner runner = (TickRegionScheduler.TickThreadRunner)Thread.currentThread();
++            final boolean suspended = runner.canvas$suspendFlushing();
++            // Canvas end - optimize flush calls with region threading
+ 
+             final boolean hasMore;
+             try {
+@@ -524,6 +_,7 @@
+                         break;
+                     }
+                 }
++                // Canvas end - optimize flush calls with region threading
+             }
+         }
+ 

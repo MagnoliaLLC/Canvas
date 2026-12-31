@@ -11222,7 +11222,7 @@ diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/pape
 index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de10e1796f 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -1,10 +1,789 @@
+@@ -1,10 +1,819 @@
  package io.papermc.paper.threadedregions;
  
 -// placeholder class for Folia
@@ -11444,8 +11444,8 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        static void updateCurrentRegion() {
 +            TickRegionScheduler.getCurrentRegion().getData().getRegionStats().updateFrom(TickRegionScheduler.getCurrentRegionizedWorldData());
 +        }
-+    }
-+
+     }
+ 
 +    // Canvas start - region threading
 +    public static final class TickRegionData implements ThreadedRegionizer.ThreadedRegionData<TickRegionData, TickRegionSectionData>, RegionTickData {
 +
@@ -11594,6 +11594,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        // Canvas start - region threading
 +        public final TicketContainer canvas$tickets = new TicketContainer(SaveAllTicket.class);
 +        private final ObjectHeapPriorityQueue<PacketSource> sources = new ObjectHeapPriorityQueue<>(16, OLDEST_PACKET_FIRST);
++        private final List<org.bukkit.craftbukkit.entity.CraftPlayer> waiting = new java.util.ArrayList<>();
 +
 +        private long lastTickEndNanos;
 +        // Canvas end - region threading
@@ -11608,6 +11609,16 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        public void setHasTasks() {
 +            TickRegions.getScheduler().setHasTasks(this.tickHandle);
 +        }
++
++        // Canvas start - region threading - only look at players with packets between ticks
++        // whoever's packet queue filled since it was last drained, its region is told when it changes
++        private final ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<org.bukkit.craftbukkit.entity.CraftPlayer> waitingPlayers = new ca.spottedleaf.concurrentutil.collection.MultiThreadedQueue<>();
++
++        public void setHasPackets(final org.bukkit.craftbukkit.entity.CraftPlayer player) {
++            this.waitingPlayers.add(player);
++            this.setHasPackets();
++        }
++        // Canvas end - region threading - only look at players with packets between ticks
 +
 +        public void setHasPackets() {
 +            if (!this.hasPackets.get() && !this.hasPackets.compareAndExchange(false, true)) {
@@ -11632,23 +11643,46 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +            }
 +        }
 +
-+        private boolean drainPackets(final List<ServerPlayer> players, final int max) {
-+            final long cutoff = System.nanoTime();
-+
-+            for (final ServerPlayer player : players) {
-+                final PacketProcessor packetProcessor = player.getBukkitEntity().packetProcessor;
-+                final PacketProcessor.ListenerAndPacket<?> head = packetProcessor.peek();
-+                if (head == null || head.arrivalNanos() - cutoff > 0L || !TickThread.isTickThreadFor(player)) {
-+                    // no packets yet, or the player isnt in this region(anymore?)
-+                    continue;
-+                }
-+
-+                sources.enqueue(new PacketSource(player, packetProcessor, head.arrivalNanos()));
++        private void addSource(final ServerPlayer player, final PacketProcessor packetProcessor, final long cutoff) {
++            final PacketProcessor.ListenerAndPacket<?> head = packetProcessor.peek();
++            if (head == null || !TickThread.isTickThreadFor(player) || !player.getBukkitEntity().canvas$drain(cutoff)) {
++                // no packets yet, the player isnt in this region(anymore?), or it waited twice
++                return;
++            }
++            if (head.arrivalNanos() - cutoff > 0L) {
++                this.waitAgain(player);
++                return;
 +            }
 +
-+            if (sources.isEmpty()) {
-+                // no players and/or no packets to drain
-+                return false;
++            sources.enqueue(new PacketSource(player, packetProcessor, head.arrivalNanos()));
++        }
++
++        private void waitAgain(final ServerPlayer player) {
++            this.setHasPackets(player.getBukkitEntity());
++        }
++
++        private void drainPackets(final boolean everyone, final int max) {
++            final long cutoff = System.nanoTime();
++
++            // before looking at anyone, so that a player whose packets arrive from here on is noticed
++            this.hasPackets.set(false);
++            if (everyone) {
++                this.waitingPlayers.clear();
++                for (final ServerPlayer player : this.world.getCurrentWorldData().getLocalPlayers()) {
++                    this.addSource(player, player.getBukkitEntity().packetProcessor, cutoff);
++                }
++            } else {
++                // no more than wait now, those who wait again are for the next time
++                for (org.bukkit.craftbukkit.entity.CraftPlayer waiting = this.waitingPlayers.poll(); waiting != null; waiting = this.waitingPlayers.poll()) {
++                    this.waiting.add(waiting);
++                }
++                for (int index = 0, size = this.waiting.size(); index < size; ++index) {
++                    final org.bukkit.craftbukkit.entity.CraftPlayer waiting = this.waiting.get(index);
++                    if (waiting.canvas$isTickedBy(this)) {
++                        this.addSource(waiting.getHandle(), waiting.packetProcessor, cutoff);
++                    }
++                }
++                this.waiting.clear();
 +            }
 +
 +            int remaining = max;
@@ -11669,6 +11703,9 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +                if (head == null || head.arrivalNanos() - cutoff > 0L) {
 +                    // nothing left in the queue that arrived before the cutoff, move to next source
 +                    sources.dequeue();
++                    if (head != null) {
++                        this.waitAgain(source.player);
++                    }
 +                    continue;
 +                }
 +
@@ -11679,17 +11716,10 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +                sources.changed();
 +            }
 +
-+            final boolean hasPackets = !sources.isEmpty();
-+            sources.clear();
-+
-+            return hasPackets;
-+        }
-+
-+        private void drainAndUpdatePackets(int max) {
-+            final List<ServerPlayer> localPlayers = this.world.getCurrentWorldData().getLocalPlayers();
-+            if (max == Integer.MIN_VALUE) {
-+                max = Math.max(10, localPlayers.size());
++            while (!sources.isEmpty()) {
++                this.waitAgain(sources.dequeue().player);
 +            }
++        }
 +
 +            for (final ServerPlayer player : localPlayers) {
 +                player.connection.suspendFlushing();
@@ -11697,7 +11727,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +
 +            final boolean hasMore;
 +            try {
-+                hasMore = drainPackets(localPlayers, max);
++                this.drainPackets(everyone, max);
 +            } finally {
 +                for (final ServerPlayer player : localPlayers) {
 +                    player.connection.resumeFlushing();
@@ -11719,7 +11749,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +
 +        public void drainAllPackets() {
 +            // use max val so that we drain absolutely everything
-+            this.drainAndUpdatePackets(Integer.MAX_VALUE);
++            this.drainAndUpdatePackets(true, Integer.MAX_VALUE);
 +        }
 +
 +        public boolean drainNextPackets() {
@@ -11727,7 +11757,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +                return false;
 +            }
 +
-+            this.drainAndUpdatePackets(Integer.MIN_VALUE);
++            this.drainAndUpdatePackets(false, Math.max(10, this.world.getCurrentWorldData().getLocalPlayers().size()));
 +
 +            return true;
 +        }
@@ -11886,8 +11916,8 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +            // task queue
 +            this.taskQueueData.mergeInto(data.taskQueueData);
 +        }
-     }
- 
++    }
++
 +    public static final class ConcreteRegionTickHandle extends TickRegionScheduler.RegionScheduleHandle { // Folia - watchdog
 +
 +        public final TickRegionData region; // Folia - watchdog

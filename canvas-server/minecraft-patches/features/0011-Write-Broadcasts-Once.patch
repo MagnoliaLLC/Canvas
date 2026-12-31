@@ -97,34 +97,50 @@ index 141b31231f91ba35e9db7cb0d613d7e0d5ea54bf..7069ef16fc534df0aa77320bb1c70fa1
          for (final TrackedChunk chunk : this.byChunk.values()) {
              chunk.canvas$viewers.holds(player.canvas$viewerSlot, false);
 diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/paper/threadedregions/TickRegions.java
-index 3376a13dc7036f38b2437caf629a98afba6d1dc9..0085d69c34e33624cfabfd38b051905c06261dcf 100644
+index 6041f46269dc100d595687e35a536368ea311ec6..ea6feca36489370c5f4861930c800e9d6ba51b0e 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -475,10 +475,19 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
-                 player.connection.suspendFlushing();
-             }
+@@ -507,24 +507,21 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
+             final boolean suspended = runner.canvas$suspendFlushing();
+             // Canvas end - optimize flush calls with region threading
  
+-            final boolean hasMore;
 +            // Canvas start - write broadcasts once
 +            final io.canvasmc.canvas.network.BroadcastLog broadcasts = this.world.getCurrentWorldData().getNearbyPlayers().canvas$broadcasts();
 +            final boolean opened = broadcasts.open(MinecraftServer.getServer().getCompressionThreshold());
 +            // Canvas end - write broadcasts once
-             final boolean hasMore;
              try {
-                 hasMore = drainPackets(localPlayers, max);
+                 this.drainPackets(everyone, max);
              } finally {
+-                for (final ServerPlayer player : localPlayers) {
+-                    player.connection.resumeFlushing();
 +                // Canvas start - write broadcasts once
 +                if (opened) {
 +                    broadcasts.close();
-+                }
-+                // Canvas end - write broadcasts once
-                 for (final ServerPlayer player : localPlayers) {
-                     player.connection.resumeFlushing();
                  }
+-            }
+-
+-            if (!hasMore) {
+-                this.hasPackets.set(false);
+-
+-                // handle race of packets being added during packet processing
+-                for (final ServerPlayer player : localPlayers) {
+-                    if (player.getBukkitEntity().packetProcessor.hasPackets()) {
+-                        this.hasPackets.set(true);
+-                        break;
+-                    }
++                // Canvas end - write broadcasts once
++                // Canvas start - optimize flush calls with region threading
++                if (suspended) {
++                    runner.canvas$resumeFlushing();
+                 }
+                 // Canvas end - optimize flush calls with region threading
+             }
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef35265d93 100644
+index f011d20bb589793c05184c066e25324834bb3306..b265a42a2625d7e051d7c9234cdfd6585de639ae 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -395,7 +395,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -399,7 +399,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          // Canvas start - region threading
          final UnconfiguredPipelineHandler.OutboundConfigurationTask switchTask = configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType);
          if (!this.channel.eventLoop().inEventLoop()) {
@@ -133,7 +149,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
              this.flushQueue();
              return;
          }
-@@ -504,7 +504,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -508,7 +508,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              final java.util.List<Packet<?>> extraPackets = InnerUtil.buildExtraPackets(packet);
              final boolean hasExtraPackets = extraPackets != null && !extraPackets.isEmpty();
              if (!hasExtraPackets) {
@@ -142,7 +158,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
              } else {
                  final java.util.List<PacketSendAction> actions = new java.util.ArrayList<>(1 + extraPackets.size());
                  actions.add(new PacketSendAction(packet, null, false)); // Delay the future listener until the end of the extra packets
-@@ -515,7 +515,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -519,7 +519,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                      actions.add(new PacketSendAction(extraPacket, end ? listener : null, end)); // Append listener to the end
                  }
  
@@ -154,7 +170,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
              }
  
              if (!flush && this.canvas$hold()) return; // Canvas - coalesce tracker sends
-@@ -529,7 +533,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -533,7 +537,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              this.flushQueue();
              action.accept(this);
          } else {
@@ -163,7 +179,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
              this.flushQueue(); // Folia - region threading - connection fixes
          }
      }
-@@ -543,6 +547,60 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -547,6 +551,60 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  
@@ -224,7 +240,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
      // Canvas start - coalesce tracker sends
      private volatile io.papermc.paper.threadedregions.TickRegionScheduler.@Nullable TickThreadRunner canvas$heldBy;
  
-@@ -623,6 +681,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -627,6 +685,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              return;
          }
          try {
@@ -236,7 +252,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
          final ChannelFuture future;
          // Paper end - Optimize network
          if (listener != null) {
-@@ -651,16 +714,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -655,16 +718,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (false && this.isConnected()) { // Folia - region threading - connection fixes
              this.flush();
          } else {
@@ -256,7 +272,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
          }
      }
  
-@@ -721,9 +784,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -725,9 +788,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                          if (holder == null) {
                              break;
                          }
@@ -272,7 +288,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
                              if (batch == null) {
                                  batch = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(4); // Canvas - optimize packet sending - few hold more
                              }
-@@ -798,7 +866,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -802,7 +870,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              if (action instanceof PacketSendAction send) {
                  ++sends;
                  flush |= send.flush;
@@ -281,7 +297,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
                  flush = true;
              }
          }
-@@ -809,11 +877,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -813,11 +881,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              for (final WrappedConsumer action : batch) {
                  if (action instanceof PacketSendAction send) {
                      this.doSendPacket(send.packet, send.listener, false);
@@ -298,7 +314,7 @@ index 390a81cdf447406c2683c8192546f2eb3fa7ad3e..9ad0dd068d99a770cf0d5abf98d39eef
              }
          }, !flushAtEnd);
          // Canvas end - optimize packet sending
-@@ -1340,6 +1412,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -1350,6 +1422,26 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      }
  
      // Canvas end - batch queued packet writes
