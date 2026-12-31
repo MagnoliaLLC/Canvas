@@ -246,6 +246,30 @@
      @Override
      protected boolean shouldPlayLavaHurtSound() {
          return this.health <= 0 || this.tickCount % 10 == 0;
+@@ -525,9 +_,21 @@
+         return entity;
+     }
+ 
++    // Canvas start - optimize synced data reads
++    private ItemStack canvas$item = ItemStack.EMPTY;
++
+     public ItemStack getItem() {
+-        return this.getEntityData().get(DATA_ITEM);
+-    }
++        return this.canvas$item;
++    }
++
++    @Override
++    public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
++        super.onSyncedDataUpdated(accessor);
++        if (DATA_ITEM.equals(accessor)) {
++            this.canvas$item = this.getEntityData().get(DATA_ITEM);
++        }
++    }
++    // Canvas end - optimize synced data reads
+ 
+     public void setItem(final ItemStack itemStack) {
+         this.getEntityData().set(DATA_ITEM, itemStack);
 @@ -602,4 +_,13 @@
      public MoveSimulationType getMoveSimulationType() {
          return MoveSimulationType.SERVER_AND_CLIENT;

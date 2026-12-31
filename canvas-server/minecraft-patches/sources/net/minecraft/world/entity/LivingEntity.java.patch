@@ -562,7 +562,7 @@
          return entity;
      }
  
-@@ -4325,6 +_,11 @@
+@@ -4325,7 +_,13 @@
      @Override
      public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
          super.onSyncedDataUpdated(accessor);
@@ -572,8 +572,10 @@
 +        }
 +        // Canvas end - cache living entity health
          if (SLEEPING_POS_ID.equals(accessor)) {
++            this.canvas$sleeping = this.getSleepingPos().isPresent(); // Canvas - optimize synced data reads
              if (this.level().isClientSide()) {
                  this.getSleepingPos().ifPresent(this::setPosToBed);
+             }
 @@ -4460,6 +_,12 @@
      }
  
@@ -587,12 +589,18 @@
          if (!this.level().isClientSide()) {
              boolean wasUsingItem = this.isUsingItem();
              this.recentKineticEnemies = null;
-@@ -4881,7 +_,7 @@
+@@ -4880,9 +_,13 @@
+         this.entityData.set(SLEEPING_POS_ID, Optional.empty());
      }
  
++    // Canvas start - optimize synced data reads
++    private boolean canvas$sleeping;
++
      public boolean isSleeping() {
 -        return this.getSleepingPos().isPresent();
-+        return this.entityData.canvas$getNumber(SLEEPING_POS_ID) != 0; // Canvas - optimize synced data reads
++        return this.canvas$sleeping;
      }
++    // Canvas end - optimize synced data reads
  
      public boolean startSleeping(final BlockPos bedPosition) {
+         // Canvas start - region threading
