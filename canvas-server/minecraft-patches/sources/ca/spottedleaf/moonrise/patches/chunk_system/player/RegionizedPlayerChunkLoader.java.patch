@@ -1,5 +1,99 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -62,6 +_,9 @@
+         private volatile ViewDistances viewDistances;
+         private static final VarHandle VIEW_DISTANCES_HANDLE = ConcurrentUtil.getVarHandle(ViewDistanceHolder.class, "viewDistances", ViewDistances.class);
+ 
++        // Canvas start - skip unchanged players in the chunk loader
++        private final Runnable canvas$onChange;
++
+         public ViewDistanceHolder() {
+             VIEW_DISTANCES_HANDLE.setVolatile(this, new ViewDistances(-1, -1, -1));
+         }
+@@ -82,6 +_,7 @@
+                 }
+ 
+                 if (curr == (curr = this.compareAndExchangeViewDistance(curr, update.apply(curr)))) {
++                    this.canvas$onChange.run(); // Canvas - skip unchanged players in the chunk loader
+                     return;
+                 }
+                 ++failures;
+@@ -203,9 +_,11 @@
+     public void updatePlayer(final ServerPlayer player) {
+         final PlayerChunkLoaderData loader = ((ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
+         if (loader != null) {
+-            loader.update();
++            if (!this.canvas$isSettled(player)) loader.update(); // Canvas - skip unchanged players in the chunk loader
+             // update view distances for nearby players
+-            ((ChunkSystemServerLevel)loader.world).moonrise$getNearbyPlayers().tickPlayer(player);
++            if (player.canvas$nearbyOutdated) { // Canvas - skip unchanged players in the chunk loader
++                ((ChunkSystemServerLevel)loader.world).moonrise$getNearbyPlayers().tickPlayer(player);
++            }
+         }
+     }
+ 
+@@ -303,17 +_,61 @@
+         return false;
+     }
+ 
++    // Canvas start - skip unchanged players in the chunk loader
++    /**
++     * What a player's loaded area depends on besides the player, replaced when any of it changes
++     */
++    public record Settings(ViewDistances distances, boolean spectatorsGenerate, int visualDistance) {
++    }
++
++    private volatile @org.jspecify.annotations.Nullable Settings canvas$settings;
++
++    private Settings canvas$readSettings() {
++        final ViewDistances distances = ((ChunkSystemServerLevel)this.world).moonrise$getViewDistanceHolder().getViewDistances();
++        final boolean spectatorsGenerate = this.world.getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS);
++        final int visualDistance = io.canvasmc.canvas.GlobalConfiguration.getInstance().chunkSystem.visualViewDistance.vvDistance;
++        final Settings current = this.canvas$settings;
++        if (current != null && current.distances == distances && current.spectatorsGenerate == spectatorsGenerate && current.visualDistance == visualDistance) {
++            return current;
++        }
++        final Settings changed = new Settings(distances, spectatorsGenerate, visualDistance);
++        this.canvas$settings = changed;
++        return changed;
++    }
++
++    private boolean canvas$isSettled(final ServerPlayer player) {
++        return player.canvas$loaderSettled && player.canvas$settledAt == player.chunkPosition() && player.canvas$settledWith == this.canvas$settings;
++    }
++    // Canvas end - skip unchanged players in the chunk loader
++
+     public void tick() {
+         TickThread.ensureTickThread("Cannot tick player chunk loader async");
++        final Settings settings = this.canvas$readSettings(); // Canvas - skip unchanged players in the chunk loader
+         long currTime = System.nanoTime();
+         for (final ServerPlayer player : new java.util.ArrayList<>(this.world.getLocalPlayers())) { // Folia - region threading
++            // Canvas start - skip unchanged players in the chunk loader
++            if (this.canvas$isSettled(player)) {
++                continue;
++            }
++            // Canvas end - skip unchanged players in the chunk loader
+             final PlayerChunkLoaderData loader = ((ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
+             if (loader == null || loader.removed || loader.world != this.world) {
+                 // not our problem anymore
+                 continue;
+             }
++            // Canvas start - skip unchanged players in the chunk loader
++            // set first: a change made elsewhere from here on clears it again
++            player.canvas$settledAt = player.chunkPosition();
++            player.canvas$settledWith = settings;
++            player.canvas$loaderSettled = true;
++            // Canvas end - skip unchanged players in the chunk loader
+             loader.update(); // can't invoke plugin logic
+             loader.updateQueues(currTime);
++            // Canvas start - skip unchanged players in the chunk loader
++            if (loader.removed || !loader.canvas$isIdle()) {
++                player.canvas$loaderSettled = false;
++            }
++            // Canvas end - skip unchanged players in the chunk loader
+         }
+     }
+ 
 @@ -324,6 +_,7 @@
          private final Long idBoxed = Long.valueOf(this.id);
  
@@ -8,18 +102,238 @@
  
          private final ServerPlayer player;
          private final ServerLevel world;
-@@ -832,7 +_,13 @@
+@@ -636,7 +_,29 @@
+             return Math.max(Math.abs(dx), Math.abs(dz)) <= this.lastTickDistance;
+         }
+ 
++        // Canvas start - chunk send backpressure
++        private boolean canvas$canSend() {
++            final io.netty.channel.Channel channel = this.player.connection.connection.channel;
++            final io.netty.channel.Channel.Unsafe unsafe = channel == null ? null : channel.unsafe();
++            final io.netty.channel.ChannelOutboundBuffer unsent = unsafe == null ? null : unsafe.outboundBuffer();
++            return unsent == null || unsent.totalPendingWriteBytes() < MAX_UNSENT_BYTES;
++        }
++        // Canvas end - chunk send backpressure
++
++        private long canvas$awaitedNeighbour = CoordinateUtils.getChunkKey(Integer.MIN_VALUE, Integer.MIN_VALUE); // Canvas - skip unchanged players in the chunk loader
++
+         private boolean areNeighboursGenerated(final int chunkX, final int chunkZ, final int radius) {
++            // Canvas start - skip unchanged players in the chunk loader
++            // it is mostly asked again for the same chunk, which still waits for the same neighbour
++            final long awaited = this.canvas$awaitedNeighbour;
++            if (Math.abs((long)CoordinateUtils.getChunkX(awaited) - chunkX) <= radius && Math.abs((long)CoordinateUtils.getChunkZ(awaited) - chunkZ) <= radius
++                && awaited != CoordinateUtils.getChunkKey(chunkX, chunkZ)) {
++                final byte stage = this.chunkTicketStage.get(awaited);
++                if (stage != CHUNK_TICKET_STAGE_GENERATED && stage != CHUNK_TICKET_STAGE_TICK) {
++                    return false;
++                }
++            }
++            // Canvas end - skip unchanged players in the chunk loader
+             for (int dz = -radius; dz <= radius; ++dz) {
+                 for (int dx = -radius; dx <= radius; ++dx) {
+                     if ((dx | dz) == 0) {
+@@ -647,6 +_,7 @@
+                     final byte stage = this.chunkTicketStage.get(neighbour);
+ 
+                     if (stage != CHUNK_TICKET_STAGE_GENERATED && stage != CHUNK_TICKET_STAGE_TICK) {
++                        this.canvas$awaitedNeighbour = neighbour; // Canvas - skip unchanged players in the chunk loader
+                         return false;
+                     }
+                 }
+@@ -655,19 +_,41 @@
+             return true;
+         }
+ 
++        // Canvas start - skip unchanged players in the chunk loader
++        // whether nothing can be ticked or sent until another chunk is generated or the area changes
++        private boolean canvas$awaitsGenerated;
++        // what was kept from being sent meanwhile, each tick of which counts towards the rate limit
++        private int canvas$awaitedSends;
++        private long canvas$awaitedTicks;
++        private long canvas$awaitedUntil;
++
++        private void canvas$countAwaitedSends() {
++            if (this.canvas$awaitedTicks != 0L) {
++                this.chunkSendLimiter.tick(this.canvas$awaitedUntil, this.getMaxChunkSendRate(), INITIAL_ALLOCATION_FACTOR);
++                this.chunkSendLimiter.takeAllocation(Math.min(MAX_RATE, this.canvas$awaitedTicks * this.canvas$awaitedSends));
++                this.canvas$awaitedTicks = 0L;
++            }
++        }
++
++        private boolean canvas$isIdle() {
++            return this.loadingQueue.isEmpty() && this.loadQueue.isEmpty() && this.generatingQueue.isEmpty() && this.genQueue.isEmpty()
++                && this.tickingQueue.isEmpty() && this.sendQueue.isEmpty() && this.vvBuildQueue.isEmpty() && this.vvBuildingQueue.isEmpty()
++                && this.delayedTicketOps.isEmpty();
++        }
++        // Canvas end - skip unchanged players in the chunk loader
++
+         void updateQueues(final long time) {
+             TickThread.ensureTickThread(this.player, "Cannot tick player chunk loader async");
+             if (this.removed) {
+                 throw new IllegalStateException("Ticking removed player chunk loader");
+             }
+-            // update rate limits
+-            final double loadRate = this.getMaxChunkLoadRate();
+-            final double genRate = this.getMaxChunkGenRate();
+-            final double sendRate = this.getMaxChunkSendRate();
+-
+-            this.chunkLoadTicketLimiter.tick(time, loadRate, INITIAL_ALLOCATION_FACTOR);
+-            this.chunkGenerateTicketLimiter.tick(time, genRate, INITIAL_ALLOCATION_FACTOR);
+-            this.chunkSendLimiter.tick(time, sendRate, INITIAL_ALLOCATION_FACTOR);
++            // Canvas start - skip unchanged players in the chunk loader
++            if (this.canvas$isIdle()) {
++                // the rate limits go by the time since their last tick, so they catch up
++                return;
++            }
++            // Canvas end - skip unchanged players in the chunk loader
++            // Canvas - skip unchanged players in the chunk loader - the rate limits are updated once something waits for them
+ 
+             // try to progress chunk loads
+             while (!this.loadingQueue.isEmpty()) {
+@@ -695,7 +_,13 @@
+ 
+             // try to push more chunk loads
+             final long maxLoads = Math.max(0L, Math.min(MAX_RATE, Math.min(this.loadQueue.size(), this.getMaxChunkLoads())));
+-            final int maxLoadsThisTick = (int)this.chunkLoadTicketLimiter.takeAllocation(maxLoads);
++            // Canvas start - skip unchanged players in the chunk loader
++            // a rate limit goes by the time since its last update, up to its interval, so it catches up
++            if (!this.loadQueue.isEmpty()) {
++                this.chunkLoadTicketLimiter.tick(time, this.getMaxChunkLoadRate(), INITIAL_ALLOCATION_FACTOR);
++            }
++            final int maxLoadsThisTick = maxLoads == 0L ? 0 : (int)this.chunkLoadTicketLimiter.takeAllocation(maxLoads);
++            // Canvas end - skip unchanged players in the chunk loader
+             if (maxLoadsThisTick > 0) {
+                 final LongArrayList chunks = new LongArrayList(maxLoadsThisTick);
+                 for (int i = 0; i < maxLoadsThisTick; ++i) {
+@@ -754,6 +_,7 @@
+                 this.generatingQueue.dequeueLong();
+ 
+                 final byte prev = this.chunkTicketStage.put(pendingGenChunk, CHUNK_TICKET_STAGE_GENERATED);
++                this.canvas$awaitsGenerated = false; // Canvas - skip unchanged players in the chunk loader
+                 if (prev != CHUNK_TICKET_STAGE_GENERATING) {
+                     throw new IllegalStateException("Previous state should be " + CHUNK_TICKET_STAGE_GENERATING + ", not " + prev);
+                 }
+@@ -770,7 +_,12 @@
+ 
+             // try to push more chunk generations
+             final long maxGens = Math.max(0L, Math.min(MAX_RATE, Math.min(this.genQueue.size(), this.getMaxChunkGenerates())));
+-            final long maxGensThisTick = this.chunkGenerateTicketLimiter.takeAllocation(maxGens);
++            // Canvas start - skip unchanged players in the chunk loader
++            if (!this.genQueue.isEmpty()) {
++                this.chunkGenerateTicketLimiter.tick(time, this.getMaxChunkGenRate(), INITIAL_ALLOCATION_FACTOR);
++            }
++            final long maxGensThisTick = maxGens == 0L ? 0L : this.chunkGenerateTicketLimiter.takeAllocation(maxGens);
++            // Canvas end - skip unchanged players in the chunk loader
+             long ratedGensThisTick = 0L;
+             while (!this.genQueue.isEmpty()) {
+                 final long chunkKey = this.genQueue.firstLong();
+@@ -801,7 +_,20 @@
+                 this.generatingQueue.enqueue(chunkKey);
+             }
+             // take the allocations we actually used
+-            this.chunkGenerateTicketLimiter.returnUnused(maxGensThisTick - ratedGensThisTick);
++            // Canvas start - skip unchanged players in the chunk loader
++            if (maxGensThisTick != 0L) {
++                this.chunkGenerateTicketLimiter.returnUnused(maxGensThisTick - ratedGensThisTick);
++            }
++            if (this.canvas$awaitsGenerated) {
++                if (this.canvas$awaitedSends != 0) {
++                    ++this.canvas$awaitedTicks;
++                    this.canvas$awaitedUntil = time;
++                }
++                this.flushDelayedTicketOps();
++                return;
++            }
++            this.canvas$countAwaitedSends();
++            // Canvas end - skip unchanged players in the chunk loader
+ 
+             // try to pull ticking chunks
+             while (!this.tickingQueue.isEmpty()) {
+@@ -832,14 +_,22 @@
  
              // try to pull sending chunks
              final long maxSends = Math.max(0L, Math.min(MAX_RATE, Math.min(this.sendQueue.size(), Integer.MAX_VALUE))); // note: no logic to track concurrent sends
 -            final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(maxSends);
 +            // Canvas start - chunk send backpressure
-+            final io.netty.channel.Channel channel = this.player.connection.connection.channel;
-+            final io.netty.channel.Channel.Unsafe unsafe = channel == null ? null : channel.unsafe();
-+            final io.netty.channel.ChannelOutboundBuffer unsent = unsafe == null ? null : unsafe.outboundBuffer();
-+            final boolean canSend = unsent == null || unsent.totalPendingWriteBytes() < MAX_UNSENT_BYTES;
-+            final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(canSend ? maxSends : 0L);
++            final boolean canSend = maxSends > 0L && this.canvas$canSend();
++            // Canvas start - skip unchanged players in the chunk loader
++            if (!this.sendQueue.isEmpty()) {
++                this.chunkSendLimiter.tick(time, this.getMaxChunkSendRate(), INITIAL_ALLOCATION_FACTOR);
++            }
++            final long maxSendsThisTick = canSend ? this.chunkSendLimiter.takeAllocation(maxSends) : 0L;
++            // Canvas end - skip unchanged players in the chunk loader
 +            // Canvas end - chunk send backpressure
              // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
              for (long i = 0; i < maxSendsThisTick; ++i) {
                  final long pendingSend = this.sendQueue.firstLong();
+                 final int pendingSendX = CoordinateUtils.getChunkX(pendingSend);
+                 final int pendingSendZ = CoordinateUtils.getChunkZ(pendingSend);
+                 final LevelChunk chunk = ((ChunkSystemLevel)this.world).moonrise$getFullChunkIfLoaded(pendingSendX, pendingSendZ);
+-                if (!this.areNeighboursGenerated(pendingSendX, pendingSendZ, 1) || !TickThread.isTickThreadFor(this.world, pendingSendX, pendingSendZ)) {
++                if ((awaitsGenerated = !this.areNeighboursGenerated(pendingSendX, pendingSendZ, 1)) || !TickThread.isTickThreadFor(this.world, pendingSendX, pendingSendZ)) {
+                     // nothing to do
+                     // the target chunk may not be owned by this region, but this should be resolved in the future
+                     break;
+@@ -914,6 +_,46 @@
+             );
+         }
+ 
++        // Canvas start - skip unchanged players in the chunk loader
++        private record ChangedArea(int movedX, int movedZ, int sendDistance, int tickDistance, int distance, int doneDistance) {}
++
++        private static final int CANVAS$MAX_CHANGED_AREAS = 512;
++        private static final java.util.concurrent.ConcurrentHashMap<ChangedArea, long[]> CANVAS$CHANGED_AREAS = new java.util.concurrent.ConcurrentHashMap<>();
++
++        // the chunks around a player who moved that are wanted for something they were not wanted for before, in the order of the whole area
++        private static long[] canvas$getChangedIteration(final int movedX, final int movedZ, final int sendDistance, final int tickDistance, final int distance, final int doneDistance) {
++            final long[] whole = ParallelSearchRadiusIteration.getEuclideanIteration(distance + 1);
++            if (Math.abs(movedX) > 1 || Math.abs(movedZ) > 1) {
++                return canvas$filterChanged(whole, movedX, movedZ, sendDistance, tickDistance, doneDistance);
++            }
++
++            final ChangedArea area = new ChangedArea(movedX, movedZ, sendDistance, tickDistance, distance, doneDistance);
++            long[] changed = CANVAS$CHANGED_AREAS.get(area);
++            if (changed == null) {
++                changed = canvas$filterChanged(whole, movedX, movedZ, sendDistance, tickDistance, doneDistance);
++                if (CANVAS$CHANGED_AREAS.size() < CANVAS$MAX_CHANGED_AREAS) {
++                    CANVAS$CHANGED_AREAS.put(area, changed);
++                }
++            }
++            return changed;
++        }
++
++        private static long[] canvas$filterChanged(final long[] whole, final int movedX, final int movedZ, final int sendDistance, final int tickDistance, final int doneDistance) {
++            final long[] changed = new long[whole.length];
++            int count = 0;
++            for (final long delta : whole) {
++                final int dx = CoordinateUtils.getChunkX(delta);
++                final int dz = CoordinateUtils.getChunkZ(delta);
++                final int prevDistance = Math.max(Math.abs(dx + movedX), Math.abs(dz + movedZ));
++                if (prevDistance > doneDistance || wantChunkSent(0, 0, dx, dz, sendDistance) != wantChunkSent(-movedX, -movedZ, dx, dz, sendDistance)
++                    || Math.max(Math.abs(dx), Math.abs(dz)) <= tickDistance && prevDistance > tickDistance) {
++                    changed[count++] = delta;
++                }
++            }
++            return java.util.Arrays.copyOf(changed, count);
++        }
++        // Canvas end - skip unchanged players in the chunk loader
++
+         void update() {
+             TickThread.ensureTickThread(this.player, "Cannot update player asynchronously");
+             if (this.removed) {
+@@ -956,6 +_,15 @@
+                 // nothing we care about changed, so we're not re-calculating
+                 return;
+             }
++            // Canvas start - skip unchanged players in the chunk loader
++            this.canvas$awaitsGenerated = false;
++            this.player.canvas$nearbyOutdated = true;
++            // once an area has nothing left to do, a chunk in it only has something to do again if it is wanted for something else
++            final boolean oldAreaDone = sendViewDistance == this.lastSendDistance && loadViewDistance == this.lastLoadDistance
++                && tickViewDistance == this.lastTickDistance && vvDistance == this.lastVVDistance && vvDistance <= sendViewDistance
++                && canGenerateChunks && this.canGenerateChunks && this.fakeChunks.isEmpty() && this.canvas$isIdle();
++            final int doneDistance = Math.min(vvDistance, loadViewDistance) + 1;
++            // Canvas end - skip unchanged players in the chunk loader
+ 
+             // update distance maps
+             this.broadcastMap.update(currentChunkX, currentChunkZ, sendViewDistance + 1);

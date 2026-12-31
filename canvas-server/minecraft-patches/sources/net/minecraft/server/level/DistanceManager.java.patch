@@ -1,0 +1,25 @@
+--- a/net/minecraft/server/level/DistanceManager.java
++++ b/net/minecraft/server/level/DistanceManager.java
+@@ -65,6 +_,8 @@
+ 
+     @Override
+     public final void moonrise$removePlayer(final ServerPlayer player, final SectionPos pos) {
++        player.canvas$countedIn = null; // Canvas - skip unchanged players in the chunk loader
++        player.canvas$movedIn = null; // Canvas - only look at a player's chunks once it changes them
+         this.moonrise$getChunkMap().level.getCurrentWorldData().spawnChunkTracker.remove(player); // Folia - region threading
+         // Note: Cannot do narrow tracking on Paper due to custom spawn range
+     }
+@@ -73,6 +_,13 @@
+     public final void moonrise$updatePlayer(final ServerPlayer player,
+                                             final SectionPos oldPos, final SectionPos newPos,
+                                             final boolean oldIgnore, final boolean newIgnore) {
++        // Canvas start - skip unchanged players in the chunk loader
++        final ca.spottedleaf.moonrise.common.misc.PositionCountingAreaMap<ServerPlayer> tracker = this.moonrise$getChunkMap().level.getCurrentWorldData().spawnChunkTracker;
++        if (!newIgnore && player.canvas$countedIn == tracker && oldPos.x() == newPos.x() && oldPos.z() == newPos.z()) {
++            return;
++        }
++        player.canvas$countedIn = newIgnore ? null : tracker;
++        // Canvas end - skip unchanged players in the chunk loader
+         if (newIgnore) {
+             this.moonrise$getChunkMap().level.getCurrentWorldData().spawnChunkTracker.remove(player); // Folia - region threading
+             // Note: Cannot do narrow tracking on Paper due to custom spawn range

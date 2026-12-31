@@ -164,6 +164,20 @@
                      ret.add(player);
                  } else {
                      ret.add(player);
+@@ -907,6 +_,13 @@
+ 
+     public void move(final ServerPlayer player) {
+         // Paper - optimise entity tracker
++        // Canvas start - only look at a player's chunks once it changes them
++        final ChunkPos chunk = player.chunkPosition(); // the same one for as long as it stays in it
++        if (player.canvas$movedIn == chunk && !player.canvas$nearbyOutdated) {
++            return;
++        }
++        player.canvas$movedIn = player.isSpectator() ? null : chunk; // a game rule decides about spectators
++        // Canvas end - only look at a player's chunks once it changes them
+ 
+         SectionPos oldSection = player.getLastSectionPos();
+         SectionPos newSection = SectionPos.of(player);
 @@ -979,10 +_,32 @@
                  worldData.trackerEntities.add(entity);
                  // Folia end - region threading

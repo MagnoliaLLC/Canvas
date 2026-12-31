@@ -5,19 +5,25 @@ Subject: [PATCH] Extended View Distance
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304fbfaf0460 100644
+index a10a5181a118b6da62536831b205b2bfcde5ba04..396877d359622919720f74f78fe59cae56040cac 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -63,7 +63,7 @@ public final class RegionizedPlayerChunkLoader {
-         private static final VarHandle VIEW_DISTANCES_HANDLE = ConcurrentUtil.getVarHandle(ViewDistanceHolder.class, "viewDistances", ViewDistances.class);
+@@ -66,7 +66,13 @@ public final class RegionizedPlayerChunkLoader {
+         private final Runnable canvas$onChange;
  
          public ViewDistanceHolder() {
 -            VIEW_DISTANCES_HANDLE.setVolatile(this, new ViewDistances(-1, -1, -1));
++            this(() -> {});
++        }
++
++        // Canvas end - skip unchanged players in the chunk loader
++        public ViewDistanceHolder(final Runnable onChange) { // Canvas - skip unchanged players in the chunk loader
++            this.canvas$onChange = onChange; // Canvas - skip unchanged players in the chunk loader
 +            VIEW_DISTANCES_HANDLE.setVolatile(this, new ViewDistances(-1, -1, -1, -1)); // Canvas - extended view distance
          }
  
          public ViewDistances getViewDistances() {
-@@ -105,6 +105,14 @@ public final class RegionizedPlayerChunkLoader {
+@@ -109,6 +115,14 @@ public final class RegionizedPlayerChunkLoader {
                  return param.setSendViewDistance(distance);
              });
          }
@@ -32,7 +38,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
          public JsonObject toJson() {
              return this.getViewDistances().toJson();
-@@ -114,13 +122,16 @@ public final class RegionizedPlayerChunkLoader {
+@@ -118,13 +132,16 @@ public final class RegionizedPlayerChunkLoader {
      public static final record ViewDistances(
          int tickViewDistance,
          int loadViewDistance,
@@ -51,7 +57,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
          }
  
          public ViewDistances setLoadViewDistance(final int distance) {
-@@ -128,7 +139,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -132,7 +149,7 @@ public final class RegionizedPlayerChunkLoader {
              if (distance != -1 && (distance < (2 + 1) || distance > (MoonriseConstants.MAX_VIEW_DISTANCE + 1))) {
                  throw new IllegalArgumentException(Integer.toString(distance));
              }
@@ -60,13 +66,13 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
          }
  
          public ViewDistances setSendViewDistance(final int distance) {
-@@ -136,8 +147,17 @@ public final class RegionizedPlayerChunkLoader {
+@@ -140,8 +157,17 @@ public final class RegionizedPlayerChunkLoader {
              if (distance != -1 && (distance < (0) || distance > (MoonriseConstants.MAX_VIEW_DISTANCE))) {
                  throw new IllegalArgumentException(Integer.toString(distance));
              }
 -            return new ViewDistances(this.tickViewDistance, this.loadViewDistance, distance);
 +            return new ViewDistances(this.tickViewDistance, this.loadViewDistance, distance, this.vvDistance); // Canvas - extended view distance
-         }
++        }
 +        // Canvas start - extended view distance
 +
 +        public ViewDistances setVisualViewDistance(final int distance) {
@@ -74,12 +80,12 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
 +                throw new IllegalArgumentException(Integer.toString(distance));
 +            }
 +            return new ViewDistances(this.tickViewDistance, this.loadViewDistance, this.sendViewDistance, distance);
-+        }
+         }
 +        // Canvas end - extended view distance
  
          public JsonObject toJson() {
              final JsonObject ret = new JsonObject();
-@@ -145,6 +165,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -149,6 +175,7 @@ public final class RegionizedPlayerChunkLoader {
              ret.addProperty("tick-view-distance", this.tickViewDistance);
              ret.addProperty("load-view-distance", this.loadViewDistance);
              ret.addProperty("send-view-distance", this.sendViewDistance);
@@ -87,7 +93,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
              return ret;
          }
-@@ -177,6 +198,17 @@ public final class RegionizedPlayerChunkLoader {
+@@ -181,6 +208,17 @@ public final class RegionizedPlayerChunkLoader {
          }
          return data.lastSendDistance;
      }
@@ -105,7 +111,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
      private final ServerLevel world;
  
-@@ -236,6 +268,12 @@ public final class RegionizedPlayerChunkLoader {
+@@ -242,6 +280,12 @@ public final class RegionizedPlayerChunkLoader {
      public void setTickDistance(final int distance) {
          ((ChunkSystemServerLevel)this.world).moonrise$getViewDistanceHolder().setTickViewDistance(distance);
      }
@@ -118,7 +124,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
      // Note: follow the player chunk loader so everything stays consistent...
      public int getAPITickDistance() {
-@@ -272,6 +310,25 @@ public final class RegionizedPlayerChunkLoader {
+@@ -278,6 +322,25 @@ public final class RegionizedPlayerChunkLoader {
  
          return sendViewDistance;
      }
@@ -144,7 +150,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
      public boolean isChunkSent(final ServerPlayer player, final int chunkX, final int chunkZ, final boolean borderOnly) {
          return borderOnly ? this.isChunkSentBorderOnly(player, chunkX, chunkZ) : this.isChunkSent(player, chunkX, chunkZ);
-@@ -335,6 +392,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -385,6 +448,7 @@ public final class RegionizedPlayerChunkLoader {
          private int lastSendDistance = Integer.MIN_VALUE;
          private int lastLoadDistance = Integer.MIN_VALUE;
          private int lastTickDistance = Integer.MIN_VALUE;
@@ -152,7 +158,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
          private int lastSentChunkCenterX = Integer.MIN_VALUE;
          private int lastSentChunkCenterZ = Integer.MIN_VALUE;
-@@ -346,6 +404,9 @@ public final class RegionizedPlayerChunkLoader {
+@@ -396,6 +460,9 @@ public final class RegionizedPlayerChunkLoader {
  
          private final ArrayDeque<ChunkHolderManager.TicketOperation<?, ?>> delayedTicketOps = new ArrayDeque<>();
          private final LongOpenHashSet sentChunks = new LongOpenHashSet();
@@ -162,7 +168,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
          private static final byte CHUNK_TICKET_STAGE_NONE           = 0;
          private static final byte CHUNK_TICKET_STAGE_LOADING        = 1;
-@@ -412,6 +473,10 @@ public final class RegionizedPlayerChunkLoader {
+@@ -462,6 +529,10 @@ public final class RegionizedPlayerChunkLoader {
          private final LongHeapPriorityQueue genQueue = new LongHeapPriorityQueue(this.queueComparator);
          private final LongHeapPriorityQueue loadingQueue = new LongHeapPriorityQueue(this.queueComparator);
          private final LongHeapPriorityQueue loadQueue = new LongHeapPriorityQueue(this.queueComparator);
@@ -173,7 +179,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
          private volatile boolean removed;
  
-@@ -433,7 +498,16 @@ public final class RegionizedPlayerChunkLoader {
+@@ -483,7 +554,16 @@ public final class RegionizedPlayerChunkLoader {
          }
  
          private void sendChunk(final int chunkX, final int chunkZ) {
@@ -191,7 +197,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
                  ((ChunkSystemChunkHolder)((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager
                          .getChunkHolder(chunkX, chunkZ).vanillaChunkHolder).moonrise$addReceivedChunk(this.player);
  
-@@ -447,19 +521,34 @@ public final class RegionizedPlayerChunkLoader {
+@@ -497,19 +577,34 @@ public final class RegionizedPlayerChunkLoader {
          }
  
          private void sendUnloadChunk(final int chunkX, final int chunkZ) {
@@ -199,14 +205,14 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
 +            // Canvas start - extended view distance
 +            final long chunkKey = CoordinateUtils.getChunkKey(chunkX, chunkZ);
 +            if (!this.sentChunks.remove(chunkKey)) {
-                 return;
-             }
++                return;
++            }
 +
 +            if (this.fakeChunks.remove(chunkKey)) {
 +                // fake chunks are only on the client
 +                this.player.connection.send(new ClientboundForgetLevelChunkPacket(new ChunkPos(chunkX, chunkZ)));
-+                return;
-+            }
+                 return;
+             }
 +            // Canvas end - extended view distance
              this.sendUnloadChunkRaw(chunkX, chunkZ);
          }
@@ -228,7 +234,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
              // Paper start - PlayerChunkUnloadEvent
              if (io.papermc.paper.event.packet.PlayerChunkUnloadEvent.getHandlerList().getRegisteredListeners().length > 0) {
                  new io.papermc.paper.event.packet.PlayerChunkUnloadEvent(player.getBukkitEntity().getWorld().getChunkAt(new ChunkPos(chunkX, chunkZ).longKey()), player.getBukkitEntity()).callEvent();
-@@ -555,6 +644,26 @@ public final class RegionizedPlayerChunkLoader {
+@@ -605,6 +700,26 @@ public final class RegionizedPlayerChunkLoader {
              );
          }
  
@@ -255,7 +261,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
          private Packet<?> updateClientChunkRadius(final int radius) {
              this.lastSentChunkRadius = radius;
              return new ClientboundSetChunkCacheRadiusPacket(radius);
-@@ -631,6 +740,12 @@ public final class RegionizedPlayerChunkLoader {
+@@ -681,6 +796,12 @@ public final class RegionizedPlayerChunkLoader {
              return wantChunkSent(this.lastChunkX, this.lastChunkZ, chunkX, chunkZ, this.lastSendDistance);
          }
  
@@ -268,12 +274,13 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
          private boolean wantChunkTicked(final int chunkX, final int chunkZ) {
              final int dx = this.lastChunkX - chunkX;
              final int dz = this.lastChunkZ - chunkZ;
-@@ -841,10 +956,19 @@ public final class RegionizedPlayerChunkLoader {
-             final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(canSend ? maxSends : 0L);
+@@ -963,10 +1084,20 @@ public final class RegionizedPlayerChunkLoader {
+             // Canvas end - skip unchanged players in the chunk loader
              // Canvas end - chunk send backpressure
              // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
 -            for (long i = 0; i < maxSendsThisTick; ++i) {
 +            long sentThisTick = 0L; // Canvas - extended view distance
++            boolean awaitsGenerated = this.sendQueue.isEmpty(); // Canvas - skip unchanged players in the chunk loader
 +            for (; sentThisTick < maxSendsThisTick; ++sentThisTick) { // Canvas - extended view distance
                  final long pendingSend = this.sendQueue.firstLong();
                  final int pendingSendX = CoordinateUtils.getChunkX(pendingSend);
@@ -287,12 +294,22 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
 +
 +                // Canvas end - extended view distance
                  final LevelChunk chunk = ((ChunkSystemLevel)this.world).moonrise$getFullChunkIfLoaded(pendingSendX, pendingSendZ);
-                 if (!this.areNeighboursGenerated(pendingSendX, pendingSendZ, 1) || !TickThread.isTickThreadFor(this.world, pendingSendX, pendingSendZ)) {
+                 if ((awaitsGenerated = !this.areNeighboursGenerated(pendingSendX, pendingSendZ, 1)) || !TickThread.isTickThreadFor(this.world, pendingSendX, pendingSendZ)) {
                      // nothing to do
-@@ -869,6 +993,100 @@ public final class RegionizedPlayerChunkLoader {
+@@ -991,6 +1122,110 @@ public final class RegionizedPlayerChunkLoader {
                  }
              }
  
++            // Canvas start - skip unchanged players in the chunk loader
++            // what is left to be ticked waits for a neighbour by now
++            if ((awaitsGenerated || this.sendQueue.isEmpty()) && this.vvBuildQueue.isEmpty() && this.vvBuildingQueue.isEmpty()) {
++                this.canvas$awaitsGenerated = true;
++                this.canvas$awaitedSends = this.sendQueue.size();
++                this.flushDelayedTicketOps();
++                return;
++            }
++            // Canvas end - skip unchanged players in the chunk loader
++
 +            // Canvas start - extended view distance
 +            final io.canvasmc.canvas.extendedview.ExtendedViewDistance extendedViewDistance = this.world.extendedViewDistance();
 +
@@ -390,7 +407,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
              this.flushDelayedTicketOps();
          }
  
-@@ -891,13 +1109,14 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1013,13 +1248,14 @@ public final class RegionizedPlayerChunkLoader {
              // send view cannot be greater-than load view
              final int clientViewDistance = getClientViewDistance(this.player);
              final int sendViewDistance = getSendViewDistance(loadViewDistance, clientViewDistance, playerDistances.sendViewDistance, worldDistances.sendViewDistance);
@@ -407,7 +424,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
              this.loadTicketCleanup.add(chunkX, chunkZ, loadViewDistance + 1);
              this.tickMap.add(chunkX, chunkZ, tickViewDistance);
  
-@@ -938,6 +1157,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1100,6 +1336,7 @@ public final class RegionizedPlayerChunkLoader {
              // send view cannot be greater-than load view
              final int clientViewDistance = getClientViewDistance(this.player);
              final int sendViewDistance = getSendViewDistance(loadViewDistance, clientViewDistance, playerDistances.sendViewDistance, worldDistances.sendViewDistance);
@@ -415,7 +432,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
              final ChunkPos playerPos = this.player.chunkPosition();
              final boolean canGenerateChunks = this.canPlayerGenerateChunks();
-@@ -952,6 +1172,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1114,6 +1351,7 @@ public final class RegionizedPlayerChunkLoader {
                  sendViewDistance == this.lastSendDistance
                      && loadViewDistance == this.lastLoadDistance
                      && tickViewDistance == this.lastTickDistance
@@ -423,8 +440,8 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
                      // has our chunk stayed the same?
                      && prevChunkX == currentChunkX
-@@ -965,7 +1186,7 @@ public final class RegionizedPlayerChunkLoader {
-             }
+@@ -1136,7 +1374,7 @@ public final class RegionizedPlayerChunkLoader {
+             // Canvas end - skip unchanged players in the chunk loader
  
              // update distance maps
 -            this.broadcastMap.update(currentChunkX, currentChunkZ, sendViewDistance + 1);
@@ -432,7 +449,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
              this.loadTicketCleanup.update(currentChunkX, currentChunkZ, loadViewDistance + 1);
              this.tickMap.update(currentChunkX, currentChunkZ, tickViewDistance);
              if (sendViewDistance > loadViewDistance || tickViewDistance > loadViewDistance) {
-@@ -974,8 +1195,10 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1145,8 +1383,10 @@ public final class RegionizedPlayerChunkLoader {
  
              // update VDs for client
              // this should be after the distance map updates, as they will send unload packets
@@ -445,7 +462,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
              }
              if (this.lastSentSimulationDistance != tickViewDistance) {
                  this.player.connection.send(this.updateClientSimulationDistance(tickViewDistance));
-@@ -987,16 +1210,19 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1158,16 +1398,23 @@ public final class RegionizedPlayerChunkLoader {
              this.genQueue.clear();
              this.loadingQueue.clear();
              this.loadQueue.clear();
@@ -462,11 +479,15 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
  
              // +1 since we need to load chunks +1 around the load view distance...
 -            final long[] toIterate = ParallelSearchRadiusIteration.getEuclideanIteration(loadViewDistance + 1);
-+            final long[] toIterate = ParallelSearchRadiusIteration.getEuclideanIteration(vvDistance + 1); // Canvas - extended view distance
++            // Canvas start - skip unchanged players in the chunk loader
++            final long[] toIterate = oldAreaDone
++                ? canvas$getChangedIteration(currentChunkX - prevChunkX, currentChunkZ - prevChunkZ, sendViewDistance, tickViewDistance, vvDistance, doneDistance)
++                : ParallelSearchRadiusIteration.getEuclideanIteration(vvDistance + 1); // Canvas - extended view distance
++            // Canvas end - skip unchanged players in the chunk loader
              // the iteration order is by increasing manhattan distance - so, we do NOT need to
              // sort anything in the queue!
              for (final long deltaChunk : toIterate) {
-@@ -1007,15 +1233,39 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1178,15 +1425,39 @@ public final class RegionizedPlayerChunkLoader {
                  final long chunk = CoordinateUtils.getChunkKey(chunkX, chunkZ);
                  final int squareDistance = Math.max(Math.abs(dx), Math.abs(dz));
                  //final int manhattanDistance = Math.abs(dx) + Math.abs(dz);
@@ -511,7 +532,7 @@ index 3320d0b6ce71372165de1d95d5941698a0cc7432..64e97d20f82ef5ff8c4e4c2da49f304f
                  }
  
                  final byte stage = this.chunkTicketStage.get(chunk);
-@@ -1089,6 +1339,8 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1260,6 +1531,8 @@ public final class RegionizedPlayerChunkLoader {
              this.genQueue.clear();
              this.loadingQueue.clear();
              this.loadQueue.clear();

@@ -7724,7 +7724,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b08506b15c31
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/RegionizedWorldData.java
-@@ -0,0 +1,962 @@
+@@ -0,0 +1,963 @@
 +package io.papermc.paper.threadedregions;
 +
 +import alternate.current.wire.WireHandler;
@@ -7829,6 +7829,7 @@ index 0000000000000000000000000000000000000000..3c76d68eec8e8ab966f509b4a3c5b085
 +        if (from.spawnChunkTracker.getObjects().contains(player)) {
 +            final net.minecraft.core.SectionPos pos = player.getLastSectionPos();
 +            into.spawnChunkTracker.addOrUpdate(player, pos.x(), pos.z(), ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE);
++            player.canvas$countedIn = into.spawnChunkTracker;
 +        }
 +    }
 +    // Canvas end - keep players counted for spawning across regions
@@ -24548,7 +24549,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          this.removeStingerTime = 0;
          this.setArrowCount(0, true); // CraftBukkit - ArrowBodyCountChangeEvent
 diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
-index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..a7598578eca8f94325a40f12cad98a2d746125b7 100644
+index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..7c11f533e4b7170b70621b18158523bf14083506 100644
 --- a/net/minecraft/server/level/ServerPlayerGameMode.java
 +++ b/net/minecraft/server/level/ServerPlayerGameMode.java
 @@ -58,7 +58,7 @@ public class ServerPlayerGameMode {
