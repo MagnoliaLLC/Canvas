@@ -581,6 +581,33 @@ index 10a2b04bed7797a8c2bbd24dd9491d1a8f39182b..782906028b183e2e20a6b60a25c8edb1
          @Override
          public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
              for (ServerPlayerConnection connection : this.seenBy) {
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 421b167edcfa6a698fcee92e94c33be72376e122..7d9a0027d73d37d4e89495f73ebd6b579e291efa 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1941,6 +1941,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+                 .callEvent();
+         }
+         // Paper end - Add BlockBreakProgressUpdateEvent
++        // Canvas start - write broadcasts once
++        final boolean hidden = breakerPlayer != null && (!breakerPlayer.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(breakerPlayer.getUUID()));
++        final ClientboundBlockDestructionPacket packet = new ClientboundBlockDestructionPacket(id, blockPos, progress);
++        if (this.moonrise$getNearbyPlayers().canvas$broadcast(breakerPlayer, hidden, blockPos.getX(), blockPos.getY(), blockPos.getZ(), 32.0, packet)) {
++            return;
++        }
++        // Canvas end - write broadcasts once
+         for (final ServerPlayer player : this.moonrise$getNearbyPlayers().canvas$within(blockPos.getX(), blockPos.getY(), blockPos.getZ(), 32.0)) { // Canvas - optimize entity lookups
+             if (player.level() == this && player.getId() != id) {
+                 double xd = blockPos.getX() - player.getX();
+@@ -1952,7 +1959,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+                         continue;
+                     }
+                     // CraftBukkit end
+-                    player.connection.send(new ClientboundBlockDestructionPacket(id, blockPos, progress));
++                    player.connection.send(packet); // Canvas - write broadcasts once
+                 }
+             }
+         }
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 index 4f54b6cc54690792a90c6c73a896b7dc1699e73f..432c3f703c12c3eea32eb7a384e5cf3bb669d905 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java

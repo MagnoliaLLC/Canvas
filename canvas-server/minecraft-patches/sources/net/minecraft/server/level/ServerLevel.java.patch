@@ -26,7 +26,7 @@
          this.portalForcer = new PortalForcer(this);
          if (this.canHaveWeather()) {
              this.prepareWeather(this.weatherData); // Paper - per-level WeatherData
-@@ -889,6 +_,19 @@
+@@ -894,6 +_,19 @@
          return this.environmentAttributes;
      }
  
@@ -46,7 +46,7 @@
      @Deprecated
      @VisibleForTesting
      public EnvironmentAttributeSystem setEnvironmentAttributes(final EnvironmentAttributeSystem environmentAttributes) {
-@@ -1097,72 +_,87 @@
+@@ -1102,72 +_,87 @@
      // Paper start - optimise random ticking
      private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading
  
@@ -178,7 +178,7 @@
      }
  
      public void tickThunder(final LevelChunk chunk) {
-@@ -1170,7 +_,7 @@
+@@ -1175,7 +_,7 @@
          boolean raining = this.isRaining();
          int minX = chunkPos.getMinBlockX();
          int minZ = chunkPos.getMinBlockZ();
@@ -187,7 +187,7 @@
              BlockPos pos = this.findLightningTargetAround(this.getBlockRandomPos(minX, 0, minZ, 15));
              if (this.isRainingAt(pos)) {
                  DifficultyInstance difficulty = this.getCurrentDifficultyAt(pos);
-@@ -1197,10 +_,22 @@
+@@ -1202,10 +_,22 @@
          }
      }
  
@@ -210,7 +210,7 @@
          Biome biome = this.getBiome(topPos).value();
          if (biome.shouldFreeze(this, belowPos)) {
              org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(this, belowPos, Blocks.ICE.defaultBlockState(), Block.UPDATE_ALL, null); // CraftBukkit
-@@ -1284,10 +_,11 @@
+@@ -1289,10 +_,11 @@
                  int percentage = this.getGameRules().get(GameRules.PLAYERS_SLEEPING_PERCENTAGE);
                  Component message;
                  if (this.sleepStatus.areEnoughSleeping(percentage)) {
@@ -224,7 +224,7 @@
  
                  for (ServerPlayer player : this.players) {
                      player.sendOverlayMessage(message);
-@@ -1432,14 +_,14 @@
+@@ -1467,14 +_,14 @@
          io.papermc.paper.threadedregions.RegionizedServer.ensureGlobalTickThread("Cannot reset weather cycle async"); // Canvas - region threading
          WeatherData weatherData = this.getWeatherData();
          // CraftBukkit start
@@ -241,7 +241,7 @@
          // CraftBukkit start
          // If we stop due to everyone sleeping we should reset the weather duration to some other random value.
          // Not that everyone ever manages to get the whole server to sleep at the same time....
-@@ -1490,7 +_,7 @@
+@@ -1495,7 +_,7 @@
              fluidState.tick(this, pos, blockState);
          }
          // Paper start - rewrite chunk system
@@ -250,7 +250,7 @@
              ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.server).moonrise$executeMidTickTasks();
          }
          // Paper end - rewrite chunk system
-@@ -1503,7 +_,7 @@
+@@ -1508,7 +_,7 @@
              state.tick(this, pos, this.random);
          }
          // Paper start - rewrite chunk system
@@ -259,7 +259,7 @@
              ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.server).moonrise$executeMidTickTasks();
          }
          // Paper end - rewrite chunk system
-@@ -1825,7 +_,7 @@
+@@ -1830,7 +_,7 @@
  
      public void unload(final LevelChunk levelChunk) {
          // Spigot start
@@ -268,7 +268,7 @@
              if (blockEntity instanceof net.minecraft.world.Container) {
                  // Paper start - this area looks like it can load chunks, change the behavior
                  // chests for example can apply physics to the world
-@@ -1838,6 +_,7 @@
+@@ -1843,6 +_,7 @@
          }
          // Spigot end
          levelChunk.clearAllBlockEntities();
@@ -276,7 +276,7 @@
          levelChunk.unregisterTickContainerFromLevel(this);
          this.debugSynchronizers().dropChunk(levelChunk.getPos()); // Canvas - region threading
      }
-@@ -1880,14 +_,14 @@
+@@ -1885,14 +_,14 @@
                  .callEvent();
          }
          // Paper end - Add BlockBreakProgressUpdateEvent
@@ -293,7 +293,7 @@
                          continue;
                      }
                      // CraftBukkit end
-@@ -1881,13 +_,13 @@
+@@ -1916,13 +_,13 @@
      ) {
          this.server
              .getPlayerList()
@@ -309,7 +309,7 @@
                  new ClientboundSoundPacket(sound, source, x, y, z, volume, pitch, seed)
              );
      }
-@@ -1904,13 +_,13 @@
+@@ -1939,13 +_,13 @@
      ) {
          this.server
              .getPlayerList()
@@ -325,7 +325,7 @@
                  new ClientboundSoundEntityPacket(sound, source, sourceEntity, volume, pitch, seed)
              );
      }
-@@ -1943,13 +_,13 @@
+@@ -1978,13 +_,13 @@
      public void levelEvent(final @Nullable Entity source, final @LevelEvent.Value int type, final BlockPos pos, final int data) {
          this.server
              .getPlayerList()
@@ -341,7 +341,7 @@
                  new ClientboundLevelEventPacket(type, pos, data, false)
              );
      }
-@@ -2007,7 +_,7 @@
+@@ -2012,7 +_,7 @@
          }
  
          this.getChunkSource().blockChanged(pos);
@@ -350,7 +350,7 @@
          if (this.paperConfig().misc.updatePathfindingOnBlockUpdate) { // Paper - option to disable pathfinding updates
          VoxelShape oldShape = old.getCollisionShape(this, pos);
          VoxelShape newShape = current.getCollisionShape(this, pos);
-@@ -2015,13 +_,7 @@
+@@ -2020,13 +_,7 @@
              List<PathNavigation> navigationsToUpdate = new ObjectArrayList<>();
  
              try { // Paper - catch CME see below why
@@ -365,7 +365,7 @@
              // Paper start - catch CME see below why
              } catch (final java.util.ConcurrentModificationException concurrentModificationException) {
                  // This can happen because the pathfinder update below may trigger a chunk load, which in turn may cause more navigators to register
-@@ -2184,7 +_,7 @@
+@@ -2189,7 +_,7 @@
          Optional<ParticleOptions> explosionParticle = Optional.ofNullable(explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles);
          Optional<Holder<SoundEvent>> effectiveExplosionSound = source != null && source.isSilent() ? Optional.empty() : Optional.ofNullable(explosionSound);
  
@@ -374,7 +374,7 @@
              if (player.distanceToSqr(center) < 4096.0) {
                  player.connection.send(new ClientboundExplodePacket(center, r, blockCount, explosionParticle, effectiveExplosionSound, blockParticles));
              }
-@@ -2184,13 +_,13 @@
+@@ -2219,13 +_,13 @@
                  if (this.doBlockEvent(eventData)) {
                      this.server
                          .getPlayerList()
@@ -390,7 +390,7 @@
                              new ClientboundBlockEventPacket(eventData.pos(), eventData.block(), eventData.paramA(), eventData.paramB())
                          );
                  }
-@@ -2523,7 +_,11 @@
+@@ -2528,7 +_,11 @@
          final double zSpeed,
          final ClientboundLevelParticlesPacket.RandomizationType randomizationType
      ) {
@@ -403,7 +403,7 @@
      }
  
      public <T extends ParticleOptions> int sendParticlesSource(
-@@ -2952,6 +_,7 @@
+@@ -2957,6 +_,7 @@
  
          if (false) { TickingBlockEntity ticker = null; // Folia - region threading
              BlockPos blockPos = ticker.getPos();
@@ -411,7 +411,7 @@
              csvOutput.writeRow(blockPos.getX(), blockPos.getY(), blockPos.getZ(), ticker.getType());
          }
      }
-@@ -3135,9 +_,16 @@
+@@ -3140,9 +_,16 @@
  
      public boolean canSpreadFireAround(final BlockPos pos) {
          int spreadRadius = this.getGameRules().get(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER);
@@ -428,7 +428,7 @@
      public boolean canSpawnEntitiesInChunk(final ChunkPos pos) {
          // Paper start - rewrite chunk system
          final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder = this.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolder(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(pos));
-@@ -3388,7 +_,7 @@
+@@ -3393,7 +_,7 @@
              regionizedWorldData.debugSynchronizers.dropEntity(entity); // Canvas - region threading
              // CraftBukkit start
              entity.valid = false;

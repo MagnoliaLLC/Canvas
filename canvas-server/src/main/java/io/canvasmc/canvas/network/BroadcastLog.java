@@ -16,6 +16,7 @@ import net.minecraft.network.RateKickingConnection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
@@ -266,7 +267,7 @@ public final class BroadcastLog {
                  ClientboundAnimatePacket _, ClientboundEntityEventPacket _, ClientboundHurtAnimationPacket _, ClientboundDamageEventPacket _,
                  ClientboundSetPassengersPacket _, ClientboundTakeItemEntityPacket _, ClientboundMoveMinecartPacket _, ClientboundProjectilePowerPacket _,
                  ClientboundSetEntityLinkPacket _, ClientboundUpdateAttributesPacket _, ClientboundSoundPacket _, ClientboundSoundEntityPacket _,
-                 ClientboundLevelEventPacket _, ClientboundBlockEventPacket _, ClientboundTrackedWaypointPacket _ -> true;
+                 ClientboundLevelEventPacket _, ClientboundBlockEventPacket _, ClientboundBlockDestructionPacket _, ClientboundTrackedWaypointPacket _ -> true;
             case ClientboundSetEntityDataPacket data -> {
                 for (final SynchedEntityData.DataValue<?> value : data.packedItems()) {
                     if (!SHARED_VALUES.contains(value.serializer())) {

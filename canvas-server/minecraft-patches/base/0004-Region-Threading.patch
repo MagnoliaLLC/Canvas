@@ -22151,7 +22151,7 @@ index cc6f4e2845ef1e95c765d65f17c8aa1b06652927..7316c756f1c228eef710219a659c7968
                  foundPlayers.add(player);
              }
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6ff693e7f 100644
+index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f37b8d3975a48c2bcc645b532f3158a60828c9d4 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -191,12 +191,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -22414,8 +22414,8 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6
 +
 +    public boolean canvas$isUnloading() {
 +        return this.canvas$tickets.isPresent(io.canvasmc.canvas.threadedregions.ticket.UnloadTicket.class);
-     }
- 
++    }
++
 +    // this lock should be used whenever we need to check or modify the unload state of the world
 +    private final java.util.concurrent.locks.ReentrantLock canvas$worldStageLock = new java.util.concurrent.locks.ReentrantLock(true);
 +    public final java.util.concurrent.CopyOnWriteArrayList<String> canvas$joiningPlayers = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -22446,9 +22446,9 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f7bc54d9150c33ed9dde65445a7e68b6
 +
 +    public void canvas$decrementJoiningPlayers(final String key) {
 +        canvas$executeUnderWorldStageLock(() -> canvas$joiningPlayers.remove(key));
-+    }
+     }
 +    // Canvas end - region threading
-+
+ 
 +    public record PendingTeleport(Entity.EntityTreeNode rootVehicle, Vec3 to, Runnable placeBack) {} // Canvas - region threading
 +    private final it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<PendingTeleport> pendingTeleports = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
 +
