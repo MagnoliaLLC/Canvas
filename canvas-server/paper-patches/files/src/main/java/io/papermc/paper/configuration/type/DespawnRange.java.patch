@@ -1,6 +1,6 @@
 --- a/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
 +++ b/src/main/java/io/papermc/paper/configuration/type/DespawnRange.java
-@@ -28,6 +_,18 @@
+@@ -28,6 +_,30 @@
      private double preComputedHorizontalLimitSquared; // ac^2
      private double preComputedHorizontalLimitSquaredOverVerticalLimitSquared; // ac^2/b^2
      private int preComputedVanillaDefaultLimit;
@@ -14,6 +14,18 @@
 +     */
 +    public double canvas$keptWithin() {
 +        return this.canvas$keptWithin;
++    }
++
++    /**
++     * Gets if everything farther away than that is outside of these limits
++     *
++     * @param shape
++     *     the shape they have
++     *
++     * @return {@code true} if it is, {@code false} otherwise
++     */
++    public boolean canvas$isRound(final Shape shape) {
++        return shape == Shape.ELLIPSOID && this.preComputedHorizontalLimitSquaredOverVerticalLimitSquared == 1.0;
 +    }
 +    // Canvas end - optimize entity lookups
  

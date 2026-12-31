@@ -30,21 +30,39 @@
      }
  
      @Override
-@@ -809,6 +_,14 @@
+@@ -809,6 +_,21 @@
              this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
          } else {
              boolean isPersistent = this.isPersistenceRequired() || this.requiresCustomPersistence();
 +            // Canvas start - optimize entity lookups - with anybody this near, the closest player neither despawns it nor lets it age
 +            final io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning.DespawnRangePair ranges = this.level().paperConfig().entities.spawning.despawnRanges.get(this.getType().getCategory());
 +            final double keptWithin = Math.min(ranges.hard().canvas$keptWithin(), ranges.soft().canvas$keptWithin());
-+            if (((ServerLevel)this.level()).moonrise$getNearbyPlayers().canvas$anyWithin(this.getX(), this.getY(), this.getZ(), keptWithin, EntitySelector.PLAYER_AFFECTS_SPAWNING)) {
++            final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = ((ServerLevel)this.level()).moonrise$getNearbyPlayers();
++            if (nearbyPlayers.canvas$anyWithin(this.getX(), this.getY(), this.getZ(), Math.nextUp(keptWithin), EntitySelector.PLAYER_AFFECTS_SPAWNING)) {
 +                this.noActionTime = 0;
++                return;
++            }
++            // with anybody within the hard range either, all that is left is its chance to despawn
++            final boolean mayDespawn = !isPersistent && this.noActionTime > 600 && this.random.nextInt(800) == 0;
++            if (!mayDespawn && keptWithin == ranges.soft().canvas$keptWithin() && ranges.soft().canvas$isRound(this.level().paperConfig().entities.spawning.despawnRangeShape)
++                && (isPersistent || nearbyPlayers.canvas$anyWithin(this.getX(), this.getY(), this.getZ(), ranges.hard().canvas$keptWithin(), EntitySelector.PLAYER_AFFECTS_SPAWNING))) {
 +                return;
 +            }
 +            // Canvas end - optimize entity lookups
              Entity player = this.level().findNearbyPlayer(this, -1.0, EntitySelector.PLAYER_AFFECTS_SPAWNING); // Paper - Affects Spawning API
              if (player != null) {
                  // Paper start - Configurable despawn distances
+@@ -825,9 +_,7 @@
+                 }
+ 
+                 if (despawnRangePair.soft().shouldDespawn(shape, dxSqr, dySqr, dzSqr, dy)) {
+-                    if (!isPersistent
+-                        && this.noActionTime > 600
+-                        && this.random.nextInt(800) == 0
++                    if (mayDespawn // Canvas - optimize entity lookups
+                         && this.removeWhenFarAway(distanceSquared)) {
+                         this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+                     }
 @@ -1564,15 +_,15 @@
      }
  
