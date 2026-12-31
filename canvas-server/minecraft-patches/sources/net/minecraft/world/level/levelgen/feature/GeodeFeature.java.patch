@@ -1,0 +1,26 @@
+--- a/net/minecraft/world/level/levelgen/feature/GeodeFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/GeodeFeature.java
+@@ -136,7 +_,10 @@
+             double noiseOffset = noise.get(pointInside.getX(), pointInside.getY(), pointInside.getZ()) * this.noiseMultiplier;
+             double distSumShell = 0.0;
+ 
+-            for (Pair<BlockPos, Integer> point : points) {
++            // Canvas start - allocate less while placing features - no iterator per block
++            for (int index = 0, size = points.size(); index < size; ++index) {
++                final Pair<BlockPos, Integer> point = points.get(index);
++                // Canvas end - allocate less while placing features
+                 distSumShell += Mth.invSqrt(pointInside.distSqr(point.getFirst()) + point.getSecond().intValue()) + noiseOffset;
+             }
+ 
+@@ -146,7 +_,10 @@
+                 } else {
+                     double distSumCrack = 0.0;
+ 
+-                    for (BlockPos point : crackPoints) {
++                    // Canvas start - allocate less while placing features - no iterator per block
++                    for (int index = 0, size = crackPoints.size(); index < size; ++index) {
++                        final BlockPos point = crackPoints.get(index);
++                        // Canvas end - allocate less while placing features
+                         distSumCrack += Mth.invSqrt(pointInside.distSqr(point) + this.crackSettings.crackPointOffset) + noiseOffset;
+                     }
+ 

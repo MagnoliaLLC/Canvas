@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/levelgen/feature/MonsterRoomFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/MonsterRoomFeature.java
+@@ -46,10 +_,11 @@
+         int maxZ = zr + 1;
+         int holeCount = 0;
+ 
++        final BlockPos.MutableBlockPos holePos = new BlockPos.MutableBlockPos(); // Canvas - allocate less while placing features
+         for (int dx = minX; dx <= maxX; dx++) {
+             for (int dy = -1; dy <= 4; dy++) {
+                 for (int dz = minZ; dz <= maxZ; dz++) {
+-                    BlockPos holePos = origin.offset(dx, dy, dz);
++                    holePos.setWithOffset(origin, dx, dy, dz); // Canvas - allocate less while placing features
+                     boolean solid = level.getBlockState(holePos).isSolid();
+                     if (dy == -1 && !solid) {
+                         return false;

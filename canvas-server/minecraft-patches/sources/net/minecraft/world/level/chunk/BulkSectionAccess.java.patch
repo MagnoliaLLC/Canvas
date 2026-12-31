@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/chunk/BulkSectionAccess.java
++++ b/net/minecraft/world/level/chunk/BulkSectionAccess.java
+@@ -11,7 +_,7 @@
+ 
+ public class BulkSectionAccess implements AutoCloseable {
+     private final LevelAccessor level;
+-    private final Long2ObjectMap<LevelChunkSection> acquiredSections = new Long2ObjectOpenHashMap<>();
++    private final Long2ObjectMap<LevelChunkSection> acquiredSections = new it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap<>(8); // Canvas - allocate less while placing features - a vein is in few sections
+     private @Nullable LevelChunkSection lastSection;
+     private long lastSectionKey;
+ 

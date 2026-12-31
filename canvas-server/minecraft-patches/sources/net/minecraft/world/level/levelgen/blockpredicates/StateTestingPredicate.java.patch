@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/level/levelgen/blockpredicates/StateTestingPredicate.java
++++ b/net/minecraft/world/level/levelgen/blockpredicates/StateTestingPredicate.java
+@@ -21,6 +_,11 @@
+ 
+     @Override
+     public final boolean test(final LevelAccessor level, final BlockPos origin) {
++        // Canvas start - allocate less while placing features - most look at the origin, which may be mutable and would be copied
++        if (this.offset.getX() == 0 && this.offset.getY() == 0 && this.offset.getZ() == 0) {
++            return this.test(level.getBlockState(origin));
++        }
++        // Canvas end - allocate less while placing features
+         return this.test(level.getBlockState(origin.offset(this.offset)));
+     }
+ 

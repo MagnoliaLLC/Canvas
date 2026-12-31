@@ -1,0 +1,31 @@
+--- a/net/minecraft/world/level/levelgen/feature/OreFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/OreFeature.java
+@@ -76,7 +_,10 @@
+     ) {
+         int placed = 0;
+         BlockPos.MutableBlockPos orePos = new BlockPos.MutableBlockPos();
+-        double[] data = new double[this.size * 4];
++        // Canvas start - allocate less while placing features
++        final io.canvasmc.canvas.world.chunk.GenerationBuffers buffers = io.canvasmc.canvas.world.chunk.GenerationBuffers.local();
++        double[] data = buffers.oreParts(this.size * 4);
++        // Canvas end - allocate less while placing features
+         double maxRadius = 0.0;
+ 
+         for (int i = 0; i < this.size; i++) {
+@@ -125,10 +_,12 @@
+         int highestAllowedY = level.getMaxY();
+         int gridMaxX = xStart + sizeXZ - 1;
+         int gridMaxZ = zStart + sizeXZ - 1;
+-        int[] columnMinY = new int[sizeXZ * sizeXZ];
+-        int[] columnMaxY = new int[sizeXZ * sizeXZ];
+-        Arrays.fill(columnMinY, Integer.MAX_VALUE);
+-        Arrays.fill(columnMaxY, Integer.MIN_VALUE);
++        // Canvas start - allocate less while placing features
++        int[] columnMinY = buffers.columnMinY(sizeXZ * sizeXZ);
++        int[] columnMaxY = buffers.columnMaxY(sizeXZ * sizeXZ);
++        Arrays.fill(columnMinY, 0, sizeXZ * sizeXZ, Integer.MAX_VALUE);
++        Arrays.fill(columnMaxY, 0, sizeXZ * sizeXZ, Integer.MIN_VALUE);
++        // Canvas end - allocate less while placing features
+         int touchedMinX = sizeXZ;
+         int touchedMaxX = -1;
+         int touchedMinZ = sizeXZ;

@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/level/levelgen/placement/FeaturePlacer.java
++++ b/net/minecraft/world/level/levelgen/placement/FeaturePlacer.java
+@@ -19,6 +_,7 @@
+     private final List<BlockPos> positions = new ArrayList<>();
+     private final IntList modifierIndices = new IntArrayList();
+     private final List<BlockPos> modifiedPositions = new ArrayList<>();
++    private final java.util.function.Consumer<BlockPos> canvas$addPosition = this.modifiedPositions::add; // Canvas - allocate less while placing features
+ 
+     public FeaturePlacer(final WorldGenLevel level, final ChunkGenerator generator) {
+         this.level = level;
+@@ -53,7 +_,7 @@
+                 BlockPos pos = this.positions.removeLast();
+                 int modifierIndex = this.modifierIndices.removeInt(this.modifierIndices.size() - 1);
+                 PlacementModifier modifier = placement.get(modifierIndex);
+-                modifier.modify(context, random, pos, this.modifiedPositions::add);
++                modifier.modify(context, random, pos, this.canvas$addPosition); // Canvas - allocate less while placing features
+                 int nextModifierIndex = modifierIndex + 1;
+                 if (nextModifierIndex < placement.size()) {
+                     for (int i = this.modifiedPositions.size() - 1; i >= 0; i--) {
