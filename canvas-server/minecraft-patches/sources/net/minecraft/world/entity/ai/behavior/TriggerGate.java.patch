@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/entity/ai/behavior/TriggerGate.java
++++ b/net/minecraft/world/entity/ai/behavior/TriggerGate.java
+@@ -23,11 +_,14 @@
+                 behaviors.shuffle();
+             }
+ 
+-            for (Trigger<? super E> behavior : behaviors) {
+-                if (behavior.trigger(level, body, timestamp) && runningPolicy == GateBehavior.RunningPolicy.RUN_ONE) {
++            // Canvas start - optimize brain
++            final List<ShufflingList.WeightedEntry<Trigger<? super E>>> entries = behaviors.entries;
++            for (int index = 0, size = entries.size(); index < size; ++index) {
++                if (entries.get(index).getData().trigger(level, body, timestamp) && runningPolicy == GateBehavior.RunningPolicy.RUN_ONE) {
+                     break;
+                 }
+             }
++            // Canvas end - optimize brain
+ 
+             return true;
+         }));

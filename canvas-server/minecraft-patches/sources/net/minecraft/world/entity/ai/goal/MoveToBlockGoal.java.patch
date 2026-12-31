@@ -1,5 +1,22 @@
 --- a/net/minecraft/world/entity/ai/goal/MoveToBlockGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/MoveToBlockGoal.java
+@@ -48,9 +_,15 @@
+             return false;
+         } else {
+             this.nextStartTick = this.nextStartTick(this.mob);
+-            return this.findNearestBlock();
++            return this.canvas$wouldMove() && this.findNearestBlock(); // Canvas - optimize non-POI block searches
+         }
+     }
++
++    // Canvas start - optimize non-POI block searches - whether finding a block would make the mob go there
++    protected boolean canvas$wouldMove() {
++        return true;
++    }
++    // Canvas end - optimize non-POI block searches
+ 
+     protected int nextStartTick(final PathfinderMob mob) {
+         return reducedTickDelay(200 + mob.getRandom().nextInt(200));
 @@ -119,6 +_,7 @@
                  for (int x = 0; x <= r; x = x > 0 ? -x : 1 - x) {
                      for (int z = x < r && x > -r ? r : 0; z <= r; z = z > 0 ? -z : 1 - z) {
