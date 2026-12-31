@@ -261,7 +261,7 @@ index bfdae00754cb7d0d270d09179c57a056c638c324..45db40db3f19d7f6f9de2e7bd67c351e
                  this.canvas$viewer.wakeLater();
              }
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 1f0143f18e75eb632ef96cfa2bcfc7b85dbeb045..6e4ff86ef7f0f0aa51a446ff447d352df7e5771b 100644
+index 1f0143f18e75eb632ef96cfa2bcfc7b85dbeb045..097ce16e0d87466a0b304eb9e95a40c5edcc519a 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1081,7 +1081,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -292,7 +292,7 @@ index 1f0143f18e75eb632ef96cfa2bcfc7b85dbeb045..6e4ff86ef7f0f0aa51a446ff447d352d
 +                continue;
 +            }
 +            final int viewDistance = this.getPlayerViewDistance(player);
-+            final double reach = player.entityInteractionRange();
++            final double reach = player.canvas$reach();
 +            slots.place(slot, viewDistance * 16, reach, ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player));
              final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
 -            if (loader != null && loader.canvas$viewer.move(player.getX(), player.getY(), player.getZ(), trackingRangeY.enabled, this.getPlayerViewDistance(player), player.entityInteractionRange())) {
@@ -684,10 +684,10 @@ index 1f0143f18e75eb632ef96cfa2bcfc7b85dbeb045..6e4ff86ef7f0f0aa51a446ff447d352d
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index f6ea4f5d6d16e198e3d40c8743cf8775bf5cc6c5..eac6ca0e99a7831ead1043139fabbf8608ce4310 100644
+index f6ea4f5d6d16e198e3d40c8743cf8775bf5cc6c5..4c02c34a5332d9a649a856e577137e7cb1de4767 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -519,6 +519,28 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -519,6 +519,42 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.isRealPlayer;
      }
  
@@ -696,6 +696,20 @@ index f6ea4f5d6d16e198e3d40c8743cf8775bf5cc6c5..eac6ca0e99a7831ead1043139fabbf86
 +    public io.canvasmc.canvas.world.entities.@Nullable ViewerSlots canvas$viewerSlots;
 +    // Canvas end - track viewers by mask
 +    public ca.spottedleaf.moonrise.common.misc.@Nullable PositionCountingAreaMap<ServerPlayer> canvas$countedIn; // Canvas - skip unchanged players in the chunk loader
++    // Canvas start - track viewers by mask
++    private int canvas$reachModifications = -1; // of its attributes, when its reach was read
++    private double canvas$reach;
++
++    public double canvas$reach() {
++        final int modifications = this.getAttributes().canvas$modifications();
++        if (this.canvas$reachModifications != modifications) {
++            this.canvas$reachModifications = modifications;
++            this.canvas$reach = this.entityInteractionRange();
++        }
++        return this.canvas$reach;
++    }
++    // Canvas end - track viewers by mask
++
 +    // Canvas start - skip unchanged players in the chunk loader
 +    // whether the chunk loader has nothing to do for it at this chunk and with these world settings
 +    public volatile boolean canvas$loaderSettled;
