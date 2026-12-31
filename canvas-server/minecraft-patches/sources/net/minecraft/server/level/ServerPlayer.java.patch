@@ -76,7 +76,14 @@
      }
  
      private void saveParentVehicle(final ValueOutput playerOutput) {
-@@ -1078,7 +_,18 @@
+@@ -1072,13 +_,24 @@
+         this.trackStartFallingPosition();
+         this.trackEnteredOrExitedLavaOnVehicle();
+         this.updatePlayerAttributes();
+-        this.advancements.flushDirty(this, true);
++        if (this.canvas$advancementsChanged) this.advancements.flushDirty(this, true); // Canvas - only look for changed advancements when there are some
+         if (this.postEffectsDirty) {
+             this.sendPostEffects();
          }
      }
  
@@ -95,7 +102,7 @@
          AttributeInstance blockInteractionRange = this.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
          if (blockInteractionRange != null) {
              if (this.isCreative()) {
-@@ -1105,7 +_,30 @@
+@@ -1105,7 +_,31 @@
                  waypointTransmitRange.removeModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
              }
          }
@@ -104,6 +111,7 @@
 +        this.canvas$rangesSetAt = this.getAttributes().canvas$modifications(); // Canvas - optimize attributes
 +    }
 +
++    public boolean canvas$advancementsChanged = true; // Canvas - only look for changed advancements when there are some
 +    // Canvas start - optimize stat increments
 +    private static final Stat<?> CANVAS$PLAY_TIME = Stats.CUSTOM.get(Stats.PLAY_TIME);
 +    // ticks the stats aren't told of until someone asks for them, and what was gained in each

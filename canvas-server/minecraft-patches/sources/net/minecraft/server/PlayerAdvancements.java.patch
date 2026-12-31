@@ -1,18 +1,10 @@
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -59,6 +_,7 @@
-     private ServerPlayer player;
-     private @Nullable AdvancementHolder lastSelectedTab;
-     private boolean isFirstPacket = true;
-+    private boolean canvas$changed = true; // Canvas - only look for changed advancements when there are some
-     private final Codec<PlayerAdvancements.Data> codec;
-     private final Map<CriterionTrigger<?>, Map<PlayerAdvancements.TriggerInstanceKey, ? extends CriterionTriggerInstance>> activeTriggers = new IdentityHashMap<>();
- 
 @@ -88,6 +_,7 @@
          this.rootsToUpdate.clear();
          this.progressChanged.clear();
          this.isFirstPacket = true;
-+        this.canvas$changed = true; // Canvas - only look for changed advancements when there are some
++        this.player.canvas$advancementsChanged = true; // Canvas - only look for changed advancements when there are some
          this.lastSelectedTab = null;
          this.tree = manager.tree();
          this.load(manager);
@@ -20,7 +12,7 @@
              } else {
                  this.startProgress(advancement, progress);
                  this.progressChanged.add(advancement);
-+                this.canvas$changed = true; // Canvas - only look for changed advancements when there are some
++                this.player.canvas$advancementsChanged = true; // Canvas - only look for changed advancements when there are some
                  this.markForVisibilityUpdate(advancement);
              }
          });
@@ -28,7 +20,7 @@
              // Paper end - Add PlayerAdvancementCriterionGrantEvent
              this.unregisterListeners(holder);
              this.progressChanged.add(holder);
-+            this.canvas$changed = true; // Canvas - only look for changed advancements when there are some
++            this.player.canvas$advancementsChanged = true; // Canvas - only look for changed advancements when there are some
              result = true;
              if (!wasDone && progress.isDone()) {
                  // Paper start - Add Adventure message to PlayerAdvancementDoneEvent
@@ -36,7 +28,7 @@
  
              this.registerListeners(advancement);
              this.progressChanged.add(advancement);
-+            this.canvas$changed = true; // Canvas - only look for changed advancements when there are some
++            this.player.canvas$advancementsChanged = true; // Canvas - only look for changed advancements when there are some
              result = true;
              if (wasDone && !progress.isDone()) new io.papermc.paper.event.player.PlayerAdvancementRevokeEvent(this.player.getBukkitEntity(), advancement.toBukkit()).callEvent(); // Paper - Add PlayerAdvancementRevokeEvent
          }
@@ -44,7 +36,7 @@
          AdvancementNode node = this.tree.get(advancement);
          if (node != null) {
              this.rootsToUpdate.add(node.root());
-+            this.canvas$changed = true; // Canvas - only look for changed advancements when there are some
++            this.player.canvas$advancementsChanged = true; // Canvas - only look for changed advancements when there are some
          }
      }
  
@@ -53,7 +45,7 @@
  
      public void flushDirty(final ServerPlayer player, final boolean showAdvancements) {
 +        // Canvas start - only look for changed advancements when there are some
-+        if (!this.canvas$changed) {
++        if (!this.player.canvas$advancementsChanged) {
 +            return;
 +        }
 +        // Canvas end - only look for changed advancements when there are some
@@ -64,7 +56,7 @@
          }
  
          this.isFirstPacket = false;
-+        this.canvas$changed = false; // Canvas - only look for changed advancements when there are some
++        this.player.canvas$advancementsChanged = false; // Canvas - only look for changed advancements when there are some
      }
  
      public void setSelectedTab(final @Nullable AdvancementHolder holder) {
