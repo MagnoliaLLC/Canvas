@@ -1,0 +1,226 @@
+--- a/net/minecraft/world/level/levelgen/Aquifer.java
++++ b/net/minecraft/world/level/levelgen/Aquifer.java
+@@ -21,7 +_,6 @@
+ import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+ import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
+ import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
+-import org.apache.commons.lang3.mutable.MutableDouble;
+ import org.jspecify.annotations.Nullable;
+ 
+ public interface Aquifer {
+@@ -124,6 +_,15 @@
+         private final PositionalRandomFactory positionalRandomFactory;
+         private final Aquifer.@Nullable FluidStatus[] aquiferCache;
+         private final long[] aquiferLocationCache;
++        // Canvas start - optimize aquifer generation
++        private int canvas$cachedX = Integer.MIN_VALUE;
++        private int canvas$cachedYAnchor = Integer.MIN_VALUE;
++        private int canvas$cachedZ = Integer.MIN_VALUE;
++        private final int[] canvas$cellIndex = new int[12];
++        private final int[] canvas$cellY = new int[12];
++        private final int[] canvas$cellHorizDistSqr = new int[12];
++        private double canvas$barrierNoiseValue;
++        // Canvas end - optimize aquifer generation
+         private final Aquifer.FluidPicker globalFluidPicker;
+         private final DensitySampler.Bound exclusion;
+         private boolean shouldScheduleFluidUpdate;
+@@ -235,6 +_,44 @@
+             int xAnchor = gridX(blockX + -5);
+             int yAnchor = gridY(blockY + 1);
+             int zAnchor = gridZ(blockZ + -5);
++            // Canvas start - optimize aquifer generation
++            final int[] cellIndex = this.canvas$cellIndex;
++            final int[] cellY = this.canvas$cellY;
++            final int[] cellHorizDistSqr = this.canvas$cellHorizDistSqr;
++            if (blockX != this.canvas$cachedX || yAnchor != this.canvas$cachedYAnchor || blockZ != this.canvas$cachedZ) {
++                int slot = 0;
++                for (int x1 = 0; x1 <= 1; ++x1) {
++                    final int spacedGridX = xAnchor + x1;
++                    for (int y1 = -1; y1 <= 1; ++y1) {
++                        final int spacedGridY = yAnchor + y1;
++                        for (int z1 = 0; z1 <= 1; ++z1) {
++                            final int spacedGridZ = zAnchor + z1;
++                            final int index = this.getIndex(spacedGridX, spacedGridY, spacedGridZ);
++                            long location = this.aquiferLocationCache[index];
++                            if (location == Long.MAX_VALUE) {
++                                final RandomSource random = this.positionalRandomFactory.at(spacedGridX, spacedGridY, spacedGridZ);
++                                location = BlockPos.asLong(
++                                    fromGridX(spacedGridX, random.nextInt(10)),
++                                    fromGridY(spacedGridY, random.nextInt(9)),
++                                    fromGridZ(spacedGridZ, random.nextInt(10))
++                                );
++                                this.aquiferLocationCache[index] = location;
++                            }
++
++                            final int dx = BlockPos.getX(location) - blockX;
++                            final int dz = BlockPos.getZ(location) - blockZ;
++                            cellIndex[slot] = index;
++                            cellY[slot] = BlockPos.getY(location);
++                            cellHorizDistSqr[slot] = dx * dx + dz * dz;
++                            ++slot;
++                        }
++                    }
++                }
++                this.canvas$cachedX = blockX;
++                this.canvas$cachedYAnchor = yAnchor;
++                this.canvas$cachedZ = blockZ;
++            }
++
+             int distanceSqr1 = Integer.MAX_VALUE;
+             int distanceSqr2 = Integer.MAX_VALUE;
+             int distanceSqr3 = Integer.MAX_VALUE;
+@@ -244,59 +_,37 @@
+             int closestIndex3 = 0;
+             int closestIndex4 = 0;
+ 
+-            for (int x1 = 0; x1 <= 1; x1++) {
+-                for (int y1 = -1; y1 <= 1; y1++) {
+-                    for (int z1 = 0; z1 <= 1; z1++) {
+-                        int spacedGridX = xAnchor + x1;
+-                        int spacedGridY = yAnchor + y1;
+-                        int spacedGridZ = zAnchor + z1;
+-                        int index = this.getIndex(spacedGridX, spacedGridY, spacedGridZ);
+-                        long existingLocation = this.aquiferLocationCache[index];
+-                        long location;
+-                        if (existingLocation != Long.MAX_VALUE) {
+-                            location = existingLocation;
+-                        } else {
+-                            RandomSource random = this.positionalRandomFactory.at(spacedGridX, spacedGridY, spacedGridZ);
+-                            location = BlockPos.asLong(
+-                                fromGridX(spacedGridX, random.nextInt(10)),
+-                                fromGridY(spacedGridY, random.nextInt(9)),
+-                                fromGridZ(spacedGridZ, random.nextInt(10))
+-                            );
+-                            this.aquiferLocationCache[index] = location;
+-                        }
+-
+-                        int dx = BlockPos.getX(location) - blockX;
+-                        int dy = BlockPos.getY(location) - blockY;
+-                        int dz = BlockPos.getZ(location) - blockZ;
+-                        int newDistance = dx * dx + dy * dy + dz * dz;
+-                        if (distanceSqr1 >= newDistance) {
+-                            closestIndex4 = closestIndex3;
+-                            closestIndex3 = closestIndex2;
+-                            closestIndex2 = closestIndex1;
+-                            closestIndex1 = index;
+-                            distanceSqr4 = distanceSqr3;
+-                            distanceSqr3 = distanceSqr2;
+-                            distanceSqr2 = distanceSqr1;
+-                            distanceSqr1 = newDistance;
+-                        } else if (distanceSqr2 >= newDistance) {
+-                            closestIndex4 = closestIndex3;
+-                            closestIndex3 = closestIndex2;
+-                            closestIndex2 = index;
+-                            distanceSqr4 = distanceSqr3;
+-                            distanceSqr3 = distanceSqr2;
+-                            distanceSqr2 = newDistance;
+-                        } else if (distanceSqr3 >= newDistance) {
+-                            closestIndex4 = closestIndex3;
+-                            closestIndex3 = index;
+-                            distanceSqr4 = distanceSqr3;
+-                            distanceSqr3 = newDistance;
+-                        } else if (distanceSqr4 >= newDistance) {
+-                            closestIndex4 = index;
+-                            distanceSqr4 = newDistance;
+-                        }
+-                    }
++            for (int slot = 0; slot < 12; ++slot) {
++                final int dy = cellY[slot] - blockY;
++                final int newDistance = cellHorizDistSqr[slot] + dy * dy;
++                final int index = cellIndex[slot];
++                if (distanceSqr1 >= newDistance) {
++                    closestIndex4 = closestIndex3;
++                    closestIndex3 = closestIndex2;
++                    closestIndex2 = closestIndex1;
++                    closestIndex1 = index;
++                    distanceSqr4 = distanceSqr3;
++                    distanceSqr3 = distanceSqr2;
++                    distanceSqr2 = distanceSqr1;
++                    distanceSqr1 = newDistance;
++                } else if (distanceSqr2 >= newDistance) {
++                    closestIndex4 = closestIndex3;
++                    closestIndex3 = closestIndex2;
++                    closestIndex2 = index;
++                    distanceSqr4 = distanceSqr3;
++                    distanceSqr3 = distanceSqr2;
++                    distanceSqr2 = newDistance;
++                } else if (distanceSqr3 >= newDistance) {
++                    closestIndex4 = closestIndex3;
++                    closestIndex3 = index;
++                    distanceSqr4 = distanceSqr3;
++                    distanceSqr3 = newDistance;
++                } else if (distanceSqr4 >= newDistance) {
++                    closestIndex4 = index;
++                    distanceSqr4 = newDistance;
+                 }
+             }
++            // Canvas end - optimize aquifer generation
+ 
+             Aquifer.FluidStatus closestStatus1 = this.getAquiferStatus(closestIndex1);
+             double similarity12 = similarity(distanceSqr1, distanceSqr2);
+@@ -317,9 +_,10 @@
+                     return actualFluidState;
+                 }
+ 
+-                MutableDouble barrierNoiseValue = new MutableDouble(Double.NaN);
++                // Canvas start - optimize aquifer generation
++                this.canvas$barrierNoiseValue = Double.NaN;
+                 Aquifer.FluidStatus closestStatus2 = this.getAquiferStatus(closestIndex2);
+-                double barrier12 = similarity12 * this.calculatePressure(blockX, blockY, blockZ, barrierNoiseValue, closestStatus1, closestStatus2);
++                double barrier12 = similarity12 * this.calculatePressure(blockX, blockY, blockZ, closestStatus1, closestStatus2);
+                 if (density + barrier12 > 0.0) {
+                     this.shouldScheduleFluidUpdate = false;
+                     return NoiseColumn.SOLID;
+@@ -330,7 +_,7 @@
+                 if (similarity13 > 0.0) {
+                     double barrier13 = similarity12
+                         * similarity13
+-                        * this.calculatePressure(blockX, blockY, blockZ, barrierNoiseValue, closestStatus1, closestStatus3);
++                        * this.calculatePressure(blockX, blockY, blockZ, closestStatus1, closestStatus3);
+                     if (density + barrier13 > 0.0) {
+                         this.shouldScheduleFluidUpdate = false;
+                         return NoiseColumn.SOLID;
+@@ -341,12 +_,13 @@
+                 if (similarity23 > 0.0) {
+                     double barrier23 = similarity12
+                         * similarity23
+-                        * this.calculatePressure(blockX, blockY, blockZ, barrierNoiseValue, closestStatus2, closestStatus3);
++                        * this.calculatePressure(blockX, blockY, blockZ, closestStatus2, closestStatus3);
+                     if (density + barrier23 > 0.0) {
+                         this.shouldScheduleFluidUpdate = false;
+                         return NoiseColumn.SOLID;
+                     }
+                 }
++                // Canvas end - optimize aquifer generation
+ 
+                 boolean mayFlow12 = !closestStatus1.equals(closestStatus2);
+                 boolean mayFlow23 = similarity23 >= FLOWING_UPDATE_SIMULARITY && !closestStatus2.equals(closestStatus3);
+@@ -377,8 +_,7 @@
+             final int blockX,
+             final int blockY,
+             final int blockZ,
+-            final MutableDouble barrierNoiseValue,
+-            final Aquifer.FluidStatus statusClosest1,
++            final Aquifer.FluidStatus statusClosest1, // Canvas - optimize aquifer generation
+             final Aquifer.FluidStatus statusClosest2
+         ) {
+             BlockState type1 = statusClosest1.at(blockY);
+@@ -419,14 +_,16 @@
+                 double amplitude = 2.0;
+                 double noiseValue;
+                 if (!(gradient < -2.0) && !(gradient > 2.0)) {
+-                    double currentNoiseValue = barrierNoiseValue.doubleValue();
++                    // Canvas start - optimize aquifer generation
++                    double currentNoiseValue = this.canvas$barrierNoiseValue;
+                     if (Double.isNaN(currentNoiseValue)) {
+                         double barrierNoise = this.barrierNoise.sampleValue(blockX, blockY, blockZ);
+-                        barrierNoiseValue.setValue(barrierNoise);
++                        this.canvas$barrierNoiseValue = barrierNoise;
+                         noiseValue = barrierNoise;
+                     } else {
+                         noiseValue = currentNoiseValue;
+                     }
++                    // Canvas end - optimize aquifer generation
+                 } else {
+                     noiseValue = 0.0;
+                 }
