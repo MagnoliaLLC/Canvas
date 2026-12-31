@@ -1,16 +1,61 @@
 --- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
 +++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
-@@ -71,7 +_,7 @@
-         this.heightmaps = levelChunk.getHeightmaps()
-             .stream()
-             .filter(entryx -> ((Heightmap.Types)entryx.getKey()).sendToClient())
+@@ -68,30 +_,65 @@
+     }
+     public ClientboundLevelChunkPacketData(final LevelChunk levelChunk, final io.papermc.paper.antixray.ChunkPacketInfo<net.minecraft.world.level.block.state.BlockState> chunkPacketInfo) {
+         // Paper end - Anti-Xray - Add chunk packet info
+-        this.heightmaps = levelChunk.getHeightmaps()
+-            .stream()
+-            .filter(entryx -> ((Heightmap.Types)entryx.getKey()).sendToClient())
 -            .collect(Collectors.toMap(Entry::getKey, entryx -> (long[])((Heightmap)entryx.getValue()).getRawData().clone()));
-+            .collect(Collectors.toMap(Entry::getKey, entryx -> ((Heightmap)entryx.getValue()).getRawData())); // Canvas - reduce chunk memory - already a copy
-         this.buffer = new byte[calculateChunkSize(levelChunk)];
+-        this.buffer = new byte[calculateChunkSize(levelChunk)];
++        // Canvas start - write chunks once for everyone they are sent to
++        this.heightmaps = new EnumMap<>(Heightmap.Types.class);
++        for (final Entry<Heightmap.Types, Heightmap> entry : levelChunk.getHeightmaps()) {
++            if (entry.getKey().sendToClient()) {
++                this.heightmaps.put(entry.getKey(), entry.getValue().getRawData()); // Canvas - reduce chunk memory - already a copy
++            }
++        }
++        // Canvas end - write chunks once for everyone they are sent to
++        this.buffer = canvas$write(levelChunk, chunkPacketInfo); // Canvas - write chunks once for everyone they are sent to
          // Paper start - Anti-Xray - Add chunk packet info
          if (chunkPacketInfo != null) {
-@@ -81,17 +_,17 @@
+             chunkPacketInfo.setBuffer(this.buffer);
+         }
+-        extractChunkData(new FriendlyByteBuf(this.getWriteBuffer()), levelChunk, chunkPacketInfo);
++        // Canvas start - write chunks once for everyone they are sent to
          this.blockEntitiesData = new ArrayList<>();
++        this.canvas$readBlockEntities(levelChunk);
++    }
++
++    private static final ThreadLocal<ByteBuf> CANVAS$WRITTEN = ThreadLocal.withInitial(() -> Unpooled.buffer(1 << 16));
++
++    // finding out the size first looks up every palette entry twice
++    private static byte[] canvas$write(final LevelChunk chunk, final io.papermc.paper.antixray.@Nullable ChunkPacketInfo<net.minecraft.world.level.block.state.BlockState> chunkPacketInfo) {
++        final ByteBuf written = CANVAS$WRITTEN.get().clear();
++        final FriendlyByteBuf buffer = new FriendlyByteBuf(written);
++        final LevelChunkSection[] sections = chunk.getSections();
++        for (int index = 0; index < sections.length; ++index) {
++            sections[index].write(buffer, chunkPacketInfo, index);
++        }
++
++        final byte[] bytes = new byte[written.readableBytes()];
++        written.readBytes(bytes);
++        return bytes;
++    }
++
++    public ClientboundLevelChunkPacketData canvas$withBlockEntitiesOf(final LevelChunk levelChunk) {
++        if (this.blockEntitiesData.isEmpty() && levelChunk.canvas$getBlockEntitiesCount() == 0) {
++            return this;
++        }
++
++        final ClientboundLevelChunkPacketData data = new ClientboundLevelChunkPacketData(this.heightmaps, this.buffer, new ArrayList<>());
++        data.canvas$readBlockEntities(levelChunk);
++        return data;
++    }
++
++    private void canvas$readBlockEntities(final LevelChunk levelChunk) {
++        // Canvas end - write chunks once for everyone they are sent to
          int totalTileEntities = 0; // Paper - Handle oversized block entities in chunks
  
 -        for (Entry<BlockPos, BlockEntity> entry : levelChunk.getBlockEntities().entrySet()) {

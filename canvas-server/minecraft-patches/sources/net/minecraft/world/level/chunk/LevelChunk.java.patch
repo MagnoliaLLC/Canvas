@@ -109,6 +109,37 @@
              this.setBlockEntity(blockEntity);
          }
  
+@@ -242,7 +_,29 @@
+     @Override
+     public void markUnsaved() {
+         super.markUnsaved(); // Folia - region threading - unsavedListener is not really use
+-    }
++        CANVAS$CHANGES.getAndAdd(this, 1); // Canvas - write chunks once for everyone they are sent to
++    }
++
++    // Canvas start - write chunks once for everyone they are sent to
++    private static final java.lang.invoke.VarHandle CANVAS$CHANGES = ca.spottedleaf.concurrentutil.util.ConcurrentUtil.getVarHandle(LevelChunk.class, "canvas$changes", int.class);
++    private volatile int canvas$changes; // light changes on other threads
++
++    private int canvas$blockEntityChanges;
++
++    public int canvas$changes() {
++        return this.canvas$changes;
++    }
++
++    public int canvas$blockEntityChanges() {
++        return this.canvas$blockEntityChanges;
++    }
++
++    // what is in a block entity changes neither the blocks nor the light
++    public void canvas$markBlockEntityUnsaved() {
++        super.markUnsaved();
++        ++this.canvas$blockEntityChanges;
++    }
++    // Canvas end - write chunks once for everyone they are sent to
+ 
+     @Override
+     public TickContainerAccess<Block> getBlockTicks() {
 @@ -261,11 +_,41 @@
  
      @Override

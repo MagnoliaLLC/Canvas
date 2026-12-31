@@ -105,10 +105,10 @@ index 44371ce58da7ac6ef2ab50f7ccab7aa154876d32..c012009e7aed40350ed407389d21c3e3
                  type.addTo(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 396877d359622919720f74f78fe59cae56040cac..20e1f978ce6bd48c8a0c58d4828ebd08c80aae14 100644
+index cda883de048887364c2e97a875ef403a155076bf..96fea5b29b9b9ec4b9735e33b7bfebedb6366fc2 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -459,7 +459,37 @@ public final class RegionizedPlayerChunkLoader {
+@@ -469,7 +469,37 @@ public final class RegionizedPlayerChunkLoader {
          private boolean canGenerateChunks = true;
  
          private final ArrayDeque<ChunkHolderManager.TicketOperation<?, ?>> delayedTicketOps = new ArrayDeque<>();

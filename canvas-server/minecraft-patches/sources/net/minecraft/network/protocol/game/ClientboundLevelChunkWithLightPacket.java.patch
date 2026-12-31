@@ -1,0 +1,16 @@
+--- a/net/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket.java
+@@ -70,6 +_,13 @@
+         // Paper end - Anti-Xray - Modify blocks
+     }
+ 
++    // Canvas start - write chunks once for everyone they are sent to
++    public ClientboundLevelChunkWithLightPacket canvas$withBlockEntitiesOf(final LevelChunk levelChunk) {
++        final ClientboundLevelChunkPacketData data = this.chunkData.canvas$withBlockEntitiesOf(levelChunk);
++        return data == this.chunkData ? this : new ClientboundLevelChunkWithLightPacket(this.x, this.z, data, this.lightData);
++    }
++    // Canvas end - write chunks once for everyone they are sent to
++
+     @Override
+     public PacketType<ClientboundLevelChunkWithLightPacket> type() {
+         return GamePacketTypes.CLIENTBOUND_LEVEL_CHUNK_WITH_LIGHT;

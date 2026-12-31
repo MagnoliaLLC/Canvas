@@ -218,11 +218,10 @@
      }
  
      // Paper start - Option to prevent armor stands from doing entity lookups
-@@ -2059,6 +_,48 @@
-     public List<Entity> getPushableEntities(final Entity pusher, final AABB boundingBox) {
+@@ -2060,6 +_,48 @@
          return this.getEntities(pusher, boundingBox, EntitySelector.pushableBy(pusher));
      }
-+
+ 
 +    // Canvas start - optimize pushing
 +    public List<Entity> canvas$getPushableEntities(final Entity pusher, final AABB boundingBox, final int maxCramming, final int maxCollisions) {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread((ServerLevel)this, boundingBox, "Cannot getEntities asynchronously");
@@ -264,6 +263,16 @@
 +        return serverPlayers;
 +    }
 +    // Canvas end - only players push config
- 
++
      public abstract @Nullable Entity getEntity(int id);
+ 
+     public @Nullable Entity getEntity(final UUID uuid) {
+@@ -2078,7 +_,7 @@
+ 
+     public void blockEntityChanged(final BlockPos pos) {
+         if (this.hasChunkAt(pos)) {
+-            this.getChunkAt(pos).markUnsaved();
++            this.getChunkAt(pos).canvas$markBlockEntityUnsaved(); // Canvas - write chunks once for everyone they are sent to
+         }
+     }
  

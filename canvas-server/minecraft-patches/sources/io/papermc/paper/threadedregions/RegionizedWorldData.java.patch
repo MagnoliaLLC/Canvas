@@ -129,11 +129,12 @@
      public List<ItemEntity> captureDrops;
      // Paper start
      public int wakeupInactiveRemainingAnimals;
-@@ -449,11 +_,35 @@
+@@ -449,11 +_,36 @@
      public boolean shouldSignal = true;
      public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new HashMap<>(64, 0.25f);
      public final PathTypeCache pathTypesByPosCache = new PathTypeCache();
 -    public final List<LevelChunk> temporaryChunkTickList = new java.util.ArrayList<>();
++    public final io.canvasmc.canvas.network.SharedChunkPackets canvas$chunkPackets = new io.canvasmc.canvas.network.SharedChunkPackets(); // Canvas - write chunks once for everyone they are sent to
 +    public final List<LevelChunk> temporaryChunkTickList = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(); // Canvas - optimized collection
      public final Set<ChunkHolder> chunkHoldersToBroadcast = new ReferenceLinkedOpenHashSet<>();
 +    // Canvas start - batch light changes

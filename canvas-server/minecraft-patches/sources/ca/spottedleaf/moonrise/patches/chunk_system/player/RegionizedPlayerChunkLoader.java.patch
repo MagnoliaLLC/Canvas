@@ -32,7 +32,7 @@
          }
      }
  
-@@ -303,17 +_,61 @@
+@@ -303,18 +_,72 @@
          return false;
      }
  
@@ -67,6 +67,11 @@
          TickThread.ensureTickThread("Cannot tick player chunk loader async");
 +        final Settings settings = this.canvas$readSettings(); // Canvas - skip unchanged players in the chunk loader
          long currTime = System.nanoTime();
++        // Canvas start - write chunks once for everyone they are sent to
++        final io.canvasmc.canvas.network.SharedChunkPackets chunkPackets = this.world.getCurrentWorldData().canvas$chunkPackets;
++        chunkPackets.open();
++        try {
++        // Canvas end - write chunks once for everyone they are sent to
          for (final ServerPlayer player : new java.util.ArrayList<>(this.world.getLocalPlayers())) { // Folia - region threading
 +            // Canvas start - skip unchanged players in the chunk loader
 +            if (this.canvas$isSettled(player)) {
@@ -86,14 +91,21 @@
 +            // Canvas end - skip unchanged players in the chunk loader
              loader.update(); // can't invoke plugin logic
              loader.updateQueues(currTime);
+-        }
 +            // Canvas start - skip unchanged players in the chunk loader
 +            if (loader.removed || !loader.canvas$isIdle()) {
 +                player.canvas$loaderSettled = false;
 +            }
 +            // Canvas end - skip unchanged players in the chunk loader
-         }
++        }
++        // Canvas start - write chunks once for everyone they are sent to
++        } finally {
++            chunkPackets.close();
++        }
++        // Canvas end - write chunks once for everyone they are sent to
      }
  
+     public static final class PlayerChunkLoaderData {
 @@ -324,6 +_,7 @@
          private final Long idBoxed = Long.valueOf(this.id);
  
