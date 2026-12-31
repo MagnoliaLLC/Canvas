@@ -243,7 +243,8 @@ public final class WaypointAudience {
         final long[] atChunk = updates.followed();
         long anyAtBlock = 0L;
         long anyAtChunk = 0L;
-        for (int word = 0; word < this.atBlock.length; ++word) {
+        // the audience's own words may still be as many as those of a larger region it was in
+        for (int word = 0; word < anew.length; ++word) {
             long near = anew[word];
             for (long left = near; left != 0L; left &= left - 1L) {
                 final int viewer = (word << 6) + Long.numberOfTrailingZeros(left);
