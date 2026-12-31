@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/biome/CachedChunkBiomeResolver.java
++++ b/net/minecraft/world/level/biome/CachedChunkBiomeResolver.java
+@@ -30,7 +_,7 @@
+         this.minQuartZ = QuartPos.fromSection(chunk.getPos().z()) - 1;
+         this.ySize = chunk.getSectionsCount() * 4 + 2;
+         this.noiseBiomes = new Holder[6 * this.ySize * 6];
+-        this.fiddle = new double[6 * this.ySize * 6 * 3];
++        this.fiddle = io.canvasmc.canvas.world.chunk.GenerationBuffers.local().biomeFiddle(6 * this.ySize * 6 * 3); // Canvas - allocate less while choosing biomes - only one is used at a time
+         this.fill(noiseBiomeResolver, biomeZoomSeed);
+     }
+ 

@@ -1,0 +1,63 @@
+--- a/net/minecraft/world/level/biome/Climate.java
++++ b/net/minecraft/world/level/biome/Climate.java
+@@ -220,6 +_,14 @@
+             // Paper end - optimise chunk generation
+         }
+ 
++        // Canvas start - allocate less while choosing biomes
++        public T canvas$findValue(
++            final long temperature, final long humidity, final long continentalness, final long erosion, final long depth, final long weirdness
++        ) {
++            return this.index.canvas$findNearest(temperature, humidity, continentalness, erosion, depth, weirdness);
++        }
++        // Canvas end - allocate less while choosing biomes
++
+         @VisibleForTesting
+         public T findValueBruteForce(final Climate.TargetPoint target) {
+             Iterator<Pair<Climate.ParameterPoint, T>> iterator = this.values().iterator();
+@@ -320,18 +_,18 @@
+             }
+         }
+ 
+-        private static void toParameterArray(final Climate.TargetPoint target, final long[] params) {
+-            params[0] = target.temperature();
+-            params[1] = target.humidity();
+-            params[2] = target.continentalness();
+-            params[3] = target.erosion();
+-            params[4] = target.depth();
+-            params[5] = target.weirdness();
+-            params[6] = 0L;
+-        }
+-
+         @Override
+         public final T moonrise$findNearest(final Climate.TargetPoint target) {
++            // Canvas start - allocate less while choosing biomes
++            return this.canvas$findNearest(
++                target.temperature(), target.humidity(), target.continentalness(), target.erosion(), target.depth(), target.weirdness()
++            );
++        }
++
++        final T canvas$findNearest(
++            final long temperature, final long humidity, final long continentalness, final long erosion, final long depth, final long weirdness
++        ) {
++            // Canvas end - allocate less while choosing biomes
+             if (this.root == null) {
+                 return null;
+             }
+@@ -342,7 +_,15 @@
+ 
+             final ca.spottedleaf.moonrise.patches.chunk_gen.climate_rtree.RTreeLeafDistance<T> ret = this.lastReturned.get();
+             final long[] params = ret.parameterArray;
+-            toParameterArray(target, params);
++            // Canvas start - allocate less while choosing biomes
++            params[0] = temperature;
++            params[1] = humidity;
++            params[2] = continentalness;
++            params[3] = erosion;
++            params[4] = depth;
++            params[5] = weirdness;
++            params[6] = 0L;
++            // Canvas end - allocate less while choosing biomes
+             if (ret.leaf != null) {
+                 ret.distance = ret.leaf.distance(params);
+             }
