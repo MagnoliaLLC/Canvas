@@ -1,0 +1,76 @@
+--- a/net/minecraft/server/players/CachedUserNameToIdResolver.java
++++ b/net/minecraft/server/players/CachedUserNameToIdResolver.java
+@@ -51,6 +_,10 @@
+     protected final java.util.concurrent.locks.ReentrantLock stateLock = new java.util.concurrent.locks.ReentrantLock();
+     protected final java.util.concurrent.locks.ReentrantLock lookupLock = new java.util.concurrent.locks.ReentrantLock();
+     // Paper end - Fix GameProfileCache concurrency
++    // Canvas start - build the user cache file off the region threads
++    private final java.util.concurrent.locks.ReentrantLock canvas$writeLock = new java.util.concurrent.locks.ReentrantLock();
++    private final java.util.concurrent.atomic.AtomicBoolean canvas$saveQueued = new java.util.concurrent.atomic.AtomicBoolean();
++    // Canvas end - build the user cache file off the region threads
+ 
+     public CachedUserNameToIdResolver(final GameProfileRepository profileRepository, final File file) {
+         this.profileRepository = profileRepository;
+@@ -211,16 +_,33 @@
+     @Override
+     public void save(final boolean asyncSave) {
+         // Paper end - Perf: Async GameProfileCache saving
++        // Canvas start - build the user cache file off the region threads
++        if (asyncSave && !this.canvas$saveQueued.compareAndSet(false, true)) {
++            return; // the queued one hasn't read the profiles yet
++        }
++
++        Runnable save = () -> { // Paper - Perf: Async GameProfileCache saving
++        if (asyncSave) {
++            this.canvas$saveQueued.set(false);
++        }
++        this.canvas$writeLock.lock(); // whoever reads the profiles last writes them last
++        try {
++        // Canvas end - build the user cache file off the region threads
+         JsonArray entryList = new JsonArray();
+         DateFormat dateFormat = createDateFormat();
+         this.listTopMRUProfiles(io.papermc.paper.configuration.GlobalConfiguration.get().players.userCacheSize).forEach(entry -> entryList.add(writeGameProfile(entry, dateFormat))); // Spigot // Paper - Fix GameProfileCache concurrency
+         String toSave = this.gson.toJson(entryList);
+ 
+-        Runnable save = () -> { // Paper - Perf: Async GameProfileCache saving
++        // Canvas - build the user cache file off the region threads - moved up
+         try (Writer writer = Files.newWriter(this.file, StandardCharsets.UTF_8)) {
+             writer.write(toSave);
+         } catch (IOException var9) {
+         }
++        // Canvas start - build the user cache file off the region threads
++        } finally {
++            this.canvas$writeLock.unlock();
++        }
++        // Canvas end - build the user cache file off the region threads
+         // Paper start - Perf: Async GameProfileCache saving
+         };
+         if (asyncSave) {
+@@ -237,16 +_,18 @@
+     }
+ 
+     private List<CachedUserNameToIdResolver.GameProfileInfo> listTopMRUProfiles(final int limit) {
+-        try {
+-            this.stateLock.lock();
+-            return this.profilesByUUID.values()
+-                .stream()
+-                .sorted(Comparator.comparing(CachedUserNameToIdResolver.GameProfileInfo::lastAccess).reversed())
+-                .limit(limit)
+-                .toList();
+-        } finally {
+-            this.stateLock.unlock();
++        // Canvas start - build the user cache file off the region threads - the order is read once, so nobody waits for the sort
++        record Accessed(CachedUserNameToIdResolver.GameProfileInfo profile, long at) {
+         }
++
++        return this.profilesByUUID.values()
++            .stream()
++            .map(profile -> new Accessed(profile, profile.lastAccess()))
++            .sorted(Comparator.comparingLong(Accessed::at).reversed())
++            .limit(limit)
++            .map(Accessed::profile)
++            .toList();
++        // Canvas end - build the user cache file off the region threads
+     }
+     // Paper end - Fix GameProfileCache concurrency
+ 
