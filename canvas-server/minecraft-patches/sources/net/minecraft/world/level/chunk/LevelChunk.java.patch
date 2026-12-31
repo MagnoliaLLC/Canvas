@@ -66,7 +66,7 @@
  
          for (Heightmap.Types type : ChunkStatus.FULL.heightmapsAfter()) {
              this.heightmaps.put(type, new Heightmap(this, type));
-@@ -176,7 +_,42 @@
+@@ -176,7 +_,45 @@
          final boolean empty = ((Object)this instanceof EmptyLevelChunk);
          this.defaultBlockState = empty ? VOID_AIR_BLOCKSTATE : AIR_BLOCKSTATE;
          // Paper end - get block chunk optimisation
@@ -82,7 +82,11 @@
 +
 +    // Canvas start - optimize random tick
 +    public io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$getRandomTickSchedule() {
-+        // a section swapped in after the chunk was built, as world editors do, is attached here
++        return this.canvas$randomTickSchedule;
++    }
++
++    // a section swapped in after the chunk was built, as world editors do, is attached here
++    public void canvas$attachSwappedSections() {
 +        for (int i = 0; i < this.sections.length; ++i) {
 +            final LevelChunkSection section = this.sections[i];
 +            if (section != this.canvas$scheduledSections[i]) {
@@ -91,7 +95,6 @@
 +                this.canvas$countSectionChanges(i); // Canvas - only read blocks at rest again once they changed
 +            }
 +        }
-+        return this.canvas$randomTickSchedule;
 +    }
 +    // Canvas end - optimize random tick
 +    // Canvas start - only read blocks at rest again once they changed
