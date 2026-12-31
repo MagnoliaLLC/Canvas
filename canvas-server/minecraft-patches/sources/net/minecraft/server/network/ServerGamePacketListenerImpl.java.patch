@@ -80,7 +80,7 @@
              if (this.player.getLastActionTime() > 0L
                  && this.server.playerIdleTimeout() > 0
                  && Util.getMillis() - this.player.getLastActionTime() > TimeUnit.MINUTES.toMillis(this.server.playerIdleTimeout())
-@@ -1659,7 +_,27 @@
+@@ -1659,7 +_,29 @@
          }
      }
  
@@ -93,11 +93,13 @@
 +        this.player.canvas$holdsNearby = Mth.chessboardDistance(
 +            Mth.floor(this.player.getX()) >> 4, Mth.floor(this.player.getZ()) >> 4, Mth.floor(requestedX) >> 4, Mth.floor(requestedZ) >> 4
 +        ) <= 1;
++        final io.canvasmc.canvas.world.entities.ViewerSlots slots = this.player.canvas$viewerSlots;
 +        try {
 +            this.canvas$handlePlayerPositionChange(requestedX, requestedY, requestedZ, requestedYRot, requestedXRot, isOnGround, horizontalCollision);
 +        } finally {
 +            this.player.canvas$holdsNearby = false;
-+            if (this.player.canvas$nearbyOutdated && this.player.canvas$viewerSlots != null) {
++            // a plugin may have sent it to another region, which looks after it from then on
++            if (slots != null && this.player.canvas$viewerSlots == slots && this.player.canvas$nearbyOutdated) {
 +                this.player.level().moonrise$getNearbyPlayers().tickPlayer(this.player);
 +            }
 +        }
