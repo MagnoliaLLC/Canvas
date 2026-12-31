@@ -9,6 +9,16 @@
          LOGGER.info("Disconnecting {} for sending keepalive response ({}) without matching challenge!", this.playerProfile().name(), packet.getId());
          this.disconnectAsync(TIMEOUT_DISCONNECTION_MESSAGE, io.papermc.paper.connection.DisconnectionReason.TIMEOUT);
          // Paper end - improve keepalives
+@@ -325,6 +_,9 @@
+     private int sentNonFlushPacketCount = 0;
+ 
+     public void resumeFlushing() {
++        if (this.canvas$flushedBy != null && this.canvas$flushedBy == Thread.currentThread()) {
++            this.canvas$flushFor(this.canvas$flushedBy);
++        }
+         this.suspendFlushingOnServerThread = false;
+         this.canvas$flushSuspender = null; // Canvas - optimize flush calls with region threading
+         // this helps reduce flush calls when we have nothing to flush
 @@ -335,11 +_,47 @@
      }
      // Canvas end - optimize flush calls with region threading
@@ -58,6 +68,26 @@
          // CraftBukkit start
          if (packet == null) {
              return;
+@@ -351,17 +_,14 @@
+             this.close();
+         }
+ 
+-        // Canvas start - region threading
+-        boolean flush = !this.suspendFlushingOnServerThread || this.canvas$flushSuspender != Thread.currentThread();
+-        if (!flush) sentNonFlushPacketCount++;
+-        // Canvas end - region threading
++        final boolean flush = !this.canvas$flushesLater(); // Canvas - optimize flush calls with region threading
+ 
+         try {
+             // Canvas start - defer queue processing while flushing is suspended
+             // note: resumeFlushing flushes the queue
+ 
+             // we need to make sure that it's our own Connection class bc of NPC plugins
+-            if (this.connection.getClass() == net.minecraft.network.Connection.class) {
++            if (this.connection.getClass() == net.minecraft.network.Connection.class || this.connection.getClass() == net.minecraft.network.RateKickingConnection.class) { // Canvas - optimize flush calls with region threading
+                 this.connection.send(packet, listener, flush, !flush);
+             } else {
+                 this.connection.send(packet, listener, flush);
 @@ -377,6 +_,10 @@
          // Paper end - kick event causes
      }

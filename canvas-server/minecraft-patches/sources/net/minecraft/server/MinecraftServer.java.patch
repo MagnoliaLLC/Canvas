@@ -56,7 +56,16 @@
  
          // this.updateEffectiveRespawnData(); // Canvas - region threading - moved to global region tick - we don't need every damn region calling this...
  
-@@ -2017,7 +_,7 @@
+@@ -1901,6 +_,8 @@
+         // Folia end - region threading
+             player.connection.resumeFlushing();
+         }
++        // Canvas end - optimize flush calls with region threading
++        // Folia end - region threading
+ 
+         this.serverActivityMonitor.tick();
+     }
+@@ -2014,7 +_,7 @@
      }
  
      public String getServerModName() {

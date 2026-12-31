@@ -343,25 +343,42 @@ index 3adcc8c6d2365b9fd6efac15d5942b0c3bf34293..9d168e3e6c290d237266914fad5eeaa3
      @Override
      protected void encode(final ChannelHandlerContext ctx, final Packet<T> packet, final ByteBuf output) throws Exception {
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 2c152fe940f0669cb6825105aca050c41cc61427..14a0950839f373891dbecbdd23af1e96c78fc148 100644
+index e8de012dd814e636ecfed9caa54b0ea214ade7d1..b37e0a6e4670dbae18d5fb7f2b762282438aeb31 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1802,6 +1802,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
-         for (final ServerPlayer player : suspendedFlushes) {
-             player.connection.suspendFlushing();
-         }
+@@ -1798,10 +1798,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     protected void tickChildren(final BooleanSupplier haveTime, final io.papermc.paper.threadedregions.TickRegions.TickRegionData region, final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData) {
+         // this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing());
+         // this.server.getScheduler().mainThreadHeartbeat(); // CraftBukkit
+-        final List<ServerPlayer> suspendedFlushes = new java.util.ArrayList<>(regionizedWorldData.getLocalPlayers());
+-        for (final ServerPlayer player : suspendedFlushes) {
+-            player.connection.suspendFlushing();
+-        }
++        // Canvas start - optimize flush calls with region threading
++        final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner = (io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner)Thread.currentThread();
++        final boolean suspended = runner.canvas$suspendFlushing();
++        // Canvas end - optimize flush calls with region threading
 +        regionizedWorldData.getNearbyPlayers().canvas$broadcasts().open(this.getCompressionThreshold()); // Canvas - write broadcasts once
      // Folia end - region threading
          // Paper start - optimise Folia entity scheduler
          //((io.papermc.paper.threadedregions.scheduler.FoliaGlobalRegionScheduler)org.bukkit.Bukkit.getGlobalRegionScheduler()).tick(); // Folia - region threading - moved to global tick
-@@ -1897,6 +1898,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1897,12 +1898,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          // Folia & Canvas end - region threading
  
          // Folia start - region threading
+-        for (final ServerPlayer player : suspendedFlushes) {
+-            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
+-                continue;
+-            }
+-        // Folia end - region threading
+-            player.connection.resumeFlushing();
 +        regionizedWorldData.getNearbyPlayers().canvas$broadcasts().close(); // Canvas - write broadcasts once
-         for (final ServerPlayer player : suspendedFlushes) {
-             if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
-                 continue;
++        // Canvas start - optimize flush calls with region threading
++        if (suspended) {
++            runner.canvas$resumeFlushing();
+         }
+         // Canvas end - optimize flush calls with region threading
+         // Folia end - region threading
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
 index 4eae7240c9f299aea0e2975f51d132fa2032ecd9..7909135c438dd7c1075431f358180660401fbaca 100644
 --- a/net/minecraft/server/level/ChunkMap.java
@@ -447,27 +464,52 @@ index 4eae7240c9f299aea0e2975f51d132fa2032ecd9..7909135c438dd7c1075431f358180660
          public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
              for (ServerPlayerConnection connection : this.seenBy) {
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index c7f4cacde50418ce69f3ffb8d3fd9ec97d629e44..e6a12700c697c293e97f38730056feadfc03e741 100644
+index bf5518ddf686ef82aa5e86bc54c298671aa6c8ed..af585c1006788dd1a1bc8d50286f441ec0cd6244 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -356,6 +356,17 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -356,6 +356,42 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
      private int lastSentNonFlushPacketCount = 0;
      private int sentNonFlushPacketCount = 0;
  
-+    // Canvas start - write broadcasts once
++    // the region thread that flushes what this player is sent once it resumes flushing, only written by the player's own region
++    private io.papermc.paper.threadedregions.TickRegionScheduler.@Nullable TickThreadRunner canvas$flushedBy;
++
++    /**
++     * Gets if somebody flushes what the current thread sends this player now
++     *
++     * @return {@code true} if the send needs no flush, {@code false} otherwise
++     */
 +    public boolean canvas$flushesLater() {
-+        if (!this.suspendFlushingOnServerThread || this.canvas$flushSuspender != Thread.currentThread()) {
++        if (this.suspendFlushingOnServerThread && this.canvas$flushSuspender == Thread.currentThread()) {
++            ++this.sentNonFlushPacketCount;
++            return true;
++        }
++        if (!(Thread.currentThread() instanceof final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner) || !runner.canvas$suspendsFlushing()) {
++            return false;
++        }
++        if (this.canvas$flushedBy == runner) {
++            return true;
++        }
++        if (!(this instanceof final ServerGamePacketListenerImpl listener) || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(listener.player)) {
 +            return false;
 +        }
 +
-+        ++this.sentNonFlushPacketCount;
++        this.canvas$flushedBy = runner;
++        runner.canvas$flushLater(this);
 +        return true;
 +    }
-+    // Canvas end - write broadcasts once
++
++    public void canvas$flushFor(final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner runner) {
++        // a player that left the region since was flushed then
++        if (this.canvas$flushedBy == runner) {
++            this.canvas$flushedBy = null;
++            this.connection.flushChannel();
++        }
++    }
 +
      public void resumeFlushing() {
-         this.suspendFlushingOnServerThread = false;
-         this.canvas$flushSuspender = null; // Canvas - optimize flush calls with region threading
+         if (this.canvas$flushedBy != null && this.canvas$flushedBy == Thread.currentThread()) {
+             this.canvas$flushFor(this.canvas$flushedBy);
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
 index 79b92e693429f629b5b5e0f0f47f6ab756ab2a51..b3eeb77a75db269e463d57f0dbb256fc653068e8 100644
 --- a/net/minecraft/server/players/PlayerList.java

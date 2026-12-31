@@ -31,12 +31,53 @@
          if (region != null) {
              tickThreadRunner.currentTickingWorldRegionizedData = region.regioniser.world.worldRegionData.get();
          } else {
-@@ -374,6 +_,40 @@
+@@ -374,6 +_,81 @@
          public ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> currentTickingRegion;
          public RegionizedWorldData currentTickingWorldRegionizedData;
          public SchedulableTick currentTickingTask;
 +        public boolean canvas$holdingSends; // Canvas - coalesce tracker sends
 +        public final java.util.List<net.minecraft.network.Connection> canvas$heldConnections = new java.util.ArrayList<>(); // Canvas - coalesce tracker sends
++        // Canvas start - optimize flush calls with region threading - one switch for every player of the region
++        private boolean canvas$suspendsFlushing;
++        private final java.util.List<net.minecraft.server.network.ServerCommonPacketListenerImpl> canvas$unflushed = new java.util.ArrayList<>();
++
++        /**
++         * Leaves what the region's players are sent unflushed from now on
++         *
++         * @return {@code true} if it is this caller's to {@link #canvas$resumeFlushing end}, {@code false} if it was so already
++         */
++        public boolean canvas$suspendFlushing() {
++            if (this.canvas$suspendsFlushing) {
++                return false;
++            }
++
++            this.canvas$suspendsFlushing = true;
++            return true;
++        }
++
++        public boolean canvas$suspendsFlushing() {
++            return this.canvas$suspendsFlushing;
++        }
++
++        public void canvas$flushLater(final net.minecraft.server.network.ServerCommonPacketListenerImpl listener) {
++            this.canvas$unflushed.add(listener);
++        }
++
++        /**
++         * Flushes for everyone who was sent something since it was suspended
++         */
++        public void canvas$resumeFlushing() {
++            this.canvas$suspendsFlushing = false;
++            try {
++                for (int index = 0, size = this.canvas$unflushed.size(); index < size; ++index) {
++                    this.canvas$unflushed.get(index).canvas$flushFor(this);
++                }
++            } finally {
++                this.canvas$unflushed.clear();
++            }
++        }
++        // Canvas end - optimize flush calls with region threading
++
 +        public net.minecraft.server.level.ServerChunkCache canvas$lastChunkSource; // Canvas - reduce chunk lookups
 +        public long canvas$lastChunkPos; // Canvas - reduce chunk lookups
 +        public net.minecraft.world.level.chunk.LevelChunk canvas$lastChunk; // Canvas - reduce chunk lookups
