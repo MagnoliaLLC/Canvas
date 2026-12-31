@@ -1,5 +1,23 @@
 --- a/net/minecraft/world/ticks/LevelTicks.java
 +++ b/net/minecraft/world/ticks/LevelTicks.java
+@@ -173,7 +_,7 @@
+             Entry entry = it.next();
+             long chunkPos = entry.getLongKey();
+             long nextTick = entry.getLongValue();
+-            if (nextTick <= currentTick) {
++            if (nextTick <= currentTick && this.tickCheck.test(chunkPos)) { // Canvas - skip queues of chunks that don't tick
+                 LevelChunkTicks<T> candidateContainer = this.allContainers.get(chunkPos);
+                 if (candidateContainer == null) {
+                     it.remove();
+@@ -183,7 +_,7 @@
+                         it.remove();
+                     } else if (scheduledTick.triggerTick() > currentTick) {
+                         entry.setValue(scheduledTick.triggerTick());
+-                    } else if (this.tickCheck.test(chunkPos)) {
++                    } else { // Canvas - skip queues of chunks that don't tick
+                         it.remove();
+                         this.containersToTick.add(candidateContainer);
+                     }
 @@ -261,7 +_,7 @@
      }
  
