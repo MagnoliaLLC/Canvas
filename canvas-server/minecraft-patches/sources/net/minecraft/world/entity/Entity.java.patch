@@ -1347,6 +1347,37 @@
          if (level instanceof ServerLevel serverLevel) {
              RandomSource random = level.getRandom();
  
+@@ -4158,7 +_,7 @@
+ 
+         for (Direction direction : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.UP}) {
+             neighborPos.setWithOffset(pos, direction);
+-            if (!this.level().getBlockState(neighborPos).isCollisionShapeFullBlock(this.level(), neighborPos)) {
++            if (!this.canvas$isFullBlock(neighborPos)) { // Canvas - optimize entities in blocks
+                 double d = delta.get(direction.getAxis());
+                 double orientedDelta = direction.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1.0 - d : d;
+                 if (orientedDelta < closest) {
+@@ -4180,6 +_,21 @@
+         }
+     }
+ 
++    // Canvas start - optimize entities in blocks - the shapes its section keeps mostly tell it
++    private boolean canvas$isFullBlock(final BlockPos pos) {
++        final net.minecraft.world.level.chunk.LevelChunk chunk = this.level.getChunkIfLoaded(pos);
++        if (chunk != null && !this.level.isOutsideBuildHeight(pos.getY())) {
++            final io.canvasmc.canvas.world.chunk.SectionShapes shapes = chunk.getSection(chunk.getSectionIndex(pos.getY())).canvas$shapesForMove();
++            final int shape = shapes == null ? io.canvasmc.canvas.world.chunk.SectionShapes.OTHER : shapes.at(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
++            if (shape != io.canvasmc.canvas.world.chunk.SectionShapes.OTHER) {
++                return shape == io.canvasmc.canvas.world.chunk.SectionShapes.CUBE;
++            }
++        }
++
++        return this.level.getBlockState(pos).isCollisionShapeFullBlock(this.level, pos);
++    }
++    // Canvas end - optimize entities in blocks
++
+     public void makeStuckInBlock(final BlockState blockState, final Vec3 speedMultiplier) {
+         this.resetFallDistance();
+         this.stuckSpeedMultiplier = speedMultiplier;
 @@ -4371,9 +_,15 @@
                      queue.add(passenger);
                      newPassengers.add(passenger.root);

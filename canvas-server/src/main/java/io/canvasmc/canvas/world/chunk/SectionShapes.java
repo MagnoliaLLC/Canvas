@@ -28,6 +28,8 @@ public final class SectionShapes {
     private final long[] rows = new long[16 << 3];
     // four rows of blocks along the X axis each, with a bit for each block that is open
     private final long[] open = new long[16 << 2];
+    // the same with a bit for each that is air
+    private final long[] air = new long[16 << 2];
     private int changes;
 
     private SectionShapes(final PalettedContainer<BlockState> blocks) {
@@ -39,13 +41,16 @@ public final class SectionShapes {
         for (int row = 0; row < 16 * 16; ++row) {
             long shapes = 0L;
             long open = 0L;
+            long air = 0L;
             for (int x = 0; x < 16; ++x) {
                 final BlockState state = palette.valueFor(storage.get(row << 4 | x));
                 shapes |= (long) state.canvas$shape() << (x << 1);
                 open |= (isOpen(state) ? 1L : 0L) << x;
+                air |= (state.isAir() ? 1L : 0L) << x;
             }
             this.rows[row >> 1] |= shapes << ((row & 1) << 5);
             this.open[row >> 2] |= open << ((row & 3) << 4);
+            this.air[row >> 2] |= air << ((row & 3) << 4);
         }
     }
 
@@ -87,6 +92,7 @@ public final class SectionShapes {
         this.rows[row] = this.rows[row] & ~(3L << shift) | (long) state.canvas$shape() << shift;
         final int place = (z & 3) << 4 | x;
         this.open[y << 2 | z >> 2] = this.open[y << 2 | z >> 2] & ~(1L << place) | (isOpen(state) ? 1L : 0L) << place;
+        this.air[y << 2 | z >> 2] = this.air[y << 2 | z >> 2] & ~(1L << place) | (state.isAir() ? 1L : 0L) << place;
         ++this.changes;
     }
 
@@ -114,10 +120,36 @@ public final class SectionShapes {
      * @return {@code true} if all of them are that open, {@code false} otherwise
      */
     public boolean areOpen(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        return areAll(this.open, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * Gets if some blocks are nothing but air, which makes them open as well
+     *
+     * @param minX
+     *     the lowest X coordinate of the blocks in the section
+     * @param minY
+     *     the lowest Y coordinate of the blocks in the section
+     * @param minZ
+     *     the lowest Z coordinate of the blocks in the section
+     * @param maxX
+     *     the highest X coordinate of the blocks in the section
+     * @param maxY
+     *     the highest Y coordinate of the blocks in the section
+     * @param maxZ
+     *     the highest Z coordinate of the blocks in the section
+     *
+     * @return {@code true} if all of them are air, {@code false} otherwise
+     */
+    public boolean areAir(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        return areAll(this.air, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private static boolean areAll(final long[] bits, final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
         final long wanted = (1L << maxX + 1) - (1L << minX);
         for (int y = minY; y <= maxY; ++y) {
             for (int z = minZ; z <= maxZ; ++z) {
-                if ((this.open[y << 2 | z >> 2] >>> ((z & 3) << 4) & wanted) != wanted) {
+                if ((bits[y << 2 | z >> 2] >>> ((z & 3) << 4) & wanted) != wanted) {
                     return false;
                 }
             }
@@ -185,6 +217,22 @@ public final class SectionShapes {
         }
 
         return false;
+    }
+
+    /**
+     * Gets the shape of a block
+     *
+     * @param x
+     *     the X coordinate of the block in the section
+     * @param y
+     *     the Y coordinate of the block in the section
+     * @param z
+     *     the Z coordinate of the block in the section
+     *
+     * @return its shape
+     */
+    public int at(final int x, final int y, final int z) {
+        return (int) (this.rows[y << 3 | z >> 1] >>> ((z & 1) << 5 | x << 1)) & 3;
     }
 
     /**
