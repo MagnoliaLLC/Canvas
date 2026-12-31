@@ -81,6 +81,7 @@ public class OpenSpaceTest {
             final int maxX = minX + random.nextInt(4);
             final int maxY = minY + random.nextInt(4);
             final int maxZ = minZ + random.nextInt(4);
+            boolean filled = false;
             boolean affected = false;
             boolean hindered = false;
             boolean mayReachIn = false;
@@ -90,6 +91,7 @@ public class OpenSpaceTest {
                         final BlockState state = this.at(x, y, z);
                         final boolean solid = !state.moonrise$emptyContextCollisionShape() && !state.is(Blocks.WATER);
                         if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
+                            filled |= !state.isAir();
                             affected |= solid || !state.canvas$noInsideEffect;
                             hindered |= solid;
                         }
@@ -102,7 +104,9 @@ public class OpenSpaceTest {
             final int found = OpenSpace.look(this.level, minX, minY, minZ, maxX, maxY, maxZ);
             final boolean unaffected = (found & OpenSpace.UNAFFECTED) != 0;
             final boolean unhindered = (found & OpenSpace.UNHINDERED) != 0;
+            final boolean empty = (found & OpenSpace.EMPTY) != 0;
             assertEquals(!affected, unaffected);
+            assertEquals(!filled, empty);
             assertFalse(hindered && unhindered);
             assertTrue(hindered || mayReachIn || unhindered);
         }
@@ -111,7 +115,7 @@ public class OpenSpaceTest {
     @Test
     public void isNotOpenNextToAChunkThatIsNotLoaded() {
         this.build(new Random(1L), 0);
-        assertEquals(OpenSpace.UNAFFECTED | OpenSpace.UNHINDERED, OpenSpace.look(this.level, -15, 0, -15, 14, 3, 14));
+        assertEquals(OpenSpace.UNAFFECTED | OpenSpace.UNHINDERED | OpenSpace.EMPTY, OpenSpace.look(this.level, -15, 0, -15, 14, 3, 14));
         assertEquals(OpenSpace.NONE, OpenSpace.look(this.level, -16, 0, -15, 14, 3, 14));
     }
 }

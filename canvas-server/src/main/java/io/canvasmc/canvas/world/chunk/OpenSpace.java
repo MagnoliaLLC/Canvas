@@ -17,6 +17,8 @@ public final class OpenSpace {
     public static final int UNAFFECTED = 1;
     /** Nothing in them or next to them is collided with there, except by those who stand on fluids */
     public static final int UNHINDERED = 2;
+    /** They are nothing but air */
+    public static final int EMPTY = 4;
 
     private OpenSpace() {
     }
@@ -39,10 +41,10 @@ public final class OpenSpace {
      * @param maxZ
      *     the highest Z coordinate of the blocks
      *
-     * @return {@link #UNAFFECTED} and {@link #UNHINDERED} as far as they apply, otherwise {@link #NONE}
+     * @return {@link #UNAFFECTED}, {@link #UNHINDERED} and {@link #EMPTY} as far as they apply, otherwise {@link #NONE}
      */
     public static int look(final Level level, final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
-        int found = UNAFFECTED | UNHINDERED;
+        int found = UNAFFECTED | UNHINDERED | EMPTY;
         // the blocks next to them may be in more sections than they are
         for (int chunkZ = minZ - 1 >> 4; chunkZ <= maxZ + 1 >> 4; ++chunkZ) {
             for (int chunkX = minX - 1 >> 4; chunkX <= maxX + 1 >> 4; ++chunkX) {
@@ -75,10 +77,13 @@ public final class OpenSpace {
                     final int highX = Math.min(maxX - x, 15);
                     final int highY = Math.min(maxY - y, 15);
                     final int highZ = Math.min(maxZ - z, 15);
-                    if (!onlyNextToThem && !shapes.areOpen(lowX, lowY, lowZ, highX, highY, highZ)) {
-                        found &= ~UNAFFECTED;
-                        if (shapes.haveSolid(lowX, lowY, lowZ, highX, highY, highZ)) {
-                            return NONE;
+                    if (!onlyNextToThem && !shapes.areAir(lowX, lowY, lowZ, highX, highY, highZ)) {
+                        found &= ~EMPTY;
+                        if (!shapes.areOpen(lowX, lowY, lowZ, highX, highY, highZ)) {
+                            found &= ~UNAFFECTED;
+                            if (shapes.haveSolid(lowX, lowY, lowZ, highX, highY, highZ)) {
+                                return NONE;
+                            }
                         }
                     }
                     if (mayReachOut && shapes.haveOther(

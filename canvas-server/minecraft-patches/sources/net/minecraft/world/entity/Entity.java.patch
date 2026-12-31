@@ -589,7 +589,7 @@
 +        }
 +        final boolean airOnly = OVERRIDES_ON_INSIDE_BLOCK.get(this.getClass());
 +        // Canvas start - optimize entities in open space
-+        if (!airOnly && this.canvas$isKnownOpen(io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED, x0, y0, z0, x1, y1, z1)) {
++        if (this.canvas$isKnownOpen(airOnly ? io.canvasmc.canvas.world.chunk.OpenSpace.EMPTY : io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED, x0, y0, z0, x1, y1, z1)) {
 +            return true;
 +        }
 +        // Canvas end - optimize entities in open space
