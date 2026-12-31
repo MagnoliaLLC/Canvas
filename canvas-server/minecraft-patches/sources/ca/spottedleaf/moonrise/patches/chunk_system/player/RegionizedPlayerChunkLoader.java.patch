@@ -216,9 +216,15 @@
              }
          };
          private final SingleUserAreaMap<PlayerChunkLoaderData> tickMap = new SingleUserAreaMap<>(this) {
-@@ -522,9 +_,7 @@
-                         PLAYER_TICKET, TICK_TICKET_LEVEL, parameter.idBoxed
-                 ));
+@@ -516,15 +_,8 @@
+ 
+                 // Since we are possibly downgrading the ticket level, we add the delayed unload ticket so that
+                 // the level is kept for a short period of time
+-                parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addAndRemove(
+-                        chunk,
+-                        PLAYER_TICKET_DELAYED, TICK_TICKET_LEVEL, parameter.idBoxed,
+-                        PLAYER_TICKET, TICK_TICKET_LEVEL, parameter.idBoxed
+-                ));
                  // keep chunk at new generated level
 -                parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addOp(
 -                        chunk, PLAYER_TICKET, GENERATED_TICKET_LEVEL, parameter.idBoxed
@@ -351,6 +357,19 @@
                      chunks.add(chunk);
                      this.loadingQueue.enqueue(chunk);
                  }
+@@ -730,6 +_,12 @@
+                     final long queuedLoadChunk = chunks.getLong(i);
+                     final int queuedChunkX = CoordinateUtils.getChunkX(queuedLoadChunk);
+                     final int queuedChunkZ = CoordinateUtils.getChunkZ(queuedLoadChunk);
++                    // Canvas start - skip unchanged players in the chunk loader
++                    if (((ChunkSystemLevel)this.world).moonrise$getAnyChunkIfLoaded(queuedChunkX, queuedChunkZ) != null) {
++                        // someone else had it loaded
++                        continue;
++                    }
++                    // Canvas end - skip unchanged players in the chunk loader
+                     ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().scheduleChunkLoad(
+                         queuedChunkX, queuedChunkZ, ChunkStatus.EMPTY, false, Priority.NORMAL, null
+                     );
 @@ -754,6 +_,7 @@
                  this.generatingQueue.dequeueLong();
  

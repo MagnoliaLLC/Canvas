@@ -5,7 +5,7 @@ Subject: [PATCH] Extended View Distance
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16fc405a8d7 100644
+index f6798a1144c6bfb03cd3fafd066cdaabd5a59e04..6d6779859074bdfd0c9d4d4ed5f1d78e178acc37 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -79,7 +79,13 @@ public final class RegionizedPlayerChunkLoader {
@@ -234,19 +234,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
              // Paper start - PlayerChunkUnloadEvent
              if (io.papermc.paper.event.packet.PlayerChunkUnloadEvent.getHandlerList().getRegisteredListeners().length > 0) {
                  new io.papermc.paper.event.packet.PlayerChunkUnloadEvent(player.getBukkitEntity().getWorld().getChunkAt(new ChunkPos(chunkX, chunkZ).longKey()), player.getBukkitEntity()).callEvent();
-@@ -581,11 +676,6 @@ public final class RegionizedPlayerChunkLoader {
- 
-                 // Since we are possibly downgrading the ticket level, we add the delayed unload ticket so that
-                 // the level is kept for a short period of time
--                parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addAndRemove(
--                        chunk,
--                        PLAYER_TICKET_DELAYED, TICK_TICKET_LEVEL, parameter.idBoxed,
--                        PLAYER_TICKET, TICK_TICKET_LEVEL, parameter.idBoxed
--                ));
-                 // keep chunk at new generated level
-                 parameter.canvas$holdChanges.add(chunk, io.canvasmc.canvas.world.chunk.HeldChunks.TICKED, io.canvasmc.canvas.world.chunk.HeldChunks.GENERATED); // Canvas - share chunk tickets between players
-             }
-@@ -617,6 +707,26 @@ public final class RegionizedPlayerChunkLoader {
+@@ -612,6 +707,26 @@ public final class RegionizedPlayerChunkLoader {
              );
          }
  
@@ -273,7 +261,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
          private Packet<?> updateClientChunkRadius(final int radius) {
              this.lastSentChunkRadius = radius;
              return new ClientboundSetChunkCacheRadiusPacket(radius);
-@@ -693,6 +803,12 @@ public final class RegionizedPlayerChunkLoader {
+@@ -688,6 +803,12 @@ public final class RegionizedPlayerChunkLoader {
              return wantChunkSent(this.lastChunkX, this.lastChunkZ, chunkX, chunkZ, this.lastSendDistance);
          }
  
@@ -286,7 +274,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
          private boolean wantChunkTicked(final int chunkX, final int chunkZ) {
              final int dx = this.lastChunkX - chunkX;
              final int dz = this.lastChunkZ - chunkZ;
-@@ -958,10 +1074,20 @@ public final class RegionizedPlayerChunkLoader {
+@@ -959,10 +1080,20 @@ public final class RegionizedPlayerChunkLoader {
              // Canvas end - skip unchanged players in the chunk loader
              // Canvas end - chunk send backpressure
              // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
@@ -308,7 +296,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
                  final LevelChunk chunk = ((ChunkSystemLevel)this.world).moonrise$getFullChunkIfLoaded(pendingSendX, pendingSendZ);
                  if ((awaitsGenerated = !this.areNeighboursGenerated(pendingSendX, pendingSendZ, 1)) || !TickThread.isTickThreadFor(this.world, pendingSendX, pendingSendZ)) {
                      // nothing to do
-@@ -986,6 +1112,110 @@ public final class RegionizedPlayerChunkLoader {
+@@ -987,6 +1118,110 @@ public final class RegionizedPlayerChunkLoader {
                  }
              }
  
@@ -419,7 +407,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
              this.flushDelayedTicketOps();
          }
  
-@@ -1008,13 +1238,14 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1009,13 +1244,14 @@ public final class RegionizedPlayerChunkLoader {
              // send view cannot be greater-than load view
              final int clientViewDistance = getClientViewDistance(this.player);
              final int sendViewDistance = getSendViewDistance(loadViewDistance, clientViewDistance, playerDistances.sendViewDistance, worldDistances.sendViewDistance);
@@ -436,7 +424,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
              this.loadTicketCleanup.add(chunkX, chunkZ, loadViewDistance + 1);
              this.tickMap.add(chunkX, chunkZ, tickViewDistance);
  
-@@ -1095,6 +1326,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1096,6 +1332,7 @@ public final class RegionizedPlayerChunkLoader {
              // send view cannot be greater-than load view
              final int clientViewDistance = getClientViewDistance(this.player);
              final int sendViewDistance = getSendViewDistance(loadViewDistance, clientViewDistance, playerDistances.sendViewDistance, worldDistances.sendViewDistance);
@@ -444,7 +432,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
  
              final ChunkPos playerPos = this.player.chunkPosition();
              final boolean canGenerateChunks = this.canPlayerGenerateChunks();
-@@ -1109,6 +1341,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1110,6 +1347,7 @@ public final class RegionizedPlayerChunkLoader {
                  sendViewDistance == this.lastSendDistance
                      && loadViewDistance == this.lastLoadDistance
                      && tickViewDistance == this.lastTickDistance
@@ -452,7 +440,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
  
                      // has our chunk stayed the same?
                      && prevChunkX == currentChunkX
-@@ -1127,11 +1360,11 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1128,11 +1366,11 @@ public final class RegionizedPlayerChunkLoader {
              final boolean oldAreaDone = sendViewDistance == this.lastSendDistance && loadViewDistance == this.lastLoadDistance
                  && tickViewDistance == this.lastTickDistance && vvDistance == this.lastVVDistance && vvDistance <= sendViewDistance
                  && canGenerateChunks && this.canGenerateChunks && this.fakeChunks.isEmpty() && this.canvas$isIdle();
@@ -466,7 +454,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
              this.loadTicketCleanup.update(currentChunkX, currentChunkZ, loadViewDistance + 1);
              this.tickMap.update(currentChunkX, currentChunkZ, tickViewDistance);
              this.chunkTicketStage.move(currentChunkX, currentChunkZ, loadViewDistance + 1); // Canvas - keep a player's chunk stages in an array - after what is given up is removed
-@@ -1141,8 +1374,10 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1142,8 +1380,10 @@ public final class RegionizedPlayerChunkLoader {
  
              // update VDs for client
              // this should be after the distance map updates, as they will send unload packets
@@ -479,7 +467,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
              }
              if (this.lastSentSimulationDistance != tickViewDistance) {
                  this.player.connection.send(this.updateClientSimulationDistance(tickViewDistance));
-@@ -1154,16 +1389,24 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1155,16 +1395,24 @@ public final class RegionizedPlayerChunkLoader {
              this.genQueue.clear();
              this.loadingQueue.clear();
              this.loadQueue.clear();
@@ -505,7 +493,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
              // the iteration order is by increasing manhattan distance - so, we do NOT need to
              // sort anything in the queue!
              for (final long deltaChunk : toIterate) {
-@@ -1174,15 +1417,39 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1175,15 +1423,39 @@ public final class RegionizedPlayerChunkLoader {
                  final long chunk = CoordinateUtils.getChunkKey(chunkX, chunkZ);
                  final int squareDistance = Math.max(Math.abs(dx), Math.abs(dz));
                  //final int manhattanDistance = Math.abs(dx) + Math.abs(dz);
@@ -550,7 +538,7 @@ index 858fbd6be39ffd309dc5cb677760e4500e1e13aa..58f5a26de6e11c70bc14b3fe6254e16f
                  }
  
                  final byte stage = this.chunkTicketStage.get(chunk);
-@@ -1256,6 +1523,8 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1257,6 +1529,8 @@ public final class RegionizedPlayerChunkLoader {
              this.genQueue.clear();
              this.loadingQueue.clear();
              this.loadQueue.clear();
