@@ -121,7 +121,7 @@
          final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
          final CollisionContext collisionShape = new LazyEntityCollisionContext(entity);
          final boolean useEntityCollisionShape = LazyEntityCollisionContext.useEntityCollisionShape(world, entity);
-@@ -2005,11 +_,27 @@
+@@ -2005,11 +_,25 @@
                      final int minYIterate = currChunkY == minChunkY ? (minBlockY & 15) + sectionAdjust : 0;
                      final int maxYIterate = currChunkY == maxChunkY ? (maxBlockY & 15) - sectionAdjust : 15;
  
@@ -130,8 +130,6 @@
 +                        continue;
 +                    }
 +
-+                    final PalettedContainer.Data<BlockState> blocksData = blocks.data;
-+                    final net.minecraft.util.BitStorage blocksStorage = blocksData.storage();
 +                    // Canvas end - optimize collisions
 +                    final io.canvasmc.canvas.world.chunk.SectionShapes shapes = section.canvas$shapesForMove(); // Canvas - optimize collisions - tell the shapes of blocks without reading them
 +
@@ -150,11 +148,10 @@
                                  final int localBlockIndex = (currX) | (currZ << 4) | ((currY) << 8);
                                  final int blockX = currX | (currChunkX << 4);
  
-@@ -2020,13 +_,35 @@
+@@ -2020,6 +_,23 @@
                                      continue;
                                  }
  
--                                final BlockState blockData = blocks.get(localBlockIndex);
 +                                // Canvas start - optimize collisions - tell the shapes of blocks without reading them
 +                                if (shape == io.canvasmc.canvas.world.chunk.SectionShapes.CUBE && !useEntityCollisionShape && predicate == null) {
 +                                    if (edgeCount != 0 || !aabb.intersects(blockX, blockY, blockZ, blockX + 1.0, blockY + 1.0, blockZ + 1.0)) {
@@ -172,10 +169,10 @@
 +                                }
 +                                // Canvas end - optimize collisions - tell the shapes of blocks without reading them
 +
-+                                final BlockState blockData = PalettedContainer.readPalette(blocksData, blocksStorage.get(localBlockIndex)); // Canvas - optimize collisions
+                                 final BlockState blockData = blocks.get(localBlockIndex);
  
                                  if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape()) {
-                                     continue;
+@@ -2027,6 +_,11 @@
                                  }
  
                                  VoxelShape blockCollision = ((CollisionBlockState)blockData).moonrise$getConstantContextCollisionShape();
