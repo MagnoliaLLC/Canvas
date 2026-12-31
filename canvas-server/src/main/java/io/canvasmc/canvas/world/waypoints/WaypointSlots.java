@@ -156,7 +156,12 @@ public final class WaypointSlots {
 
     private void changed(final int slot, final boolean anew) {
         final long change = this.nextChange.getAndIncrement();
-        this.changes.setRelease((int) (change & CHANGES - 1), change << 32 | (long) slot << 1 | (anew ? 1L : 0L));
+        this.changes.accumulateAndGet((int) (change & CHANGES - 1), change << 32 | (long) slot << 1 | (anew ? 1L : 0L), WaypointSlots::later);
+    }
+
+    // a thread may be held up for so long that others were all the way round and wrote over it already
+    static long later(final long written, final long change) {
+        return (int) (written >>> 32) - (int) (change >>> 32) > 0 ? written : change;
     }
 
     boolean holds(final int slot, final LivingEntity transmitter) {
