@@ -1,0 +1,16 @@
+--- a/net/minecraft/server/players/ServerOpList.java
++++ b/net/minecraft/server/players/ServerOpList.java
+@@ -15,6 +_,13 @@
+         return new ServerOpListEntry(object);
+     }
+ 
++    // Canvas start - optimize operator checks
++    public boolean canvas$contains(final net.minecraft.server.level.ServerPlayer player) {
++        // operators never expire, and a player's profile is what its uuid comes from
++        return this.canvas$containsKey(player.getStringUUID());
++    }
++    // Canvas end - optimize operator checks
++
+     @Override
+     public String[] getUserList() {
+         return this.getEntries().stream().map(StoredUserEntry::getUser).filter(Objects::nonNull).map(NameAndId::name).toArray(String[]::new);

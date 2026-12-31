@@ -1,5 +1,14 @@
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -349,7 +_,7 @@
+ 
+     @Override
+     public boolean isOp() {
+-        return this.server.getHandle().isOp(this.getHandle().nameAndId());
++        return this.server.getHandle().canvas$isOp(this.getHandle()); // Canvas - optimize operator checks
+     }
+ 
+     @Override
 @@ -1965,7 +_,7 @@
  
      // Canvas start - fix folia visibility api
@@ -70,20 +79,32 @@
          this.invertedVisibilityEntities.remove(entity.getUUID());
      }
  
-@@ -2206,8 +_,14 @@
+@@ -2206,9 +_,25 @@
  
      @Override
      public boolean canSee(org.bukkit.entity.Entity entity) {
 -        return this.equals(entity) || entity.isVisibleByDefault() ^ this.invertedVisibilityEntities.containsKey(entity.getUniqueId()); // SPIGOT-7312: Can always see self
 -    }
+-
 +        return this.equals(entity) || this.invertedVisibilityEntities.canSee(entity.getUniqueId(), entity.isVisibleByDefault()); // SPIGOT-7312: Can always see self // Leaf - optimize canSee checks // Canvas - fix folia visibility api
 +    }
 +    // Leaf start - optimize canSee checks
 +
-+    public boolean canSeeChunkMapUpdatePlayer(net.minecraft.world.entity.Entity entity) { // Canvas - optimize entity tracker
-+        return this.invertedVisibilityEntities.canSee(entity.getUUID(), entity.visibleByDefault); // SPIGOT-7312: Can always see self // SparklyPaper - optimize canSee checks // Canvas - optimize entity tracker // Canvas - fix folia visibility api
++    /**
++     * {@link #canSee(org.bukkit.entity.Entity)} without the self check. Only call this when {@code entity} is known not
++     * to be this player
++     */
++    public boolean canSeeNonSelf(org.bukkit.entity.Entity entity) { // Canvas - rename from canSeeChunkMapUpdatePlayer
++        return this.invertedVisibilityEntities.canSee(entity.getUniqueId(), entity.isVisibleByDefault()); // SPIGOT-7312: Can always see self // SparklyPaper - optimize canSee checks // Canvas - fix folia visibility api
 +    }
 +    // Leaf end - optimize canSee checks
- 
++
++    // Canvas start - optimize playerlist tick
++    public boolean hasVisibilityOverrides() {
++        return !this.invertedVisibilityEntities.isEmpty();
++    }
++
++    // Canvas end - optimize playerlist tick
      public boolean canSeePlayer(UUID uuid) {
          org.bukkit.entity.Entity entity = this.getServer().getPlayer(uuid);
+ 

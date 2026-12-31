@@ -42,3 +42,16 @@
          this.onObjectiveRemoved(objective);
      }
  
+@@ -458,6 +_,12 @@
+     public @Nullable PlayerTeam getPlayersTeam(final String name) {
+         return this.teamReferences.getValue().teamsByHolder.get(name); // Canvas - region threading
+     }
++
++    // Canvas start - optimize team lookups
++    public boolean canvas$hasTeamMembers() {
++        return !this.teamReferences.getValue().teamsByHolder.isEmpty();
++    }
++    // Canvas end - optimize team lookups
+ 
+     public void onObjectiveAdded(final Objective objective) {
+     }

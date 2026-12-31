@@ -727,6 +727,18 @@
      }
  
      public boolean isPassenger() {
+@@ -3940,7 +_,10 @@
+ 
+     public @Nullable PlayerTeam getTeam() {
+         if (!this.level().paperConfig().scoreboards.allowNonPlayerEntitiesOnScoreboards && !(this instanceof Player)) { return null; } // Paper - Perf: Disable Scoreboards for non players by default
+-        return this.level().getScoreboard().getPlayersTeam(this.getScoreboardName());
++        // Canvas start - optimize team lookups
++        final net.minecraft.world.scores.Scoreboard scoreboard = this.level().getScoreboard();
++        return scoreboard.canvas$hasTeamMembers() ? scoreboard.getPlayersTeam(this.getScoreboardName()) : null;
++        // Canvas end - optimize team lookups
+     }
+ 
+     public final boolean isAlliedTo(final @Nullable Entity other) {
 @@ -3964,11 +_,12 @@
      }
  

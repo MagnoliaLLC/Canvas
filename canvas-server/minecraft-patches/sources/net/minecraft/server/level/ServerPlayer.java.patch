@@ -157,3 +157,12 @@
          this.chatVisibility = information.chatVisibility();
          this.canChatColor = information.chatColors();
          this.textFilteringEnabled = information.textFilteringEnabled();
+@@ -3880,7 +_,7 @@
+     }
+ 
+     public Set<DebugSubscription<?>> debugSubscriptions() {
+-        return !this.server.debugSubscribers().hasRequiredPermissions(this) ? Set.of() : this.requestedDebugSubscriptions;
++        return this.requestedDebugSubscriptions.isEmpty() || !this.server.debugSubscribers().hasRequiredPermissions(this) ? Set.of() : this.requestedDebugSubscriptions; // Canvas - optimize operator checks
+     }
+ 
+     @Override

@@ -1,0 +1,15 @@
+--- a/net/minecraft/server/players/StoredUserList.java
++++ b/net/minecraft/server/players/StoredUserList.java
+@@ -107,6 +_,12 @@
+         return user.toString();
+     }
+ 
++    // Canvas start - optimize operator checks
++    protected final boolean canvas$containsKey(final String key) {
++        return this.map.containsKey(key);
++    }
++    // Canvas end - optimize operator checks
++
+     protected boolean contains(final K user) {
+         this.removeExpired(); // CraftBukkit - SPIGOT-7589: Consistently remove expired entries to mirror .get(...)
+         return this.map.containsKey(this.getKeyForUser(user));
