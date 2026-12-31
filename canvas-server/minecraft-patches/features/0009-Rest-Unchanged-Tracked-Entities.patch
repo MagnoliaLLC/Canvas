@@ -105,7 +105,7 @@ index 44371ce58da7ac6ef2ab50f7ccab7aa154876d32..89b020c2197166026300480d85dabd5a
                  type.addTo(parameter, NearbyPlayers.this.world, chunkX, chunkZ);
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index cdc6ab76e0968aba4778e05a8c7f0740592d4648..d76ccf6d57442864dec71717a72e9148d402bae9 100644
+index ee564ca832f7b2b927d26bf3713a640542851195..8b7e51641fa520d8e558063d81b781991b865686 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -469,7 +469,38 @@ public final class RegionizedPlayerChunkLoader {
