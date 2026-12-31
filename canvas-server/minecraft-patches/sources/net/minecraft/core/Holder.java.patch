@@ -1,5 +1,19 @@
 --- a/net/minecraft/core/Holder.java
 +++ b/net/minecraft/core/Holder.java
+@@ -139,6 +_,13 @@
+         private final Holder.Reference.Type type;
+         private @Nullable ResourceKey<T> key;
+         private @Nullable T value;
++        // Canvas start - cache registry ids
++        public int canvas$id = -1;
++
++        public HolderOwner<T> canvas$owner() {
++            return this.owner;
++        }
++        // Canvas end - cache registry ids
+ 
+         protected Reference(final Holder.Reference.Type type, final HolderOwner<T> owner, final @Nullable ResourceKey<T> key, final @Nullable T value) {
+             this.owner = owner;
 @@ -191,8 +_,16 @@
              }
          }

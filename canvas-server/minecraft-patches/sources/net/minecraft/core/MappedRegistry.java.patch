@@ -1,0 +1,76 @@
+--- a/net/minecraft/core/MappedRegistry.java
++++ b/net/minecraft/core/MappedRegistry.java
+@@ -43,6 +_,7 @@
+     private final Map<TagKey<T>, HolderSet.Named<T>> frozenTags = new IdentityHashMap<>();
+     private MappedRegistry.TagSet<T> allTags = MappedRegistry.TagSet.unbound();
+     private @Nullable DataComponentLookup<T> componentLookup;
++    private volatile @Nullable IdMap<Holder<T>> canvas$holderIdMap; // Canvas - cache registry ids
+     private boolean frozen;
+     private @Nullable Map<T, Holder.Reference<T>> unregisteredIntrusiveHolders;
+     // Paper start - support pre-filling in registry mod API
+@@ -137,6 +_,7 @@
+         int newId = this.byId.size();
+         this.byId.add(holder);
+         this.toId.put(value, newId);
++        if (holder.isBound()) holder.canvas$id = newId; // Canvas - cache registry ids
+         this.registrationInfos.put(key, registrationInfo);
+         this.registryLifecycle = this.registryLifecycle.add(registrationInfo.lifecycle());
+         this.temporaryUnfrozenMap.put(key.identifier(), value); // Paper - support pre-filling in registry mod API
+@@ -160,6 +_,45 @@
+         return this.toId.getInt(thing);
+     }
+ 
++    // Canvas start - cache registry ids
++    @Override
++    public IdMap<Holder<T>> asHolderIdMap() {
++        IdMap<Holder<T>> map = this.canvas$holderIdMap;
++        if (map == null) {
++            this.canvas$holderIdMap = map = new IdMap<>() {
++                @Override
++                public int getId(final Holder<T> thing) {
++                    if (thing instanceof final Holder.Reference<T> ref && ref.canvas$owner() == MappedRegistry.this) {
++                        final int id = ref.canvas$id;
++                        if (id >= 0) {
++                            return id;
++                        }
++                    }
++
++                    return MappedRegistry.this.getId(thing.value());
++                }
++
++                @Override
++                public @Nullable Holder<T> byId(final int id) {
++                    return (Holder<T>) MappedRegistry.this.get(id).orElse(null);
++                }
++
++                @Override
++                public int size() {
++                    return MappedRegistry.this.size();
++                }
++
++                @Override
++                public Iterator<Holder<T>> iterator() {
++                    return MappedRegistry.this.listElements().map(e -> (Holder<T>) e).iterator();
++                }
++            };
++        }
++
++        return map;
++    }
++    // Canvas end - cache registry ids
++
+     @Override
+     public @Nullable T getValue(final @Nullable ResourceKey<T> key) {
+         return getValueFromNullable(this.byKey.get(key));
+@@ -314,6 +_,11 @@
+         if (!unboundEntries.isEmpty()) {
+             throw new IllegalStateException("Unbound values in registry " + this.key() + ": " + unboundEntries);
+         }
++        // Canvas start - cache registry ids
++        for (int index = 0, len = this.byId.size(); index < len; ++index) {
++            this.byId.get(index).canvas$id = index;
++        }
++        // Canvas end - cache registry ids
+ 
+         if (this.unregisteredIntrusiveHolders != null) {
+             if (!this.unregisteredIntrusiveHolders.isEmpty()) {

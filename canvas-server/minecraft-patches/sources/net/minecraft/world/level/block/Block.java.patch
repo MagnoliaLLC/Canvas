@@ -1,0 +1,27 @@
+--- a/net/minecraft/world/level/block/Block.java
++++ b/net/minecraft/world/level/block/Block.java
+@@ -81,7 +_,23 @@
+ public class Block extends BlockBehaviour implements ItemLike {
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private final Holder.Reference<Block> builtInRegistryHolder = BuiltInRegistries.BLOCK.createIntrusiveHolder(this);
+-    public static final IdMapper<BlockState> BLOCK_STATE_REGISTRY = new IdMapper<>();
++    // Canvas start - cache registry ids
++    public static final IdMapper<BlockState> BLOCK_STATE_REGISTRY = new IdMapper<>() {
++        @Override
++        public void addMapping(final BlockState thing, final int id) {
++            super.addMapping(thing, id);
++            if (thing != null) {
++                thing.canvas$id = id;
++            }
++        }
++
++        @Override
++        public int getId(final BlockState thing) {
++            final int id = thing == null ? -1 : thing.canvas$id;
++            return id != -1 ? id : super.getId(thing);
++        }
++    };
++    // Canvas end - cache registry ids
+     public static final StreamCodec<RegistryFriendlyByteBuf, BlockState> BLOCK_STATE_REGISTRY_STREAM_CODEC = ByteBufCodecs.idMapper(
+             BLOCK_STATE_REGISTRY::byIdOrThrow, BLOCK_STATE_REGISTRY::getIdOrThrow
+         )
