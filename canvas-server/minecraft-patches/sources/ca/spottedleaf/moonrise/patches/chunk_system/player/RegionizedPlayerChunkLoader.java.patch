@@ -114,6 +114,15 @@
  
          private final ServerPlayer player;
          private final ServerLevel world;
+@@ -571,7 +_,7 @@
+         }
+ 
+         private boolean canPlayerGenerateChunks() {
+-            return !this.player.isSpectator() || this.world.getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS);
++            return this.world.getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS) || !this.player.isSpectator(); // Canvas - skip unchanged players in the chunk loader
+         }
+ 
+         private double getMaxChunkLoadRate() {
 @@ -636,7 +_,29 @@
              return Math.max(Math.abs(dx), Math.abs(dz)) <= this.lastTickDistance;
          }

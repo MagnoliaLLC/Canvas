@@ -234,15 +234,17 @@ public final class ViewerSlots {
      *     the slot
      * @param viewRange
      *     how far the player sees, in blocks
+     * @param reach
+     *     how far the player can interact with entities, in blocks
      * @param present
      *     whether the player can be shown anything at all
      */
-    public void place(final int slot, final double viewRange, final boolean present) {
+    public void place(final int slot, final double viewRange, final double reach, final boolean present) {
         final ServerPlayer player = this.players[slot];
         final double playerX = player.getX();
         final double playerZ = player.getZ();
-        this.reach[slot] = player.entityInteractionRange();
-        this.nextMaxReach = Math.max(this.nextMaxReach, this.reach[slot]);
+        this.reach[slot] = reach;
+        this.nextMaxReach = Math.max(this.nextMaxReach, reach);
         set(this.absent, slot, !present);
         set(this.spectators, slot, player.isSpectator());
 

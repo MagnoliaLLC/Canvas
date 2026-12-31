@@ -5,7 +5,7 @@ Subject: [PATCH] Extended View Distance
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index b70047f76ed41e58884d2cba207ae0f976fe0134..cda883de048887364c2e97a875ef403a155076bf 100644
+index 866b02069a195574e9b7c6c44c074b7f1eaa9092..a59ade53438f76a2b84a2a8e30876b65f4060554 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -66,7 +66,13 @@ public final class RegionizedPlayerChunkLoader {
