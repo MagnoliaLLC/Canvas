@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/effect/SaturationMobEffect.java
++++ b/net/minecraft/world/effect/SaturationMobEffect.java
+@@ -14,11 +_,13 @@
+         if (mob instanceof Player player) {
+             // CraftBukkit start
+             int oldFoodLevel = player.getFoodData().getFoodLevel();
++            final float oldSaturation = player.getFoodData().getSaturationLevel(); // Canvas - only send food that changed
+             org.bukkit.event.entity.FoodLevelChangeEvent event = org.bukkit.craftbukkit.event.CraftEventFactory.callFoodLevelChangeEvent(player, amplification + 1 + oldFoodLevel);
+             if (!event.isCancelled()) {
+                 player.getFoodData().eat(event.getFoodLevel() - oldFoodLevel, 1.0F);
+             }
+ 
++            if (player.getFoodData().getFoodLevel() != oldFoodLevel || player.getFoodData().getSaturationLevel() != oldSaturation) // Canvas - only send food that changed
+             ((org.bukkit.craftbukkit.entity.CraftPlayer) player.getBukkitEntity()).sendHealthUpdate();
+             // CraftBukkit end
+         }
