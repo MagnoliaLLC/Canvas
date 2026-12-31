@@ -1,5 +1,6 @@
 package io.canvasmc.canvas.network;
 
+import ca.spottedleaf.concurrentutil.util.ConcurrentUtil;
 import io.canvasmc.canvas.util.ServerClasses;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandler;
@@ -7,8 +8,8 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandler;
 import io.netty.channel.ChannelPipeline;
 import io.netty.util.concurrent.FastThreadLocal;
+import java.lang.invoke.VarHandle;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.network.CompressionEncoder;
 import net.minecraft.network.ConnectionProtocol;
@@ -35,6 +36,9 @@ public final class BroadcastWriter {
             return new BroadcastWriter();
         }
     };
+
+    // the pipeline's own iterator copies all of it first
+    private static final VarHandle NEXT_CONTEXT = ConcurrentUtil.getVarHandle(contextType(), "next", contextType());
 
     private int[] runs = new int[128];
     private int runLength;
@@ -141,6 +145,19 @@ public final class BroadcastWriter {
         context.write(buffer.writeBytes(bytes, start, end - start), context.voidPromise());
     }
 
+    private static Class<?> contextType() {
+        try {
+            return Class.forName("io.netty.channel.AbstractChannelHandlerContext");
+        } catch (final ClassNotFoundException exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
+
+    // none behind the pipeline's tail, which isn't a handler of anybody's
+    private static @Nullable ChannelHandlerContext nextOf(final ChannelHandlerContext context) {
+        return (ChannelHandlerContext) NEXT_CONTEXT.getVolatile(context);
+    }
+
     /**
      * Where the bytes enter the pipeline: behind the prepender, behind the encoder, or not at all.
      *
@@ -164,20 +181,20 @@ public final class BroadcastWriter {
          */
         public static Route of(final ChannelPipeline pipeline, final BroadcastLog.Range range) {
             final int threshold = range.pages.threshold;
-            ChannelHandler prepender = null;
+            ChannelHandlerContext prepender = null;
             CompressionEncoder compressor = null;
-            PacketEncoder<?> encoder = null;
+            ChannelHandlerContext encoder = null;
             boolean foreign = false;
             boolean foreignBehindEncoder = false;
-            for (final Map.Entry<String, ChannelHandler> entry : pipeline) {
-                final ChannelHandler handler = entry.getValue();
+            for (ChannelHandlerContext context = pipeline.firstContext(), next; context != null && (next = nextOf(context)) != null; context = next) {
+                final ChannelHandler handler = context.handler();
                 if (handler.getClass() == Varint21LengthFieldPrepender.class) {
-                    prepender = handler;
+                    prepender = context;
                     foreign = false;
                 } else if (handler.getClass() == CompressionEncoder.class) {
                     compressor = (CompressionEncoder) handler;
                 } else if (handler.getClass() == PacketEncoder.class) {
-                    encoder = (PacketEncoder<?>) handler;
+                    encoder = context;
                     foreignBehindEncoder = foreign;
                     foreign = false;
                 } else if (handler instanceof ChannelOutboundHandler && !ServerClasses.owns(handler.getClass())) {
@@ -185,12 +202,12 @@ public final class BroadcastWriter {
                 }
             }
 
-            if (foreign || prepender == null || encoder == null || encoder.canvas$protocol() != ConnectionProtocol.PLAY) {
+            if (foreign || prepender == null || encoder == null || ((PacketEncoder<?>) encoder.handler()).canvas$protocol() != ConnectionProtocol.PLAY) {
                 return new Route(threshold, null, false);
             }
 
             final boolean sameFrames = threshold >= 0 ? compressor != null && compressor.getThreshold() == threshold : compressor == null;
-            return foreignBehindEncoder || !sameFrames ? new Route(threshold, pipeline.context(encoder), false) : new Route(threshold, pipeline.context(prepender), true);
+            return foreignBehindEncoder || !sameFrames ? new Route(threshold, encoder, false) : new Route(threshold, prepender, true);
         }
 
         /**
