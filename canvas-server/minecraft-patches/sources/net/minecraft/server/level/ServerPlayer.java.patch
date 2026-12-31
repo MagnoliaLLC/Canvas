@@ -1,5 +1,13 @@
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -330,6 +_,7 @@
+     private long timeEntitySatOnShoulder;
+     private CompoundTag shoulderEntityLeft = new CompoundTag();
+     private CompoundTag shoulderEntityRight = new CompoundTag();
++    private boolean canvas$carriesOnShoulder; // Canvas - optimize shoulder entities
+     public final ContainerSynchronizer containerSynchronizer = new ContainerSynchronizer() {
+         private final LoadingCache<TypedDataComponent<?>, Integer> cache = CacheBuilder.newBuilder()
+             .maximumSize(256L)
 @@ -502,13 +_,16 @@
      public volatile boolean sentListPacket = false; // Canvas - fix folia visibility api
      public boolean suppressTrackerForLogin = false; // Paper - Fire PlayerJoinEvent when Player is actually ready
@@ -101,6 +109,14 @@
              // Paper start - Rework map holder tracking - spectators touching unloaded chunks are not ticked, still keep their map holders up to date
              } else if (this.valid) {
                  this.tickInventoryMapsWithoutInventoryTick();
+@@ -1250,6 +_,7 @@
+ 
+     @Override
+     public void handleShoulderEntities() {
++        if (!this.canvas$carriesOnShoulder) return; // Canvas - optimize shoulder entities
+         this.playShoulderEntityAmbientSound(this.getShoulderEntityLeft());
+         this.playShoulderEntityAmbientSound(this.getShoulderEntityRight());
+         if (this.fallDistance > 0.5 || this.isInWater() || this.getAbilities().flying || this.isSleeping() || this.isInPowderSnow) {
 @@ -2539,7 +_,7 @@
                          new AABB(bedCenter.x() - 8.0, bedCenter.y() - 5.0, bedCenter.z() - 8.0, bedCenter.x() + 8.0, bedCenter.y() + 5.0, bedCenter.z() + 8.0),
                          monster -> monster.isPreventingPlayerRest(this.level(), this)
@@ -157,6 +173,22 @@
          this.chatVisibility = information.chatVisibility();
          this.canChatColor = information.chatColors();
          this.textFilteringEnabled = information.textFilteringEnabled();
+@@ -3847,6 +_,7 @@
+ 
+     public void setShoulderEntityLeft(final CompoundTag tag) {
+         this.shoulderEntityLeft = tag;
++        this.canvas$carriesOnShoulder = !tag.isEmpty() || !this.shoulderEntityRight.isEmpty(); // Canvas - optimize shoulder entities
+         this.setShoulderParrotLeft(extractParrotVariant(tag));
+     }
+ 
+@@ -3856,6 +_,7 @@
+ 
+     public void setShoulderEntityRight(final CompoundTag tag) {
+         this.shoulderEntityRight = tag;
++        this.canvas$carriesOnShoulder = !tag.isEmpty() || !this.shoulderEntityLeft.isEmpty(); // Canvas - optimize shoulder entities
+         this.setShoulderParrotRight(extractParrotVariant(tag));
+     }
+ 
 @@ -3880,7 +_,7 @@
      }
  

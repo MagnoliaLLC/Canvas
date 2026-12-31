@@ -17,6 +17,23 @@
          this.itemSwapTicker++;
          ItemStack mainHandItemStack = this.getMainHandItem();
          if (!ItemStack.matches(this.lastItemInMainHand, mainHandItemStack)) {
+@@ -379,6 +_,16 @@
+     }
+ 
+     public void updatePlayerPose() {
++        // Canvas start - optimize pose updates
++        // where there is room for the wanted pose, there is for every smaller one
++        final Pose wantedPose = this.getDesiredPose();
++        final net.minecraft.world.entity.EntityDimensions wanted = this.getDimensions(wantedPose);
++        final net.minecraft.world.entity.EntityDimensions least = this.getDimensions(Pose.SWIMMING);
++        if (wanted.width() >= least.width() && wanted.height() >= least.height() && this.canPlayerFitWithinBlocksAndEntitiesWhen(wantedPose)) {
++            this.setPose(wantedPose);
++            return;
++        }
++        // Canvas end - optimize pose updates
+         if (this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.SWIMMING)) {
+             Pose desiredPose = this.getDesiredPose();
+             Pose actualPose;
 @@ -519,6 +_,8 @@
                  pickupArea = this.getBoundingBox().inflate(1.0, 0.5, 1.0);
              }
@@ -34,6 +51,14 @@
          }
  
          this.handleShoulderEntities();
+@@ -547,6 +_,7 @@
+                 data.tickOnCursor(this);
+             }
+         }
++        if (this.inventoryMaps.isEmpty()) return; // Canvas - optimize map holder tracking
+         // checkStillInInventory must not modify inventoryMaps, this iterator does not detect concurrent modification
+         for (final java.util.Iterator<net.minecraft.world.level.saveddata.maps.MapItemSavedData> iterator = this.inventoryMaps.iterator(); iterator.hasNext();) {
+             if (!iterator.next().checkStillInInventory(this)) {
 @@ -1015,6 +_,11 @@
  
      @Override

@@ -9,6 +9,38 @@
          LOGGER.info("Disconnecting {} for sending keepalive response ({}) without matching challenge!", this.playerProfile().name(), packet.getId());
          this.disconnectAsync(TIMEOUT_DISCONNECTION_MESSAGE, io.papermc.paper.connection.DisconnectionReason.TIMEOUT);
          // Paper end - improve keepalives
+@@ -278,11 +_,17 @@
+         this.disconnectAsync(DISCONNECT_UNEXPECTED_QUERY, io.papermc.paper.connection.DisconnectionReason.INVALID_COOKIE); // Paper - kick event cause; don't block the event loop on main
+     }
+ 
++    // Canvas start - optimize keepalives
++    private boolean canvas$keepAliveChecked;
++    private long canvas$nextKeepAliveCheck; // the time before which none is due and none can time out
++
++    // Canvas end - optimize keepalives
+     protected void keepConnectionAlive() {
+         long now = Util.getMillis();
+         // Paper start - improve keepalives
+         if (this.checkIfClosed(now)) {
+             long currTime = System.nanoTime();
++            if (this.canvas$keepAliveChecked && currTime - this.canvas$nextKeepAliveCheck < 0L) return; // Canvas - optimize keepalives
+ 
+             if ((currTime - this.keepAlive.lastKeepAliveTx) >= java.util.concurrent.TimeUnit.SECONDS.toNanos(1L)) {
+                 this.keepAlive.lastKeepAliveTx = currTime;
+@@ -298,6 +_,13 @@
+                 this.disconnect(TIMEOUT_DISCONNECTION_MESSAGE, io.papermc.paper.connection.DisconnectionReason.TIMEOUT); // Paper - kick event cause
+                 // Paper end - improve keepalives
+             }
++            // Canvas start - optimize keepalives
++            // a keepalive is only added here, and an answer only ever makes the oldest one a later one
++            final long nextSend = this.keepAlive.lastKeepAliveTx + java.util.concurrent.TimeUnit.SECONDS.toNanos(1L);
++            final long nextTimeout = oldest == null ? nextSend : oldest.txTimeNS() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(KEEPALIVE_LIMIT);
++            this.canvas$nextKeepAliveCheck = nextTimeout - nextSend < 0L ? nextTimeout : nextSend;
++            this.canvas$keepAliveChecked = true;
++            // Canvas end - optimize keepalives
+         }
+     }
+ 
 @@ -325,6 +_,9 @@
      private int sentNonFlushPacketCount = 0;
  

@@ -149,7 +149,7 @@
          if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
              // re-set mob counts
              for (ServerPlayer player : regionizedWorldData.getLocalPlayers()) { // Folia & Canvas - region threading
-@@ -548,29 +_,45 @@
+@@ -548,29 +_,50 @@
                  }
                  // Paper end - per player mob spawning backoff
              }
@@ -171,8 +171,13 @@
              for (ServerPlayer player : regionizedWorldData.getLocalPlayers()) { // Folia & Canvas - region threading
                  int chunkRange = Math.min(level.paperConfig().entities.spawning.mobSpawnRange, player.getBukkitEntity().getViewDistance());
                  chunkRange = Math.min(chunkRange, 8);
++                // Canvas start - skip event if no listeners
++                final com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent last = player.playerNaturallySpawnedEvent;
++                if (last == null || last.isCancelled() || last.getSpawnRadius() != (byte) chunkRange || com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent.getHandlerList().getRegisteredListeners().length != 0) {
++                // Canvas end - skip event if no listeners
                  player.playerNaturallySpawnedEvent = new com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent(player.getBukkitEntity(), (byte) chunkRange);
                  player.playerNaturallySpawnedEvent.callEvent();
++                } // Canvas - skip event if no listeners
 +                regionizedWorldData.getCanvasWorldData().natureSpawnChunkMap.addPlayer(player); // Canvas - optimize collect spawning chunks
              }
              // Paper end - PlayerNaturallySpawnCreaturesEvent

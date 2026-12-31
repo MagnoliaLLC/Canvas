@@ -480,10 +480,10 @@ index 4eae7240c9f299aea0e2975f51d132fa2032ecd9..7909135c438dd7c1075431f358180660
          public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
              for (ServerPlayerConnection connection : this.seenBy) {
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index bf5518ddf686ef82aa5e86bc54c298671aa6c8ed..af585c1006788dd1a1bc8d50286f441ec0cd6244 100644
+index 81cacc1b59a8a8bb66661aaf2a51afefea32ca58..8f3fe3a6384dd0af35813ab165be1b3d09956eb7 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -356,6 +356,42 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -369,6 +369,42 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
      private int lastSentNonFlushPacketCount = 0;
      private int sentNonFlushPacketCount = 0;
  

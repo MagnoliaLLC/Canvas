@@ -132,19 +132,18 @@
  
      protected void tickEffects() {
          if (this.level() instanceof ServerLevel serverLevel) {
-+            if (!this.activeEffects.isEmpty()) { // Canvas - optimize tickEffects
++            if (!this.activeEffects.isEmpty() || this.tickingEffects) { // Canvas - optimize tickEffects - an update is only deferred while they are ticked
              Iterator<Holder<MobEffect>> iterator = this.activeEffects.keySet().iterator();
  
              this.tickingEffects = true; // CraftBukkit
-@@ -995,6 +_,7 @@
-                 }
-             } catch (ConcurrentModificationException var6) {
+@@ -1002,13 +_,14 @@
+                 task.run();
              }
+             // CraftBukkit end
 +            } // Canvas - optimize tickEffects
-             // CraftBukkit start
-             this.tickingEffects = false;
-             Runnable task;
-@@ -1008,7 +_,7 @@
+         } else {
+             for (MobEffectInstance effect : this.activeEffects.values()) {
+                 effect.tickClient();
              }
  
              List<ParticleOptions> particles = this.entityData.get(DATA_EFFECT_PARTICLES);
