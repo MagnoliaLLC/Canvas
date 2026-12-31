@@ -17,7 +17,7 @@
              if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
                  continue;
              }
-@@ -165,23 +_,42 @@
+@@ -165,23 +_,56 @@
              bbByType[ActivationType.VILLAGER.ordinal()] = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
              // Folia end - region threading
  
@@ -46,13 +46,18 @@
 +            final int maxChunkZ = (net.minecraft.util.Mth.floor(maxBB.maxZ) + 2) >> 4;
 +            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
 +                for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
-+                    // an entity is owned by the region that owns the chunk it is in
-+                    if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ)) {
++                    final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices slices = entityLookup.getChunk(chunkX, chunkZ);
++                    if (slices == null || slices.canvas$isActivatedIn(currentTick)) {
 +                        continue;
 +                    }
-+                    final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices slices = entityLookup.getChunk(chunkX, chunkZ);
-+                    if (slices != null && slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL)) {
-+                        canvas$activateEntities(slices.canvas$getEntities(), maxBB, bbByType, tickMarkers, currentTick);
++                    // everything else, players among it, is active wherever it is
++                    final ca.spottedleaf.moonrise.common.list.EntityList deactivatable = slices.canvas$getDeactivatable();
++                    // an entity is owned by the region that owns the chunk it is in
++                    if (deactivatable == null || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ)) {
++                        continue;
++                    }
++                    if (slices.status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL) && canvas$activateEntities(deactivatable, maxBB, bbByType, tickMarkers, currentTick)) {
++                        slices.canvas$setActivatedIn(currentTick);
 +                    }
 +                }
 +            }
@@ -61,16 +66,25 @@
 +    }
 +
 +    // Canvas start - optimize entity activation
-+    private static void canvas$activateEntities(final ca.spottedleaf.moonrise.common.list.EntityList entities, final AABB maxBB, final AABB[] bbByType, final boolean tickMarkers, final long currentTick) {
++    // gets if every one of them is active until the player looks again
++    private static boolean canvas$activateEntities(final ca.spottedleaf.moonrise.common.list.EntityList entities, final AABB maxBB, final AABB[] bbByType, final boolean tickMarkers, final long currentTick) {
 +        final Entity[] raw = entities.getRawData();
++        final long activeUntil = currentTick + CHECK_INTERVAL - 1;
++        boolean active = true;
 +        for (int i = 0, len = entities.size(); i < len; ++i) {
 +            final Entity entity = raw[i];
-+            if (currentTick + CHECK_INTERVAL - 1 <= entity.activatedTick || !maxBB.intersects(entity.getBoundingBox()) || (!tickMarkers && entity instanceof Marker)) {
++            if (activeUntil <= entity.activatedTick || (!tickMarkers && entity instanceof Marker)) {
++                continue;
++            }
++            if (!maxBB.intersects(entity.getBoundingBox())) {
++                active = false;
 +                continue;
 +            }
 +
 +            ActivationRange.activateEntity(entity, bbByType, currentTick); // Folia & Canvas - region threading
++            active &= activeUntil <= entity.activatedTick;
 +        }
++        return active;
 +    }
 +    // Canvas end - optimize entity activation
  

@@ -8,14 +8,16 @@
  
      public final int minSection;
      public final int maxSection;
-@@ -51,6 +_,7 @@
+@@ -51,7 +_,9 @@
      private final EntityCollectionBySection hardCollidingEntities;
      private final Reference2ObjectOpenHashMap<Class<? extends Entity>, EntityCollectionBySection> entitiesByClass;
      private final Reference2ObjectOpenHashMap<EntityType<?>, EntityCollectionBySection> entitiesByType;
 +    private EntityCollectionBySection[] canvas$byClassIndex = EMPTY_COLLECTION_ARRAY; // Canvas - optimize entity lookups
      private final EntityList entities = new EntityList();
++    private @org.jspecify.annotations.Nullable EntityList canvas$deactivatable; // Canvas - optimize entity activation - created with the first one, most chunks never hold any
  
      public FullChunkStatus status;
+     public final ChunkData chunkData;
 @@ -76,8 +_,10 @@
  
          this.allEntities = new EntityCollectionBySection(this);
@@ -29,7 +31,35 @@
  
          this.status = status;
          this.chunkData = chunkData;
-@@ -376,27 +_,63 @@
+@@ -262,6 +_,15 @@
+         }
+         ((ChunkSystemEntity)entity).moonrise$setChunkStatus(this.status);
+         ((ChunkSystemEntity)entity).moonrise$setChunkData(this.chunkData);
++        // Canvas start - optimize entity activation
++        if (!entity.defaultActivationState) {
++            if (this.canvas$deactivatable == null) {
++                this.canvas$deactivatable = new EntityList();
++            }
++            this.canvas$deactivatable.add(entity);
++            this.canvas$activatedIn = Long.MIN_VALUE;
++        }
++        // Canvas end - optimize entity activation
+         final int sectionIndex = chunkSection - this.minSection;
+ 
+         this.allEntities.addEntity(entity, sectionIndex);
+@@ -296,6 +_,11 @@
+         }
+         ((ChunkSystemEntity)entity).moonrise$setChunkStatus(null);
+         ((ChunkSystemEntity)entity).moonrise$setChunkData(null);
++        // Canvas start - optimize entity activation
++        if (!entity.defaultActivationState && this.canvas$deactivatable != null) {
++            this.canvas$deactivatable.remove(entity);
++        }
++        // Canvas end - optimize entity activation
+         final int sectionIndex = chunkSection - this.minSection;
+ 
+         this.allEntities.removeEntity(entity, sectionIndex);
+@@ -376,27 +_,74 @@
          return ret;
      }
  
@@ -96,8 +126,19 @@
 +    // Canvas end - optimize item merging
 +
 +    // Canvas start - optimize entity activation
-+    public EntityList canvas$getEntities() {
-+        return this.entities;
++    public @org.jspecify.annotations.Nullable EntityList canvas$getDeactivatable() {
++        return this.canvas$deactivatable;
++    }
++
++    // the tick a player looked in and found or left everything active until its next look, which goes for whoever looks after it
++    private long canvas$activatedIn = Long.MIN_VALUE;
++
++    public boolean canvas$isActivatedIn(final long tick) {
++        return this.canvas$activatedIn == tick;
++    }
++
++    public void canvas$setActivatedIn(final long tick) {
++        this.canvas$activatedIn = tick;
 +    }
 +    // Canvas end - optimize entity activation
 +
