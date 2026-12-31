@@ -645,7 +645,7 @@ index e3b87d88e387710d2a92c5a70e5db886bf436a4b..4eae7240c9f299aea0e2975f51d132fa
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 6a9997c7b3ef28e044a5a068f1f72c7abaa9291c..a356fc77098eb364b82df2d4ecd7b81befa16d58 100644
+index f0def58a791ce8e8a57c3e322d99c4b140504624..2119c661137284ddcb1e83b5d85f1b4a294ac5e0 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -519,6 +519,28 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc

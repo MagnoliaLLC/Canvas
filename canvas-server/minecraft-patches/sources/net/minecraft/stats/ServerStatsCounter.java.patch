@@ -1,6 +1,6 @@
 --- a/net/minecraft/stats/ServerStatsCounter.java
 +++ b/net/minecraft/stats/ServerStatsCounter.java
-@@ -51,6 +_,73 @@
+@@ -51,6 +_,92 @@
          }, map -> map.entrySet().stream().collect(Collectors.groupingBy(entry -> entry.getKey().getType(), Util.toMap())));
      private final Path file;
      private final Set<Stat<?>> dirty = new HashSet<>();
@@ -29,31 +29,50 @@
 +        this.canvas$countsChanged = 0;
 +    }
 +
++    private @org.jspecify.annotations.Nullable ServerPlayer canvas$player; // has ticks that aren't counted here yet
++
++    public void canvas$countTicksOf(final ServerPlayer player) {
++        this.canvas$player = player;
++    }
++
++    // what a player gains in a tick, the first of the counted ones
++    public static int canvas$gainedInTick(final boolean alive, final boolean crouching, final boolean awake) {
++        return 0b11 | (alive ? 0b100 : 0) | (awake ? 0b1000 : 0) | (crouching ? 0b10000 : 0);
++    }
++
++    public static boolean canvas$countsTicks() {
++        final io.papermc.paper.configuration.GlobalConfiguration.Stats config = io.papermc.paper.configuration.GlobalConfiguration.get().stats;
++        return !config.disableSaving && config.forcedCustomStatValues.isEmpty();
++    }
++
++    private int canvas$getCount(final int countedAt) {
++        final ServerPlayer player = this.canvas$player;
++        final int uncounted = player == null || (player.canvas$gainedInTick >>> countedAt & 1) == 0 ? 0 : player.canvas$uncountedTicks;
++        return (int) Math.min((long) this.canvas$counts[countedAt] + uncounted, Integer.MAX_VALUE);
++    }
++
++    public void canvas$countTicks() {
++        final ServerPlayer player = this.canvas$player;
++        if (player == null || player.canvas$uncountedTicks == 0) {
++            return;
++        }
++
++        for (int left = player.canvas$gainedInTick; left != 0; left &= left - 1) {
++            final int i = Integer.numberOfTrailingZeros(left);
++            this.canvas$counts[i] = this.canvas$getCount(i);
++        }
++        this.canvas$countsChanged |= player.canvas$gainedInTick;
++        player.canvas$uncountedTicks = 0;
++    }
++
 +    private void canvas$writeCounts() {
++        this.canvas$countTicks();
 +        for (int changed = this.canvas$countsChanged; changed != 0; changed &= changed - 1) {
 +            final int i = Integer.numberOfTrailingZeros(changed);
 +            this.stats.put(CANVAS$COUNTED[i], this.canvas$counts[i]);
 +            this.dirty.add(CANVAS$COUNTED[i]);
 +        }
 +        this.canvas$countsChanged = 0;
-+    }
-+
-+    // what a player gains every tick, the first of the counted ones, or false if they have to be awarded one by one
-+    public boolean canvas$countTick(final boolean alive, final boolean crouching, final boolean awake) {
-+        final io.papermc.paper.configuration.GlobalConfiguration.Stats config = io.papermc.paper.configuration.GlobalConfiguration.get().stats;
-+        if (config.disableSaving || !config.forcedCustomStatValues.isEmpty()) {
-+            return false;
-+        }
-+
-+        final int gained = 0b11 | (alive ? 0b100 : 0) | (awake ? 0b1000 : 0) | (crouching ? 0b10000 : 0);
-+        for (int left = gained; left != 0; left &= left - 1) {
-+            final int i = Integer.numberOfTrailingZeros(left);
-+            if (this.canvas$counts[i] != Integer.MAX_VALUE) {
-+                ++this.canvas$counts[i];
-+            }
-+        }
-+        this.canvas$countsChanged |= gained;
-+        return true;
 +    }
 +
 +    @Override
@@ -68,7 +87,7 @@
 +    @Override
 +    public int getValue(final Stat<?> stat) {
 +        final int countedAt = stat.canvas$countedAt;
-+        return countedAt < 0 ? super.getValue(stat) : this.canvas$counts[countedAt];
++        return countedAt < 0 ? super.getValue(stat) : this.canvas$getCount(countedAt);
 +    }
 +    // Canvas end - optimize stat increments
  
@@ -82,7 +101,7 @@
      }
  
      public void save() {
-@@ -103,7 +_,15 @@
+@@ -103,7 +_,16 @@
      @Override
      public void setValue(final Player player, final Stat<?> stat, final int count) {
          if (io.papermc.paper.configuration.GlobalConfiguration.get().stats.disableSaving) return; // Spigot
@@ -91,6 +110,7 @@
 +        // Canvas start - optimize stat increments
 +        final int countedAt = stat.canvas$countedAt;
 +        if (countedAt >= 0) {
++            this.canvas$countTicks();
 +            this.canvas$counts[countedAt] = count;
 +            this.canvas$countsChanged |= 1 << countedAt;
 +            return;

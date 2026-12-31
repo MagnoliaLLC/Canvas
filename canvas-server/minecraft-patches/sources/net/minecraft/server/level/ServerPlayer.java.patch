@@ -34,6 +34,14 @@
      }
  
      @Override
+@@ -544,6 +_,7 @@
+         this.gameMode.setGameModeForPlayer(this.calculateGameModeForNewPlayer(null), null);
+         this.recipeBook = new ServerRecipeBook((id, output) -> server.getRecipeManager().listDisplaysForRecipe(id, output));
+         this.stats = server.getPlayerList().getPlayerStats(this);
++        this.stats.canvas$countTicksOf(this); // Canvas - optimize stat increments
+         this.advancements = server.getPlayerList().getPlayerAdvancements(this);
+         this.updateOptionsNoEvents(clientInformation); // Paper - don't call options events on login
+         this.object = null;
 @@ -553,6 +_,7 @@
          this.bukkitPickUpLoot = true;
          this.maxHealthCache = this.getMaxHealth();
@@ -87,15 +95,35 @@
          AttributeInstance blockInteractionRange = this.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
          if (blockInteractionRange != null) {
              if (this.isCreative()) {
-@@ -1105,7 +_,11 @@
+@@ -1105,7 +_,30 @@
                  waypointTransmitRange.removeModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
              }
          }
+-    }
 +        this.canvas$rangesSetFor = setFor; // Canvas - optimize attributes
 +        this.canvas$rangesSetAt = this.getAttributes().canvas$modifications(); // Canvas - optimize attributes
-     }
++    }
 +
-+    private static final Stat<?> CANVAS$PLAY_TIME = Stats.CUSTOM.get(Stats.PLAY_TIME); // Canvas - optimize stat increments
++    // Canvas start - optimize stat increments
++    private static final Stat<?> CANVAS$PLAY_TIME = Stats.CUSTOM.get(Stats.PLAY_TIME);
++    // ticks the stats aren't told of until someone asks for them, and what was gained in each
++    public int canvas$uncountedTicks;
++    public int canvas$gainedInTick;
++
++    private boolean canvas$countTick() {
++        if (net.minecraft.world.scores.Scoreboard.canvas$mayCount(CANVAS$PLAY_TIME) || !ServerStatsCounter.canvas$countsTicks()) {
++            return false;
++        }
++
++        final int gained = ServerStatsCounter.canvas$gainedInTick(this.isAlive(), this.isDiscrete(), !this.isSleeping());
++        if (this.canvas$gainedInTick != gained) {
++            this.stats.canvas$countTicks();
++            this.canvas$gainedInTick = gained;
++        }
++        ++this.canvas$uncountedTicks;
++        return true;
++    }
++    // Canvas end - optimize stat increments
  
      public void doTick() {
          try {
@@ -104,7 +132,7 @@
  
                  this.foodData.tick(this);
 +                // Canvas start - optimize stat increments
-+                if (net.minecraft.world.scores.Scoreboard.canvas$mayCount(CANVAS$PLAY_TIME) || !this.stats.canvas$countTick(this.isAlive(), this.isDiscrete(), !this.isSleeping())) {
++                if (!this.canvas$countTick()) {
 +                // Canvas end - optimize stat increments
                  this.awardStat(Stats.PLAY_TIME);
                  this.awardStat(Stats.TOTAL_WORLD_TIME);
