@@ -33,6 +33,15 @@
                  }
              } finally {
                  this.ticketLockArea.unlock(ticketLock);
+@@ -665,7 +_,7 @@
+     }
+ 
+     private static int getTicketLevelAt(final TicketSet tickets) {
+-        return !tickets.isEmpty() ? tickets.first().getTicketLevel() : MAX_TICKET_LEVEL + 1;
++        return !tickets.isEmpty() ? tickets.canvas$getLowestLevel() : MAX_TICKET_LEVEL + 1; // Canvas - find player tickets by player
+     }
+ 
+     public <T> boolean addTicketAtLevel(final TicketType type, final ChunkPos chunkPos, final int level,
 @@ -688,9 +_,41 @@
          );
  
