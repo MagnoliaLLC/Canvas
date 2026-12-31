@@ -1,0 +1,27 @@
+--- a/net/minecraft/world/level/material/LavaFluid.java
++++ b/net/minecraft/world/level/material/LavaFluid.java
+@@ -65,7 +_,7 @@
+ 
+     @Override
+     public void randomTick(final ServerLevel level, final BlockPos pos, final FluidState fluidState, final RandomSource random) {
+-        if (level.canSpreadFireAround(pos)) {
++        if (level.canvas$canSpreadFire()) { // Canvas - optimize fire spread - who is around is only looked up once something would burn
+             int passes = random.nextInt(3);
+             if (passes > 0) {
+                 BlockPos testPos = pos;
+@@ -79,6 +_,7 @@
+                     BlockState blockState = level.getBlockState(testPos);
+                     if (blockState.isAir()) {
+                         if (this.hasFlammableNeighbours(level, testPos)) {
++                            if (!level.canSpreadFireAround(pos)) return; // Canvas - optimize fire spread
+                             // CraftBukkit start - Prevent lava putting something on fire
+                             if (!level.getBlockState(testPos).is(Blocks.FIRE)) {
+                                 if (org.bukkit.craftbukkit.event.CraftEventFactory.callBlockIgniteEvent(level, testPos, pos).isCancelled()) {
+@@ -101,6 +_,7 @@
+                     }
+ 
+                     if (level.isEmptyBlock(testPos.above()) && this.isFlammable(level, testPos)) {
++                        if (!level.canSpreadFireAround(pos)) return; // Canvas - optimize fire spread
+                         // CraftBukkit start - Prevent lava putting something on fire
+                         BlockPos up = testPos.above();
+                         if (!level.getBlockState(up).is(Blocks.FIRE)) {
