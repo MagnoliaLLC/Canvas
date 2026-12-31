@@ -231,8 +231,18 @@
      }
  
      @Override
-@@ -368,10 +_,19 @@
+@@ -366,12 +_,29 @@
+         if (oldState == state) {
+             return null;
          }
++        // Canvas start - optimize pathfinding
++        if (oldState.pathType != state.pathType) {
++            final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData();
++            if (worldData != null) {
++                worldData.pathTypesByPosCache.invalidate(pos);
++            }
++        }
++        // Canvas end - optimize pathfinding
  
          Block newBlock = state.getBlock();
 -        this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(localX, y, localZ, state);

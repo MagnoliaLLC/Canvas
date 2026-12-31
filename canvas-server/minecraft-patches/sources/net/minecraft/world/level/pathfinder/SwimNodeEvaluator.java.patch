@@ -25,12 +25,82 @@
      }
  
      @Override
-@@ -101,7 +_,7 @@
+@@ -46,14 +_,24 @@
+         return this.getTargetNodeAt(x, y, z);
+     }
+ 
++    // Canvas start - optimize pathfinding
++    private static final Direction[] CANVAS$DIRECTIONS = Direction.values();
++    private final BlockPos.MutableBlockPos canvas$position = new BlockPos.MutableBlockPos();
++    private final BlockPos.MutableBlockPos canvas$positionBelow = new BlockPos.MutableBlockPos();
++    // Canvas end - optimize pathfinding
++
+     @Override
+     public int getNeighbors(final Node[] neighbors, final Node pos) {
+         int count = 0;
+-        Map<Direction, Node> nodes = new EnumMap<>(Direction.class);
++        // Canvas start - optimize pathfinding
++        int hasMalus = 0; // a bit per direction
+ 
+-        for (Direction direction : Direction.values()) {
++        for (Direction direction : CANVAS$DIRECTIONS) {
+             Node node = this.findAcceptedNode(pos.x + direction.getStepX(), pos.y + direction.getStepY(), pos.z + direction.getStepZ());
+-            nodes.put(direction, node);
++            if (hasMalus(node)) {
++                hasMalus |= 1 << direction.ordinal();
++            }
++            // Canvas end - optimize pathfinding
+             if (this.isNodeValid(node)) {
+                 neighbors[count++] = node;
+             }
+@@ -61,7 +_,7 @@
+ 
+         for (Direction direction : Direction.Plane.HORIZONTAL) {
+             Direction secondDirection = direction.getClockWise();
+-            if (hasMalus(nodes.get(direction)) && hasMalus(nodes.get(secondDirection))) {
++            if ((hasMalus & 1 << direction.ordinal()) != 0 && (hasMalus & 1 << secondDirection.ordinal()) != 0) { // Canvas - optimize pathfinding
+                 Node diagonalNode = this.findAcceptedNode(
+                     pos.x + direction.getStepX() + secondDirection.getStepX(), pos.y, pos.z + direction.getStepZ() + secondDirection.getStepZ()
+                 );
+@@ -86,12 +_,12 @@
+         Node best = null;
+         PathType pathType = this.getCachedBlockType(x, y, z);
+         if (this.allowBreaching && pathType == PathType.BREACH || pathType == PathType.WATER) {
+-            float pathCost = this.mob.getPathfindingMalus(pathType);
++            float pathCost = this.canvas$getMalus(pathType); // Canvas - optimize pathfinding
+             if (pathCost >= 0.0F) {
+                 best = this.getNode(x, y, z);
+                 best.type = pathType;
+                 best.costMalus = Math.max(best.costMalus, pathCost);
+-                if (this.currentContext.level().getFluidState(new BlockPos(x, y, z)).isEmpty()) {
++                if (this.currentContext.level().getFluidState(this.canvas$position.set(x, y, z)).isEmpty()) { // Canvas - optimize pathfinding
+                     best.costMalus += 8.0F;
+                 }
+             }
+@@ -101,7 +_,16 @@
      }
  
      protected PathType getCachedBlockType(final int x, final int y, final int z) {
 -        return this.pathTypesByPosCache.computeIfAbsent(BlockPos.asLong(x, y, z), k -> this.getPathType(this.currentContext, x, y, z));
-+        return this.canvas$scratch.pathTypes.computeIfAbsent(BlockPos.asLong(x, y, z), k -> this.getPathType(this.currentContext, x, y, z)); // Canvas - reduce entity memory
++        // Canvas start - reduce entity memory
++        final io.canvasmc.canvas.util.PathPlaces places = this.canvas$scratch.places;
++        final long position = BlockPos.asLong(x, y, z);
++        PathType pathType = places.type(position);
++        if (pathType == null) {
++            pathType = this.getPathType(this.currentContext, x, y, z);
++            places.type(position, pathType);
++        }
++        return pathType;
++        // Canvas end - reduce entity memory
      }
  
      @Override
+@@ -118,7 +_,7 @@
+                 for (int zz = z; zz < z + this.entityDepth; zz++) {
+                     BlockState blockState = context.getBlockState(pos.set(xx, yy, zz));
+                     FluidState fluidState = blockState.getFluidState();
+-                    BlockState belowState = context.getBlockState(pos.below());
++                    BlockState belowState = context.getBlockState(this.canvas$positionBelow.set(xx, yy - 1, zz)); // Canvas - optimize pathfinding
+                     if (fluidState.isEmpty() && belowState.isPathfindable(PathComputationType.WATER) && blockState.isAir()) {
+                         return PathType.BREACH;
+                     }

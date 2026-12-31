@@ -1,8 +1,5 @@
 package io.canvasmc.canvas.util;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import net.minecraft.world.level.pathfinder.BinaryHeap;
 import net.minecraft.world.level.pathfinder.Node;
@@ -19,15 +16,14 @@ public final class PathScratch {
     private static final int KEPT_ENTRIES = 1024;
     private static final ThreadLocal<PathScratch> IDLE = new ThreadLocal<>();
 
-    public final Int2ObjectOpenHashMap<Node> nodes = new Int2ObjectOpenHashMap<>(KEPT_ENTRIES);
-    public final Long2ObjectOpenHashMap<PathType> pathTypes = new Long2ObjectOpenHashMap<>(KEPT_ENTRIES);
-    public final Long2DoubleOpenHashMap floorLevels = new Long2DoubleOpenHashMap(KEPT_ENTRIES);
+    public final PathPlaces places = new PathPlaces();
     public final Object2BooleanOpenHashMap<AABB> collisions = new Object2BooleanOpenHashMap<>();
+    public final float[] maluses = new float[PathType.values().length]; // NaN until asked
     public final Node[] neighbors = new Node[32];
     public final BinaryHeap openSet = new BinaryHeap();
 
     private PathScratch() {
-        this.floorLevels.defaultReturnValue(Double.NaN);
+        java.util.Arrays.fill(this.maluses, Float.NaN);
     }
 
     public static PathScratch take() {
@@ -46,14 +42,10 @@ public final class PathScratch {
     }
 
     public void clear() {
-        this.nodes.clear();
-        this.nodes.trim(KEPT_ENTRIES);
-        this.pathTypes.clear();
-        this.pathTypes.trim(KEPT_ENTRIES);
-        this.floorLevels.clear();
-        this.floorLevels.trim(KEPT_ENTRIES);
+        this.places.clear();
         this.collisions.clear();
         this.collisions.trim(KEPT_ENTRIES);
+        java.util.Arrays.fill(this.maluses, Float.NaN);
         java.util.Arrays.fill(this.neighbors, null);
         this.openSet.clear();
     }

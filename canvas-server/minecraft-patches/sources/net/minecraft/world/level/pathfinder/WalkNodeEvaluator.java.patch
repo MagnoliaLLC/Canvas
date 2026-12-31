@@ -28,11 +28,29 @@
      }
  
      @Override
-@@ -117,7 +_,7 @@
+@@ -96,13 +_,13 @@
+     protected Node getStartNode(final BlockPos pos) {
+         Node node = this.getNode(pos);
+         node.type = this.getCachedPathType(node.x, node.y, node.z);
+-        node.costMalus = this.mob.getPathfindingMalus(node.type);
++        node.costMalus = this.canvas$getMalus(node.type); // Canvas - optimize pathfinding
+         return node;
+     }
+ 
+     protected boolean canStartAt(final BlockPos pos) {
+         PathType blockPathType = this.getCachedPathType(pos.getX(), pos.getY(), pos.getZ());
+-        return blockPathType != PathType.OPEN && this.mob.getPathfindingMalus(blockPathType) >= 0.0F;
++        return blockPathType != PathType.OPEN && this.canvas$getMalus(blockPathType) >= 0.0F; // Canvas - optimize pathfinding
+     }
+ 
+     @Override
+@@ -116,8 +_,8 @@
+         int jumpSize = 0;
          PathType blockPathTypeAbove = this.getCachedPathType(pos.x, pos.y + 1, pos.z);
          PathType blockPathTypeCurrent = this.getCachedPathType(pos.x, pos.y, pos.z);
-         if (this.mob.getPathfindingMalus(blockPathTypeAbove) >= 0.0F && blockPathTypeCurrent != PathType.STICKY) {
+-        if (this.mob.getPathfindingMalus(blockPathTypeAbove) >= 0.0F && blockPathTypeCurrent != PathType.STICKY) {
 -            jumpSize = Mth.floor(Math.max(1.0F, this.mob.maxUpStep()));
++        if (this.canvas$getMalus(blockPathTypeAbove) >= 0.0F && blockPathTypeCurrent != PathType.STICKY) { // Canvas - optimize pathfinding
 +            jumpSize = Mth.floor(Math.max(1.0F, this.canvas$mobMaxUpStep)); // Canvas - optimize pathfinding
          }
  
@@ -43,7 +61,7 @@
      protected double getFloorLevel(final BlockPos pos) {
 +        // Canvas start - optimize pathfinding
 +        final long key = pos.asLong();
-+        final double known = this.canvas$scratch.floorLevels.get(key);
++        final double known = this.canvas$scratch.places.floor(key);
 +        if (!Double.isNaN(known)) {
 +            return known;
 +        }
@@ -54,17 +72,26 @@
              ? pos.getY() + 0.5
              : getFloorLevel(level, pos);
 +        // Canvas start - optimize pathfinding
-+        this.canvas$scratch.floorLevels.put(key, floorLevel);
++        this.canvas$scratch.places.floor(key, floorLevel);
 +        return floorLevel;
 +        // Canvas end - optimize pathfinding
      }
  
      public static double getFloorLevel(final BlockGetter level, final BlockPos pos) {
+@@ -234,7 +_,7 @@
+         }
+ 
+         PathType pathType = this.getCachedPathType(x, y, z);
+-        float pathCost = this.mob.getPathfindingMalus(pathType);
++        float pathCost = this.canvas$getMalus(pathType); // Canvas - optimize pathfinding
+         if (pathCost >= 0.0F) {
+             best = this.getNodeAndUpdateCostToMax(x, y, z, pathType, pathCost);
+         }
 @@ -265,8 +_,11 @@
          }
      }
  
-+    private float canvas$mobMaxUpStep; // Canvas - optimize pathfinding
++    protected float canvas$mobMaxUpStep; // Canvas - optimize pathfinding
 +    private double canvas$mobJumpHeight; // Canvas - optimize pathfinding
 +
      private double getMobJumpHeight() {
@@ -73,7 +100,25 @@
      }
  
      private Node getNodeAndUpdateCostToMax(final int x, final int y, final int z, final PathType pathType, final float cost) {
-@@ -365,11 +_,19 @@
+@@ -337,7 +_,7 @@
+                 return best;
+             }
+ 
+-            best = this.getNodeAndUpdateCostToMax(x, y, z, pathTypeLocal, this.mob.getPathfindingMalus(pathTypeLocal));
++            best = this.getNodeAndUpdateCostToMax(x, y, z, pathTypeLocal, this.canvas$getMalus(pathTypeLocal)); // Canvas - optimize pathfinding
+             y--;
+         }
+ 
+@@ -351,7 +_,7 @@
+             }
+ 
+             PathType pathType = this.getCachedPathType(x, currentY, z);
+-            float pathCost = this.mob.getPathfindingMalus(pathType);
++            float pathCost = this.canvas$getMalus(pathType); // Canvas - optimize pathfinding
+             if (pathType != PathType.OPEN) {
+                 if (pathCost >= 0.0F) {
+                     return this.getNodeAndUpdateCostToMax(x, currentY, z, pathType, pathCost);
+@@ -365,33 +_,44 @@
      }
  
      private boolean hasCollisions(final AABB aabb) {
@@ -85,16 +130,105 @@
 -        return this.pathTypesByPosCacheByMob.computeIfAbsent(BlockPos.asLong(x, y, z), k -> this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob));
 +        // Canvas start - optimize pathfinding
 +        final long key = BlockPos.asLong(x, y, z);
-+        PathType pathType = this.canvas$scratch.pathTypes.get(key); // Canvas - reduce entity memory
++        PathType pathType = this.canvas$scratch.places.type(key); // Canvas - reduce entity memory
 +        if (pathType == null) {
 +            pathType = this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob);
-+            this.canvas$scratch.pathTypes.put(key, pathType); // Canvas - reduce entity memory
++            this.canvas$scratch.places.type(key, pathType); // Canvas - reduce entity memory
 +        }
 +        return pathType;
 +        // Canvas end - optimize pathfinding
      }
  
      @Override
+     public PathType getPathTypeOfMob(final PathfindingContext context, final int x, final int y, final int z, final Mob mob) {
+-        Set<PathType> blockTypes = this.getPathTypeWithinMobBB(context, x, y, z);
+-        if (blockTypes.size() == 1) {
+-            return blockTypes.iterator().next();
++        // Canvas start - optimize pathfinding
++        final int blockTypes = this.getPathTypeWithinMobBB(context, x, y, z);
++        if (Integer.bitCount(blockTypes) == 1) {
++            return PATH_TYPES[Integer.numberOfTrailingZeros(blockTypes)];
+         }
+ 
+-        if (blockTypes.contains(PathType.FENCE)) {
++        if ((blockTypes & 1 << PathType.FENCE.ordinal()) != 0) {
+             return PathType.FENCE;
+         }
+ 
+-        if (blockTypes.contains(PathType.UNPASSABLE_RAIL)) {
++        if ((blockTypes & 1 << PathType.UNPASSABLE_RAIL.ordinal()) != 0) {
+             return PathType.UNPASSABLE_RAIL;
+         }
+ 
+         PathType highestMalusPathTypeWithinBB = PathType.BLOCKED;
+-        float highestMalusWithinBB = mob.getPathfindingMalus(highestMalusPathTypeWithinBB);
++        float highestMalusWithinBB = this.canvas$getMalus(highestMalusPathTypeWithinBB);
+ 
+-        for (PathType pathType : blockTypes) {
+-            float malusForPathType = mob.getPathfindingMalus(pathType);
++        for (int left = blockTypes; left != 0; left &= left - 1) {
++            final PathType pathType = PATH_TYPES[Integer.numberOfTrailingZeros(left)];
++            float malusForPathType = this.canvas$getMalus(pathType);
++            // Canvas end - optimize pathfinding
+             if (malusForPathType < 0.0F) {
+                 return pathType;
+             }
+@@ -405,8 +_,8 @@
+         PathType currentNodePathType = this.getPathType(context, x, y, z);
+         boolean isLargeMob = this.entityWidth > 1;
+         if (isLargeMob) {
+-            boolean isCurrentNodeCheaper = mob.getPathfindingMalus(currentNodePathType) < highestMalusWithinBB;
+-            boolean capMalusDueToCheapNode = isCurrentNodeCheaper && mob.getPathfindingMalus(PathType.BIG_MOBS_CLOSE_TO_DANGER) < highestMalusWithinBB;
++            boolean isCurrentNodeCheaper = this.canvas$getMalus(currentNodePathType) < highestMalusWithinBB; // Canvas - optimize pathfinding
++            boolean capMalusDueToCheapNode = isCurrentNodeCheaper && this.canvas$getMalus(PathType.BIG_MOBS_CLOSE_TO_DANGER) < highestMalusWithinBB; // Canvas - optimize pathfinding
+             return capMalusDueToCheapNode ? PathType.BIG_MOBS_CLOSE_TO_DANGER : highestMalusPathTypeWithinBB;
+         } else {
+             return currentNodePathType == PathType.OPEN && highestMalusPathTypeWithinBB != PathType.OPEN && highestMalusWithinBB == 0.0F
+@@ -415,8 +_,8 @@
+         }
+     }
+ 
+-    public Set<PathType> getPathTypeWithinMobBB(final PathfindingContext context, final int x, final int y, final int z) {
+-        EnumSet<PathType> blockTypes = EnumSet.noneOf(PathType.class);
++    public int getPathTypeWithinMobBB(final PathfindingContext context, final int x, final int y, final int z) { // Canvas - optimize pathfinding
++        int blockTypes = 0; // Canvas - optimize pathfinding - a bit for each
+ 
+         for (int dx = 0; dx < this.entityWidth; dx++) {
+             for (int dy = 0; dy < this.entityHeight; dy++) {
+@@ -441,7 +_,7 @@
+                         blockType = PathType.UNPASSABLE_RAIL;
+                     }
+ 
+-                    blockTypes.add(blockType);
++                    blockTypes |= 1 << blockType.ordinal(); // Canvas - optimize pathfinding
+                 }
+             }
+         }
+@@ -451,17 +_,20 @@
+ 
+     @Override
+     public PathType getPathType(final PathfindingContext context, final int x, final int y, final int z) {
+-        return getPathTypeStatic(context, new BlockPos.MutableBlockPos(x, y, z));
++        return context.canvas$getPathType(x, y, z); // Canvas - optimize pathfinding
+     }
+ 
+     public static PathType getPathTypeStatic(final Mob mob, final BlockPos pos) {
+         return getPathTypeStatic(new PathfindingContext(mob.level(), mob), pos.mutable());
+     }
+ 
++    // Canvas start - optimize pathfinding
+     public static PathType getPathTypeStatic(final PathfindingContext context, final BlockPos.MutableBlockPos pos) {
+-        int x = pos.getX();
+-        int y = pos.getY();
+-        int z = pos.getZ();
++        return context.canvas$getPathType(pos.getX(), pos.getY(), pos.getZ());
++    }
++
++    static PathType canvas$computePathType(final PathfindingContext context, final int x, final int y, final int z) {
++    // Canvas end - optimize pathfinding
+         PathType blockPathType = context.getPathTypeFromState(x, y, z);
+         if (blockPathType == PathType.OPEN && y >= context.level().getMinY() + 1) {
+             return switch (context.getPathTypeFromState(x, y - 1, z)) {
 @@ -480,6 +_,11 @@
      }
  
@@ -107,7 +241,7 @@
          for (int dx = -1; dx <= 1; dx++) {
              for (int dy = -1; dy <= 1; dy++) {
                  for (int dz = -1; dz <= 1; dz++) {
-@@ -508,6 +_,14 @@
+@@ -508,16 +_,36 @@
          return blockPathType;
      }
  
@@ -121,9 +255,17 @@
 +    private static final PathType[] PATH_TYPES = PathType.values();
      protected static PathType getPathTypeFromState(final BlockGetter level, final BlockPos pos) {
          // Paper start - Do not load chunks during pathfinding
++        // Canvas start - optimize pathfinding
++        final PathType pathType = canvas$getPathTypeIfLoaded(level, pos);
++        return pathType == null ? PathType.BLOCKED : pathType;
++    }
++
++    static @Nullable PathType canvas$getPathTypeIfLoaded(final BlockGetter level, final BlockPos pos) {
++        // Canvas end - optimize pathfinding
          BlockState blockState = level.getBlockStateIfLoaded(pos);
-@@ -515,9 +_,14 @@
-             return PathType.BLOCKED;
+         if (blockState == null) {
+-            return PathType.BLOCKED;
++            return null; // Canvas - optimize pathfinding
          }
          // Paper end
 +        return PATH_TYPES[blockState.pathType];

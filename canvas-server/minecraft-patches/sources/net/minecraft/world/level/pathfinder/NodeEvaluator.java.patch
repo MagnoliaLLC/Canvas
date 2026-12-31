@@ -1,27 +1,51 @@
 --- a/net/minecraft/world/level/pathfinder/NodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/NodeEvaluator.java
-@@ -14,7 +_,19 @@
+@@ -1,7 +_,5 @@
+ package net.minecraft.world.level.pathfinder;
+ 
+-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.util.Mth;
+@@ -14,7 +_,35 @@
  public abstract class NodeEvaluator {
      protected PathfindingContext currentContext;
      protected Mob mob;
 -    protected final Int2ObjectMap<Node> nodes = new Int2ObjectOpenHashMap<>();
 +    // Canvas start - reduce entity memory
-+    protected Int2ObjectMap<Node> nodes; // set while a search runs
-+    io.canvasmc.canvas.util.@org.jspecify.annotations.Nullable PathScratch canvas$scratch;
++    io.canvasmc.canvas.util.@org.jspecify.annotations.Nullable PathScratch canvas$scratch; // set while a search runs
 +
 +    void canvas$giveBackScratch() {
 +        final io.canvasmc.canvas.util.PathScratch scratch = this.canvas$scratch;
 +        if (scratch != null) {
 +            this.canvas$scratch = null;
-+            this.nodes = null;
 +            scratch.giveBack();
 +        }
 +    }
 +    // Canvas end - reduce entity memory
++
++    // Canvas start - optimize pathfinding
++    // what the mob makes of a type doesn't change during a search
++    protected final float canvas$getMalus(final PathType pathType) {
++        final io.canvasmc.canvas.util.PathScratch scratch = this.canvas$scratch;
++        if (scratch == null) {
++            return this.mob.getPathfindingMalus(pathType);
++        }
++
++        float malus = scratch.maluses[pathType.ordinal()];
++        if (Float.isNaN(malus)) {
++            malus = this.mob.getPathfindingMalus(pathType);
++            scratch.maluses[pathType.ordinal()] = malus;
++        }
++        return malus;
++    }
++    // Canvas end - optimize pathfinding
++
      protected int entityWidth;
      protected int entityHeight;
      protected int entityDepth;
-@@ -26,7 +_,14 @@
+@@ -26,7 +_,13 @@
      public void prepare(final PathNavigationRegion level, final Mob entity) {
          this.currentContext = new PathfindingContext(level, entity);
          this.mob = entity;
@@ -32,7 +56,6 @@
 +        } else {
 +            this.canvas$scratch.clear(); // the last search threw
 +        }
-+        this.nodes = this.canvas$scratch.nodes;
 +        // Canvas end - reduce entity memory
          this.entityWidth = Mth.floor(entity.getBbWidth() + 1.0F);
          this.entityHeight = Mth.floor(entity.getBbHeight() + 1.0F);
@@ -45,3 +68,21 @@
      }
  
      protected Node getNode(final BlockPos pos) {
+@@ -42,7 +_,16 @@
+     }
+ 
+     protected Node getNode(final int x, final int y, final int z) {
+-        return this.nodes.computeIfAbsent(Node.createHash(x, y, z), k -> new Node(x, y, z));
++        // Canvas start - reduce entity memory
++        final io.canvasmc.canvas.util.PathPlaces places = this.canvas$scratch.places;
++        final long position = BlockPos.asLong(x, y, z);
++        Node node = places.node(position);
++        if (node == null) {
++            node = new Node(x, y, z);
++            places.node(position, node);
++        }
++        return node;
++        // Canvas end - reduce entity memory
+     }
+ 
+     public abstract Node getStart();

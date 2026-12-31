@@ -338,6 +338,15 @@
                  new ClientboundLevelEventPacket(type, pos, data, false)
              );
      }
+@@ -2007,7 +_,7 @@
+         }
+ 
+         this.getChunkSource().blockChanged(pos);
+-        regionizedWorldData.pathTypesByPosCache.invalidate(pos); // Folia - region threading
++        if (old == current || old.pathType != current.pathType) regionizedWorldData.pathTypesByPosCache.invalidate(pos); // Folia - region threading // Canvas - optimize pathfinding
+         if (this.paperConfig().misc.updatePathfindingOnBlockUpdate) { // Paper - option to disable pathfinding updates
+         VoxelShape oldShape = old.getCollisionShape(this, pos);
+         VoxelShape newShape = current.getCollisionShape(this, pos);
 @@ -2184,7 +_,7 @@
          Optional<ParticleOptions> explosionParticle = Optional.ofNullable(explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles);
          Optional<Holder<SoundEvent>> effectiveExplosionSound = source != null && source.isSilent() ? Optional.empty() : Optional.ofNullable(explosionSound);

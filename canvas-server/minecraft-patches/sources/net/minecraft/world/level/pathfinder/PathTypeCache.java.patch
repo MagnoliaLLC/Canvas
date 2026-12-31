@@ -1,0 +1,105 @@
+--- a/net/minecraft/world/level/pathfinder/PathTypeCache.java
++++ b/net/minecraft/world/level/pathfinder/PathTypeCache.java
+@@ -1,43 +_,76 @@
+ package net.minecraft.world.level.pathfinder;
+ 
+-import it.unimi.dsi.fastutil.HashCommon;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.level.BlockGetter;
+-import org.jspecify.annotations.Nullable;
+ 
+ public class PathTypeCache {
+-    private static final int SIZE = 4096;
+-    private static final int MASK = 4095;
+-    private final long[] positions = new long[4096];
+-    private final PathType[] pathTypes = new PathType[4096];
++    // Canvas start - optimize pathfinding
++    private final io.canvasmc.canvas.world.block.PathTypeCells canvas$ofBlock = new io.canvasmc.canvas.world.block.PathTypeCells();
++    // what a mob gets into there, going by the blocks around as well
++    private final io.canvasmc.canvas.world.block.PathTypeCells canvas$ofSurroundings = new io.canvasmc.canvas.world.block.PathTypeCells();
++    // what an amphibious mob gets into there where it is water
++    private final io.canvasmc.canvas.world.block.PathTypeCells canvas$ofWater = new io.canvasmc.canvas.world.block.PathTypeCells();
++    private int canvas$notLoaded;
+ 
+     public PathType getOrCompute(final BlockGetter level, final BlockPos pos) {
+-        long key = pos.asLong();
+-        int index = index(key);
+-        PathType cachedPathType = this.get(index, key);
+-        return cachedPathType != null ? cachedPathType : this.compute(level, pos, index, key);
+-    }
+-
+-    private @Nullable PathType get(final int index, final long key) {
+-        return this.positions[index] == key ? this.pathTypes[index] : null;
+-    }
+-
+-    private PathType compute(final BlockGetter level, final BlockPos pos, final int index, final long key) {
+-        PathType pathType = WalkNodeEvaluator.getPathTypeFromState(level, pos);
+-        this.positions[index] = key;
+-        this.pathTypes[index] = pathType;
++        PathType cachedPathType = this.canvas$ofBlock.get(pos.getX(), pos.getY(), pos.getZ());
++        return cachedPathType != null ? cachedPathType : this.compute(level, pos);
++    }
++
++    private PathType compute(final BlockGetter level, final BlockPos pos) {
++        PathType pathType = WalkNodeEvaluator.canvas$getPathTypeIfLoaded(level, pos);
++        if (pathType == null) {
++            this.canvas$notLoaded++;
++            return PathType.BLOCKED;
++        }
++        this.canvas$ofBlock.put(pos.getX(), pos.getY(), pos.getZ(), pathType);
++        return pathType;
++    }
++
++    PathType canvas$getWithSurroundings(final PathfindingContext context, final int x, final int y, final int z) {
++        final PathType known = this.canvas$ofSurroundings.get(x, y, z);
++        if (known != null) {
++            return known;
++        }
++
++        final int notLoaded = this.canvas$notLoaded;
++        final PathType pathType = WalkNodeEvaluator.canvas$computePathType(context, x, y, z);
++        if (notLoaded == this.canvas$notLoaded) {
++            this.canvas$ofSurroundings.put(x, y, z, pathType);
++        }
++        return pathType;
++    }
++
++    PathType canvas$getWater(final PathfindingContext context, final int x, final int y, final int z) {
++        final PathType known = this.canvas$ofWater.get(x, y, z);
++        if (known != null) {
++            return known;
++        }
++
++        final int notLoaded = this.canvas$notLoaded;
++        final PathType pathType = AmphibiousNodeEvaluator.canvas$computeWaterPathType(context, x, y, z);
++        if (notLoaded == this.canvas$notLoaded) {
++            this.canvas$ofWater.put(x, y, z, pathType);
++        }
+         return pathType;
+     }
+ 
+     public void invalidate(final BlockPos pos) {
+-        long key = pos.asLong();
+-        int index = index(key);
+-        if (this.positions[index] == key) {
+-            this.pathTypes[index] = null;
++        this.canvas$ofBlock.forget(pos.getX(), pos.getY(), pos.getZ());
++        for (int dy = -1; dy <= 1; dy++) {
++            for (int dz = -1; dz <= 1; dz++) {
++                for (int dx = -1; dx <= 1; dx++) {
++                    this.canvas$ofSurroundings.forget(pos.getX() + dx, pos.getY() + dy, pos.getZ() + dz);
++                    this.canvas$ofWater.forget(pos.getX() + dx, pos.getY() + dy, pos.getZ() + dz);
++                }
++            }
+         }
+     }
+ 
+-    private static int index(final long pos) {
+-        return (int)HashCommon.mix(pos) & 4095;
++    public void canvas$clear() {
++        this.canvas$ofBlock.clear();
++        this.canvas$ofSurroundings.clear();
++        this.canvas$ofWater.clear();
+     }
++    // Canvas end - optimize pathfinding
+ }

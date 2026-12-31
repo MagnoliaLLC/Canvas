@@ -1,0 +1,48 @@
+--- a/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
++++ b/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
+@@ -55,8 +_,8 @@
+         PathType blockPathTypeAbove = this.getCachedPathType(pos.x, pos.y + 1, pos.z);
+         PathType blockPathTypeCurrent = this.getCachedPathType(pos.x, pos.y, pos.z);
+         int jumpSize;
+-        if (this.mob.getPathfindingMalus(blockPathTypeAbove) >= 0.0F && blockPathTypeCurrent != PathType.STICKY) {
+-            jumpSize = Mth.floor(Math.max(1.0F, this.mob.maxUpStep()));
++        if (this.canvas$getMalus(blockPathTypeAbove) >= 0.0F && blockPathTypeCurrent != PathType.STICKY) { // Canvas - optimize pathfinding
++            jumpSize = Mth.floor(Math.max(1.0F, this.canvas$mobMaxUpStep)); // Canvas - optimize pathfinding
+         } else {
+             jumpSize = 0;
+         }
+@@ -93,21 +_,20 @@
+ 
+     @Override
+     public PathType getPathType(final PathfindingContext context, final int x, final int y, final int z) {
+-        PathType blockPathType = context.getPathTypeFromState(x, y, z);
+-        if (blockPathType == PathType.WATER) {
+-            BlockPos.MutableBlockPos reusablePos = new BlockPos.MutableBlockPos();
+-
+-            for (Direction direction : Direction.values()) {
+-                reusablePos.set(x, y, z).move(direction);
+-                PathType pathType = context.getPathTypeFromState(reusablePos.getX(), reusablePos.getY(), reusablePos.getZ());
+-                if (pathType == PathType.BLOCKED) {
+-                    return PathType.WATER_BORDER;
+-                }
++        // Canvas start - optimize pathfinding - only a block of water is water to a walking mob
++        final PathType walkingPathType = super.getPathType(context, x, y, z);
++        return walkingPathType == PathType.WATER ? context.canvas$getWaterPathType(x, y, z) : walkingPathType;
++    }
++
++    private static final Direction[] CANVAS$DIRECTIONS = Direction.values();
++
++    static PathType canvas$computeWaterPathType(final PathfindingContext context, final int x, final int y, final int z) {
++        for (final Direction direction : CANVAS$DIRECTIONS) {
++            if (context.getPathTypeFromState(x + direction.getStepX(), y + direction.getStepY(), z + direction.getStepZ()) == PathType.BLOCKED) {
++                return PathType.WATER_BORDER;
+             }
+-
+-            return PathType.WATER;
+-        } else {
+-            return super.getPathType(context, x, y, z);
+         }
++        return PathType.WATER;
+     }
++    // Canvas end - optimize pathfinding
+ }

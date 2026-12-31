@@ -1,9 +1,23 @@
 --- a/net/minecraft/world/level/pathfinder/PathfindingContext.java
 +++ b/net/minecraft/world/level/pathfinder/PathfindingContext.java
-@@ -33,6 +_,36 @@
-         return this.level.getBlockState(pos);
+@@ -29,9 +_,49 @@
+         return this.cache == null ? WalkNodeEvaluator.getPathTypeFromState(this.level, pos) : this.cache.getOrCompute(this.level, pos);
      }
  
++    // Canvas start - optimize pathfinding
++    PathType canvas$getPathType(final int x, final int y, final int z) {
++        return this.cache == null ? WalkNodeEvaluator.canvas$computePathType(this, x, y, z) : this.cache.canvas$getWithSurroundings(this, x, y, z);
++    }
++
++    PathType canvas$getWaterPathType(final int x, final int y, final int z) {
++        return this.cache == null ? AmphibiousNodeEvaluator.canvas$computeWaterPathType(this, x, y, z) : this.cache.canvas$getWater(this, x, y, z);
++    }
++    // Canvas end - optimize pathfinding
++
+     public BlockState getBlockState(final BlockPos pos) {
+         return this.level.getBlockState(pos);
+     }
++
 +    // Canvas start - optimize pathfinding
 +    private net.minecraft.world.level.chunk.@Nullable LevelChunkSection canvas$checkedSection;
 +    private boolean canvas$checkedSectionSafe;
@@ -33,7 +47,6 @@
 +        return this.canvas$checkedSectionSafe;
 +    }
 +    // Canvas end - optimize pathfinding
-+
+ 
      public CollisionGetter level() {
          return this.level;
-     }

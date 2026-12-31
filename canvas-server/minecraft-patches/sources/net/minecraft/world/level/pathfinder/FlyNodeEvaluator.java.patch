@@ -26,12 +26,30 @@
      }
  
      @Override
-@@ -282,7 +_,7 @@
+@@ -267,7 +_,7 @@
+     protected @Nullable Node findAcceptedNode(final int x, final int y, final int z) {
+         Node best = null;
+         PathType pathType = this.getCachedPathType(x, y, z);
+-        float pathCost = this.mob.getPathfindingMalus(pathType);
++        float pathCost = this.canvas$getMalus(pathType); // Canvas - optimize pathfinding
+         if (pathCost >= 0.0F) {
+             best = this.getNode(x, y, z);
+             best.type = pathType;
+@@ -282,7 +_,16 @@
  
      @Override
      protected PathType getCachedPathType(final int x, final int y, final int z) {
 -        return this.pathTypeByPosCache.computeIfAbsent(BlockPos.asLong(x, y, z), key -> this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob));
-+        return this.canvas$scratch.pathTypes.computeIfAbsent(BlockPos.asLong(x, y, z), key -> this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob)); // Canvas - reduce entity memory
++        // Canvas start - reduce entity memory
++        final io.canvasmc.canvas.util.PathPlaces places = this.canvas$scratch.places;
++        final long position = BlockPos.asLong(x, y, z);
++        PathType pathType = places.type(position);
++        if (pathType == null) {
++            pathType = this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob);
++            places.type(position, pathType);
++        }
++        return pathType;
++        // Canvas end - reduce entity memory
      }
  
      @Override
