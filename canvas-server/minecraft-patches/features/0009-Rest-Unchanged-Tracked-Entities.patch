@@ -105,7 +105,7 @@ index 1899c71b7c3e5c7289f67feb344b3fc39964adef..477eaa7b22bbb3c168ab00264981fdec
                  // Canvas - don't call the world for each chunk near a player
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 6d6779859074bdfd0c9d4d4ed5f1d78e178acc37..4339b2b87b2570cfee7b0af7aaad059b80cb4ef0 100644
+index 8d1068200684f8a905a8996fd4cf3cac9f12f724..05886c2cf09615ebdb5518725800b7e548491023 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -480,7 +480,38 @@ public final class RegionizedPlayerChunkLoader {

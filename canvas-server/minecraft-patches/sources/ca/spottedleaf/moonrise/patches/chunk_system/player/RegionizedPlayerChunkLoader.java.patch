@@ -175,6 +175,60 @@
  
          // rate limiting
          private static final double INITIAL_ALLOCATION_FACTOR = 0.0;
+@@ -383,34 +_,25 @@
+         private final StaggeredRateLimiter chunkGenerateTicketLimiter = createChunkLimiter();
+ 
+         // queues
+-        private final LongComparator queueComparator = (final long c1, final long c2) -> {
+-            final int c1x = CoordinateUtils.getChunkX(c1);
+-            final int c1z = CoordinateUtils.getChunkZ(c1);
+-
+-            final int c2x = CoordinateUtils.getChunkX(c2);
+-            final int c2z = CoordinateUtils.getChunkZ(c2);
+-
+-            final int centerX = PlayerChunkLoaderData.this.lastChunkX;
+-            final int centerZ = PlayerChunkLoaderData.this.lastChunkZ;
+-
+-            // note: VD < 2^15, so we shouldn't worry about overflow
+-            final int diff1X = c1x - centerX;
+-            final int diff1Z = c1z - centerZ;
+-
+-            final int diff2X = c2x - centerX;
+-            final int diff2Z = c2z - centerZ;
+-
+-            return Integer.compare(
+-                (diff1X * diff1X) + (diff1Z * diff1Z),
+-                (diff2X * diff2X) + (diff2Z * diff2Z)
+-            );
+-        };
+-        private final LongHeapPriorityQueue sendQueue = new LongHeapPriorityQueue(this.queueComparator);
+-        private final LongHeapPriorityQueue tickingQueue = new LongHeapPriorityQueue(this.queueComparator);
+-        private final LongHeapPriorityQueue generatingQueue = new LongHeapPriorityQueue(this.queueComparator);
+-        private final LongHeapPriorityQueue genQueue = new LongHeapPriorityQueue(this.queueComparator);
+-        private final LongHeapPriorityQueue loadingQueue = new LongHeapPriorityQueue(this.queueComparator);
+-        private final LongHeapPriorityQueue loadQueue = new LongHeapPriorityQueue(this.queueComparator);
++        // Canvas start - keep waiting chunks in order
++        private final io.canvasmc.canvas.world.chunk.NearestChunks sendQueue = new io.canvasmc.canvas.world.chunk.NearestChunks();
++        private final io.canvasmc.canvas.world.chunk.NearestChunks tickingQueue = new io.canvasmc.canvas.world.chunk.NearestChunks();
++        private final io.canvasmc.canvas.world.chunk.NearestChunks generatingQueue = new io.canvasmc.canvas.world.chunk.NearestChunks();
++        private final io.canvasmc.canvas.world.chunk.NearestChunks genQueue = new io.canvasmc.canvas.world.chunk.NearestChunks();
++        private final io.canvasmc.canvas.world.chunk.NearestChunks loadingQueue = new io.canvasmc.canvas.world.chunk.NearestChunks();
++        private final io.canvasmc.canvas.world.chunk.NearestChunks loadQueue = new io.canvasmc.canvas.world.chunk.NearestChunks();
++        // Canvas end - keep waiting chunks in order
++
++        // Canvas start - keep waiting chunks in order
++        private void canvas$clearQueues(final int centerX, final int centerZ) {
++            this.sendQueue.clear(centerX, centerZ);
++            this.tickingQueue.clear(centerX, centerZ);
++            this.generatingQueue.clear(centerX, centerZ);
++            this.genQueue.clear(centerX, centerZ);
++            this.loadingQueue.clear(centerX, centerZ);
++            this.loadQueue.clear(centerX, centerZ);
++        }
++        // Canvas end - keep waiting chunks in order
+ 
+         private volatile boolean removed;
+ 
 @@ -420,15 +_,12 @@
          }
  
@@ -534,7 +588,34 @@
              if (sendViewDistance > loadViewDistance || tickViewDistance > loadViewDistance) {
                  throw new IllegalStateException();
              }
-@@ -1088,6 +_,13 @@
+@@ -974,12 +_,7 @@
+                 this.player.connection.send(this.updateClientSimulationDistance(tickViewDistance));
+             }
+ 
+-            this.sendQueue.clear();
+-            this.tickingQueue.clear();
+-            this.generatingQueue.clear();
+-            this.genQueue.clear();
+-            this.loadingQueue.clear();
+-            this.loadQueue.clear();
++            this.canvas$clearQueues(currentChunkX, currentChunkZ); // Canvas - keep waiting chunks in order
+ 
+             this.lastChunkX = currentChunkX;
+             this.lastChunkZ = currentChunkZ;
+@@ -1076,18 +_,20 @@
+             this.tickMap.remove();
+ 
+             // purge queues
+-            this.sendQueue.clear();
+-            this.tickingQueue.clear();
+-            this.generatingQueue.clear();
+-            this.genQueue.clear();
+-            this.loadingQueue.clear();
+-            this.loadQueue.clear();
++            this.canvas$clearQueues(this.lastChunkX, this.lastChunkZ); // Canvas - keep waiting chunks in order
+ 
+             // flush ticket changes
+             this.flushDelayedTicketOps();
  
              // now all tickets should be removed, which is all of our external state
          }
