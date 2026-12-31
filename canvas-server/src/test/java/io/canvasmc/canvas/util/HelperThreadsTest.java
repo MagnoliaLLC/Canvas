@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -81,13 +80,13 @@ public class HelperThreadsTest {
         assumeTrue(Runtime.getRuntime().availableProcessors() >= 4, "too few cores for a helper");
         final Thread region = Thread.currentThread();
         final CountDownLatch failing = new CountDownLatch(1);
-        final int[] failed = {-1};
+        final boolean[] regions = new boolean[2];
         final HelperThreads.Split split = new HelperThreads.Split(2, part -> {
             if (Thread.currentThread() != region) {
-                failed[0] = part;
                 failing.countDown();
                 throw new ArrayIndexOutOfBoundsException(part);
             }
+            regions[part] = true;
             try {
                 failing.await();
             } catch (final InterruptedException exception) {
@@ -96,8 +95,8 @@ public class HelperThreadsTest {
         });
 
         split.calculate();
-        assertFalse(split.isDone(failed[0]));
-        assertTrue(split.isDone(1 - failed[0]));
+        assertEquals(regions[0], split.isDone(0));
+        assertEquals(regions[1], split.isDone(1));
     }
 
     @Test
