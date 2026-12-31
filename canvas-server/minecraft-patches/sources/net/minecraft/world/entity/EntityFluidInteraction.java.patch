@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/EntityFluidInteraction.java
 +++ b/net/minecraft/world/entity/EntityFluidInteraction.java
-@@ -25,20 +_,45 @@
+@@ -25,20 +_,47 @@
  public class EntityFluidInteraction {
      private final List<EntityFluidInteraction.Tracker> fluidTrackers = new ArrayList<>();
  
@@ -11,11 +11,14 @@
 +    // Canvas end - only read blocks at rest again once they changed
 +
      public boolean update(final Entity entity, final boolean ignoreCurrent) {
-         this.fluidTrackers.removeIf(EntityFluidInteraction.Tracker::reset);
+-        this.fluidTrackers.removeIf(EntityFluidInteraction.Tracker::reset);
 -        AABB box = entity.getFluidInteractionBox();
 -        if (box == null) {
 -            return false;
 +        // Canvas start - optimize fluid trackers
++        if (!this.fluidTrackers.isEmpty()) {
++            this.fluidTrackers.removeIf(EntityFluidInteraction.Tracker::reset);
++        }
 +        final double minX, minY, minZ, maxX, maxY, maxZ;
 +        if (entity.canvas$hasPlainFluidInteractionBox()) {
 +            final AABB bb = entity.getBoundingBox();
@@ -95,7 +98,7 @@
 +                            tracker.pos = pos;
 +                            if (pos.getX() == eyeBlockX && pos.getZ() == eyeBlockZ && eyeY >= fluidBottom) {
 +                                // it is at least as high for the camera, and never higher than its block
-+                                double fluidTopForCamera = fluidBottom + (eyeY <= fluidBottom + fluidHeight || eyeY > fluidBottom + 1.0 ? fluidHeight : fluidState.getHeightForCamera(level, pos));
++                                double fluidTopForCamera = fluidBottom + (eyeY <= fluidBottom + fluidHeight || eyeY > fluidBottom + 1.0 ? fluidHeight : fluids.heightForCamera(level, i));
 +                                // Canvas end - only read blocks at rest again once they changed
                                  if (eyeY <= fluidTopForCamera) {
                                      tracker.eyesInside = true;

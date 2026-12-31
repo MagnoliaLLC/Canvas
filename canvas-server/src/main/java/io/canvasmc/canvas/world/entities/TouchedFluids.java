@@ -24,6 +24,7 @@ public final class TouchedFluids {
     private BlockPos[] positions = new BlockPos[FEWEST];
     private FluidState[] states = new FluidState[FEWEST];
     private float[] heights = new float[FEWEST];
+    private float[] cameraHeights = new float[FEWEST];
     private @Nullable Vec3[] flows = new Vec3[FEWEST];
 
     /**
@@ -71,6 +72,7 @@ public final class TouchedFluids {
             this.positions = Arrays.copyOf(this.positions, more);
             this.states = Arrays.copyOf(this.states, more);
             this.heights = Arrays.copyOf(this.heights, more);
+            this.cameraHeights = Arrays.copyOf(this.cameraHeights, more);
             this.flows = Arrays.copyOf(this.flows, more);
         }
         this.positions[this.size] = position;
@@ -123,6 +125,28 @@ public final class TouchedFluids {
      */
     public float height(final int index) {
         return this.heights[index];
+    }
+
+    /**
+     * Gets how much of its block a fluid fills for a camera in it. Whether what is above it has a sturdy bottom may change
+     * without a change of the block where its shape does, so that is always read.
+     *
+     * @param level
+     *     what to read it from if it wasn't asked for yet
+     * @param index
+     *     the index of the fluid
+     *
+     * @return the height, {@code 1.0F} for all of it
+     */
+    public float heightForCamera(final BlockGetter level, final int index) {
+        float height = this.cameraHeights[index];
+        if (height == 0.0F) {
+            height = this.states[index].getHeightForCamera(level, this.positions[index]);
+            if (!level.getBlockState(this.positions[index].above()).getBlock().hasDynamicShape()) {
+                this.cameraHeights[index] = height;
+            }
+        }
+        return height;
     }
 
     /**

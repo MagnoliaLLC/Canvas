@@ -56,6 +56,7 @@ public class TouchedFluidsTest {
                             assertEquals(pos, fluids.position(index));
                             assertEquals(state, fluids.state(index));
                             assertEquals(state.getHeight(level, pos), fluids.height(index));
+                            assertEquals(state.getHeightForCamera(level, pos), fluids.heightForCamera(level, index));
                             assertEquals(state.getFlow(level, pos), fluids.flow(level, index));
                             ++index;
                         }
