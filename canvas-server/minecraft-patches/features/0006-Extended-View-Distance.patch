@@ -1849,7 +1849,7 @@ index cbaea76ec0efbcb1edbd83f327d3b5292ff73fe2..2f2df565f819cfcb7695b64067653cc5
      }
  
 diff --git a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
-index a1fb3a4ba6fd2f7ce31cddd8fe64672f7e79f129..601928fb7878b57615010bb21f223274bab98af6 100644
+index 75976a64fa282bb8cbfd97153057b98f9370e531..c100051f00985aa63c1ca559eccb47939e971ae5 100644
 --- a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 +++ b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 @@ -229,6 +229,14 @@ public record SerializableChunkData(

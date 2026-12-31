@@ -140,3 +140,110 @@
          }
  
          ChunkAccess.PackedTicks ticksForSerialization = chunk.getTicksForSerialization(level.getRedstoneGameTime()); // Folia - region threading
+@@ -580,14 +_,16 @@
+             CompoundTag sectionTag = new CompoundTag();
+             LevelChunkSection chunkSection = section.chunkSection;
+             if (chunkSection != null) {
+-                sectionTag.store("block_states", blockStatesCodec, chunkSection.getStates());
+-                sectionTag.store("biomes", biomeCodec, chunkSection.getBiomes());
++                // Canvas start - optimize chunk serialization
++                canvas$writeBlockStates(sectionTag, chunkSection.getStates(), this.containerFactory.blockStatesStrategy(), blockStatesCodec);
++                canvas$writeBiomes(sectionTag, "biomes", chunkSection.getBiomes(), this.containerFactory.biomeStrategy(), biomeCodec);
++                // Canvas end - optimize chunk serialization
+             }
+ 
+             if (this.noiseBiomeChunk != null) {
+                 PalettedContainerRO<Holder<Biome>> biomeSection = this.noiseBiomeChunk.getSection(section.y);
+                 if (biomeSection != null) {
+-                    sectionTag.store("noise_biomes", noiseBiomeCodec, biomeSection);
++                    canvas$writeBiomes(sectionTag, "noise_biomes", biomeSection, this.containerFactory.noiseBiomeStrategy(), noiseBiomeCodec); // Canvas - optimize chunk serialization
+                 }
+             }
+ 
+@@ -653,6 +_,86 @@
+         // Paper end - starlight
+         return tag;
+     }
++
++    // Canvas start - optimize chunk serialization
++    public static void canvas$writeBlockStates(
++        final CompoundTag sectionTag,
++        final PalettedContainer<BlockState> states,
++        final net.minecraft.world.level.chunk.Strategy<BlockState> strategy,
++        final Codec<PalettedContainer<BlockState>> fallbackCodec
++    ) {
++        final PalettedContainer.CanvasPacked<BlockState> packed = states.canvas$packDirect(strategy);
++        final List<BlockState> entries = packed.paletteEntries();
++        final ListTag paletteTag = new ListTag();
++        for (int i = 0, len = entries.size(); i < len; ++i) {
++            final BlockState state = entries.get(i);
++            final Block block = state.getBlock();
++            final Optional<ResourceKey<Block>> key = BuiltInRegistries.BLOCK.getResourceKey(block);
++            if (key.isEmpty()) {
++                sectionTag.store("block_states", fallbackCodec, states);
++                return;
++            }
++            final String id = key.get().identifier().toString();
++            if (state == block.defaultBlockState()) {
++                paletteTag.add(StringTag.valueOf(id));
++            } else {
++                final CompoundTag entryTag = new CompoundTag();
++                entryTag.putString("id", id);
++                if (!state.isSingletonState()) {
++                    final CompoundTag propsTag = new CompoundTag();
++                    for (final net.minecraft.world.level.block.state.properties.Property<?> property : state.getProperties()) {
++                        propsTag.putString(property.getName(), canvas$valueName(state, property));
++                    }
++                    entryTag.put("properties", propsTag);
++                }
++                paletteTag.add(entryTag);
++            }
++        }
++
++        canvas$putPalette(sectionTag, "block_states", paletteTag, packed.storage());
++    }
++
++    private static void canvas$putPalette(final CompoundTag sectionTag, final String fieldName, final ListTag palette, final long @Nullable [] storage) {
++        final CompoundTag tag = new CompoundTag();
++        tag.put("palette", palette);
++        if (storage != null) {
++            tag.putLongArray("data", storage);
++        }
++        sectionTag.put(fieldName, tag);
++    }
++
++    private static <T extends Comparable<T>> String canvas$valueName(final BlockState state, final net.minecraft.world.level.block.state.properties.Property<T> property) {
++        return property.getName(state.getValue(property));
++    }
++
++    public static void canvas$writeBiomes(
++        final CompoundTag sectionTag,
++        final String fieldName,
++        final PalettedContainerRO<Holder<Biome>> biomes,
++        final net.minecraft.world.level.chunk.Strategy<Holder<Biome>> strategy,
++        final Codec<PalettedContainerRO<Holder<Biome>>> fallbackCodec
++    ) {
++        if (!(biomes instanceof PalettedContainer<Holder<Biome>> container)) {
++            sectionTag.store(fieldName, fallbackCodec, biomes);
++            return;
++        }
++
++        final PalettedContainer.CanvasPacked<Holder<Biome>> packed = container.canvas$packDirect(strategy);
++        final List<Holder<Biome>> entries = packed.paletteEntries();
++        final ListTag paletteTag = new ListTag();
++        for (int i = 0, len = entries.size(); i < len; ++i) {
++            final Holder<Biome> holder = entries.get(i);
++            final Optional<ResourceKey<Biome>> key = holder.unwrapKey();
++            if (key.isEmpty()) {
++                sectionTag.store(fieldName, fallbackCodec, biomes);
++                return;
++            }
++            paletteTag.add(StringTag.valueOf(key.get().identifier().toString()));
++        }
++
++        canvas$putPalette(sectionTag, fieldName, paletteTag, packed.storage());
++    }
++    // Canvas end - optimize chunk serialization
+ 
+     private static void saveTicks(final CompoundTag levelData, final ChunkAccess.PackedTicks ticksForSerialization) {
+         levelData.store("block_ticks", BLOCK_TICKS_CODEC, ticksForSerialization.blocks());

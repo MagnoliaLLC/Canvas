@@ -64,6 +64,57 @@
          return readPalette(data, data.storage.get(index));
          // Paper end - optimise palette reads
      }
+@@ -395,8 +_,11 @@
+     }
+     // Paper end - optimise PalettedContainer packing
+ 
+-    @Override
+-    public synchronized PalettedContainerRO.PackedData<T> pack(final Strategy<T> strategy) { // Paper - synchronize
++    // Canvas start - optimize chunk serialization
++    public record CanvasPacked<T>(List<T> paletteEntries, long @Nullable [] storage, int bitsPerEntry) {
++    }
++
++    public synchronized PalettedContainer.CanvasPacked<T> canvas$packDirect(final Strategy<T> strategy) {
+         // Paper start - optimise PalettedContainer packing
+         this.acquire();
+ 
+@@ -443,7 +_,7 @@
+                         validate(oldPalette, cpy, bitsToUse, storage, palette);
+                     }
+ 
+-                    return new PalettedContainerRO.PackedData<>(oldPalette, Optional.of(Arrays.stream(cpy)), bitsToUse);
++                    return new CanvasPacked<>(oldPalette, cpy, bitsToUse);
+                 } else {
+                     final Object[] newPaletteRaw = readoutCache.newPalette;
+                     java.util.Objects.checkFromToIndex(0, readoutCache.newPaletteCount, newPaletteRaw.length);
+@@ -466,13 +_,25 @@
+                 validate(newPalette, dataArray, bitsToUse, storage, palette);
+             }
+ 
+-            // why does this trash use streams...?
+-            return new PalettedContainerRO.PackedData<>(newPalette, dataArray == null ? Optional.empty() : Optional.of(Arrays.stream(dataArray)), bitsToUse);
++            return new CanvasPacked<>(newPalette, dataArray, bitsToUse);
+         } finally {
+             this.release();
+         }
+         // Paper end - optimise PalettedContainer packing
+     }
++    // Canvas end - optimize chunk serialization
++
++    @Override
++    public synchronized PalettedContainerRO.PackedData<T> pack(final Strategy<T> strategy) { // Paper - synchronize
++        // Canvas start - optimize chunk serialization
++        final CanvasPacked<T> packed = this.canvas$packDirect(strategy);
++        return new PalettedContainerRO.PackedData<>(
++            packed.paletteEntries(),
++            packed.storage() == null ? Optional.empty() : Optional.of(Arrays.stream(packed.storage())),
++            packed.bitsPerEntry()
++        );
++        // Canvas end - optimize chunk serialization
++    }
+ 
+     private static <T> int[] reencodeContents(final BitStorage storage, final Palette<T> oldPalette, final Palette<T> newPalette) {
+         int[] buffer = new int[storage.getSize()];
 @@ -551,7 +_,30 @@
          void accept(final T entry, final int count);
      }
