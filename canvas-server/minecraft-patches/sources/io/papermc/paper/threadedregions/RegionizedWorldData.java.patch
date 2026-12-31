@@ -8,7 +8,7 @@
  import java.util.ArrayList;
  import java.util.Arrays;
  import java.util.Collection;
-@@ -144,7 +_,13 @@
+@@ -154,7 +_,13 @@
              }
              for (final TickingBlockEntity tileEntityWrapped : from.blockEntityTickers) {
                  into.blockEntityTickers.add(tileEntityWrapped);
@@ -23,7 +23,7 @@
                  if (tileEntity != null) {
                      tileEntity.updateTicks(fromTickOffset, fromRedstoneTimeOffset);
                  }
-@@ -164,7 +_,7 @@
+@@ -174,7 +_,7 @@
              // redstone torches
              if (from.redstoneUpdateInfos != null && !from.redstoneUpdateInfos.isEmpty()) {
                  if (into.redstoneUpdateInfos == null) {
@@ -32,7 +32,7 @@
                  }
                  for (final net.minecraft.world.level.block.RedstoneTorchBlock.Toggle info : from.redstoneUpdateInfos) {
                      info.offsetTime(fromRedstoneTimeOffset);
-@@ -179,6 +_,10 @@
+@@ -189,6 +_,10 @@
  
              // chunkHoldersToBroadcast
              into.chunkHoldersToBroadcast.addAll(from.chunkHoldersToBroadcast);
@@ -43,7 +43,7 @@
              // Canvas start - region threading
  
              // debug subscribers
-@@ -293,7 +_,18 @@
+@@ -304,7 +_,18 @@
                    //       marked as removed. So if there is no section, it's probably removed!
              }
              for (final TickingBlockEntity tileEntity : from.blockEntityTickers) {
@@ -63,7 +63,7 @@
                  final int chunkX = pos.getX() >> 4;
                  final int chunkZ = pos.getZ() >> 4;
  
-@@ -338,7 +_,7 @@
+@@ -349,7 +_,7 @@
                      final RegionizedWorldData worldData = regionToData.get(CoordinateUtils.getChunkKey((pos.getX() >> 4) >> chunkToRegionShift, (pos.getZ() >> 4) >> chunkToRegionShift));
                      if (worldData != null) {
                          if (worldData.redstoneUpdateInfos == null) {
@@ -72,7 +72,7 @@
                          }
                          worldData.redstoneUpdateInfos.add(info);
                      } // else: chunk unloaded
-@@ -361,6 +_,17 @@
+@@ -372,6 +_,17 @@
                      into.chunkHoldersToBroadcast.add(chunkHolder);
                  }
              }
@@ -90,7 +90,7 @@
          }
      };
  
-@@ -433,8 +_,8 @@
+@@ -444,8 +_,8 @@
      private final LevelTicks<Fluid> fluidLevelTicks;
  
      // tile entity ticking
@@ -167,7 +167,7 @@
  
      // Mob spawning
      public final ca.spottedleaf.moonrise.common.misc.PositionCountingAreaMap<ServerPlayer> spawnChunkTracker = new ca.spottedleaf.moonrise.common.misc.PositionCountingAreaMap<>();
-@@ -519,7 +_,7 @@
+@@ -530,7 +_,7 @@
      // Canvas start - region threading
  
      public final net.minecraft.world.entity.ai.sensing.Sensor.Targeting sensorTargeting = new net.minecraft.world.entity.ai.sensing.Sensor.Targeting();
@@ -176,7 +176,7 @@
  
      // Debug subscribers/samplers
      public final ServerDebugSubscribers debugSubscribers;
-@@ -581,6 +_,7 @@
+@@ -592,6 +_,7 @@
          this.skipHopperEvents = this.world.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers
          // always subtract from server init so that the tick starts at zero, allowing us to cast to int without much worry
          this.lagCompensationTick = (System.nanoTime() - MinecraftServer.SERVER_INIT) / TickRegionScheduler.getTimeBetweenTicks(); // Canvas - region threading
@@ -184,7 +184,7 @@
      }
  
      public NearbyPlayers getNearbyPlayers() {
-@@ -908,20 +_,26 @@
+@@ -919,20 +_,26 @@
      public void addBlockEntityTicker(final @NonNull TickingBlockEntity ticker) {
          TickThread.ensureTickThread(this.world, ticker.getPos(), "Tile entity must be owned by current region");
  
