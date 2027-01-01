@@ -3482,10 +3482,10 @@ index 0000000000000000000000000000000000000000..4a0079ec1e9a1d520718faee388001fe
 +}
 diff --git a/io/canvasmc/canvas/threadedregions/ticket/TicketContainer.java b/io/canvasmc/canvas/threadedregions/ticket/TicketContainer.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0ec2b4e94beaefba5dd722a12b9d1356e4ae60e
+index 0000000000000000000000000000000000000000..82337003cc65a2875534754f39f1ea2c1c507c9e
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/ticket/TicketContainer.java
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,107 @@
 +package io.canvasmc.canvas.threadedregions.ticket;
 +
 +import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
@@ -3495,6 +3495,7 @@ index 0000000000000000000000000000000000000000..f0ec2b4e94beaefba5dd722a12b9d135
 +
 +public class TicketContainer {
 +    private final Reference2ObjectOpenHashMap<Class<?>, @Nullable Ticket<?>> container = new Reference2ObjectOpenHashMap<>();
++    private boolean closed;
 +
 +    @SafeVarargs
 +    public TicketContainer(final Class<? extends Ticket<?>>... allowed) {
@@ -3522,14 +3523,23 @@ index 0000000000000000000000000000000000000000..f0ec2b4e94beaefba5dd722a12b9d135
 +        return (Class<T>) ticket.getClass();
 +    }
 +
-+    public <T extends Ticket<T>> void softPropagate(final T ticket) {
++    // returns false when the container is closed and did not take the ticket
++    public <T extends Ticket<T>> boolean softPropagate(final T ticket) {
 +        Objects.requireNonNull(ticket, "ticket");
 +        final Class<T> type = typeOf(ticket);
 +        synchronized (this.container) {
 +            this.checkAllowed(type);
++            if (this.closed) return false;
 +            final T old = type.cast(this.container.get(type));
 +            final T merged = old != null ? ticket.merge(old) : ticket;
 +            this.container.put(type, Objects.requireNonNull(merged, "merge returned null"));
++            return true;
++        }
++    }
++
++    public void close() {
++        synchronized (this.container) {
++            this.closed = true;
 +        }
 +    }
 +
@@ -11184,7 +11194,7 @@ diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/pape
 index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de10e1796f 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -1,10 +1,781 @@
+@@ -1,10 +1,786 @@
  package io.papermc.paper.threadedregions;
  
 -// placeholder class for Folia
@@ -11320,6 +11330,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +    public void onRegionDestroy(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> region) {
 +        // nothing for now
 +        // Canvas start - region threading
++        region.getData().canvas$tickets.close();
 +        region.getData().canvas$tickets.consumeIfPresent(SaveAllTicket.class, (ticket) -> {
 +
 +            // if a region is destroyed when they have a ticket present, this could
@@ -11354,12 +11365,14 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +    @Override
 +    public void preMerge(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> from,
 +                         final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> into) {
++        from.getData().canvas$tickets.close();
 +        from.getData().canvas$tickets.consumeIfPresent(SaveAllTicket.class, into.getData().canvas$tickets::softPropagate);
 +    }
 +
 +    @Override
 +    public void preSplit(final ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData> from,
 +                         final java.util.List<ThreadedRegionizer.ThreadedRegion<TickRegionData, TickRegionSectionData>> into) {
++        from.getData().canvas$tickets.close();
 +        from.getData().canvas$tickets.consumeIfPresent(SaveAllTicket.class, (ticket) -> {
 +            if (into.isEmpty()) {
 +                ticket.callback().run();
@@ -11474,12 +11487,14 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +        @Override
 +        public CompletableFuture<Void> propagateSaveAllTicket(final boolean flush) {
 +            final CompletableFuture<Void> future = new CompletableFuture<>();
-+            this.canvas$tickets.softPropagate(new SaveAllTicket(
++            if (!this.canvas$tickets.softPropagate(new SaveAllTicket(
 +                () -> {
 +                    future.complete(null);
 +                },
 +                future::completeExceptionally, flush
-+            ));
++            ))) {
++                future.completeExceptionally(new IllegalStateException("Region is no longer alive"));
++            }
 +            return future;
 +        }
 +
@@ -18210,10 +18225,10 @@ index 23ca30c48d47882137e11eda740855590773a8be..5a6739def9b4a20850c2614048193775
      }
  }
 diff --git a/net/minecraft/server/commands/SaveAllCommand.java b/net/minecraft/server/commands/SaveAllCommand.java
-index d72669b9c0e189d55c647a6ddecf248e18fec378..5871ff4c0e7d3292714a0fe18bb151520a16d5de 100644
+index d72669b9c0e189d55c647a6ddecf248e18fec378..ebbdb6ad549a411707d0760c2d8778e99801f1fc 100644
 --- a/net/minecraft/server/commands/SaveAllCommand.java
 +++ b/net/minecraft/server/commands/SaveAllCommand.java
-@@ -25,12 +25,157 @@ public class SaveAllCommand {
+@@ -25,12 +25,159 @@ public class SaveAllCommand {
      private static int saveAll(final CommandSourceStack source, final boolean flush) throws CommandSyntaxException {
          source.sendSuccess(() -> Component.translatable("commands.save.saving"), false);
          MinecraftServer server = source.getServer();
@@ -18337,6 +18352,8 @@ index d72669b9c0e189d55c647a6ddecf248e18fec378..5871ff4c0e7d3292714a0fe18bb15152
 +                }
 +            };
 +
++            // held until every region has its ticket, so one saving early can't finish the count
++            count.incrementAndGet();
 +            for (final net.minecraft.server.level.ServerLevel level : worlds) {
 +                level.regioniser.computeForAllRegions((region) -> {
 +
@@ -18368,11 +18385,11 @@ index d72669b9c0e189d55c647a6ddecf248e18fec378..5871ff4c0e7d3292714a0fe18bb15152
 +
 +            if (total.get() == 0) {
 +                source.sendSuccess(() -> Component.literal("No regions to save"), true);
-+                callback.run();
 +            }
 +            else {
 +                source.sendSuccess(() -> Component.literal("Saving " + total.get() + " regions"), true);
 +            }
++            callback.run();
 +        });
 +    }
 +    // Canvas end - region threading
