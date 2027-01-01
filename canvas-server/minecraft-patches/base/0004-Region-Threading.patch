@@ -21841,7 +21841,7 @@ index 9b13f0614c71b1822a52642cbacde0b3b262cf5a..c0c3f5f27a369f4854a012665077b6be
      }
  
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index c733f7721bda831819bf5c1c4ad567b5b7cf5ffb..674484a765fcb2938f316ba91ec23f24841e3abf 100644
+index c733f7721bda831819bf5c1c4ad567b5b7cf5ffb..7d1b1a0ac7a78cfe0dcd032a4dd7fd728d54b824 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
 @@ -69,10 +69,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
@@ -23460,7 +23460,7 @@ index 4204d3ddce5b2415454ceecffa04ab6b77451c46..f37b8d3975a48c2bcc645b532f3158a6
      // Paper end - lag compensation
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009bde735251 100644
+index aa84f9e2b39e7dc151cdfc869569030f606a8f21..ef276c88c8de505182b7a4f7960f264d9cf98262 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -214,7 +214,7 @@ import org.slf4j.Logger;
@@ -24574,7 +24574,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
          // Paper end - Inventory close reason
          this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
-@@ -2266,14 +3142,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2331,14 +3207,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              this.levitationStartPos = this.position();
          }
  
@@ -24591,7 +24591,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
      }
  
      @Override
-@@ -2588,7 +3464,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2664,7 +3540,30 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this.camera == null ? this : this.camera;
      }
  
@@ -24651,7 +24651,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
          }
      }
  
-@@ -2837,7 +3741,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -2909,7 +3813,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public void onItemPickup(final ItemEntity entity) {
          super.onItemPickup(entity);
          Entity thrower = entity.getOwner();
@@ -24660,7 +24660,7 @@ index aa84f9e2b39e7dc151cdfc869569030f606a8f21..1a92eec116a952a6c56044c57a1b009b
              CriteriaTriggers.THROWN_ITEM_PICKED_UP_BY_PLAYER.trigger(this, entity.getItem(), thrower);
          }
      }
-@@ -3162,7 +4066,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -3232,7 +4136,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          this.experienceLevel = this.newLevel;
          this.totalExperience = this.newTotalExp;
          this.experienceProgress = 0;
@@ -27699,7 +27699,7 @@ index f1c57bc4310784999784d77678ea88912d6e41db..88b1130f5fdd78c53978e497922b3d69
                  && position.closerThan(input.position(), radius)
                  && (
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 5f494954c9b413d433097611a7bb42db22f27408..b5dd3b159db9190f03f0e5f720b0a172645fec28 100644
+index 5f494954c9b413d433097611a7bb42db22f27408..5b485150eb087b6c63ea072778dabced81b2db83 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
 @@ -172,7 +172,7 @@ public abstract class Entity
@@ -32951,7 +32951,7 @@ index 5bc3f2972f8537006e34a6d80b9213a389e1aeaf..a75674fb63d1ec567d913cff8a72889a
                          if (chicken instanceof Chicken realChicken) {
                              Optional.ofNullable(this.getItem().get(DataComponents.CHICKEN_VARIANT)).ifPresent(realChicken::setVariant);
 diff --git a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
-index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..a31adf175fba6706ec2068689416f49706530625 100644
+index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..815f99cbe05e1b0f37cbdbe301de7d8ce0b886ad 100644
 --- a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
 +++ b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
 @@ -55,20 +55,20 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
@@ -33112,6 +33112,30 @@ index 5b3d997fa4a91accfc1692ecfd9e17a0fc6b0416..a31adf175fba6706ec2068689416f497
          level.playSound(null, position.x, position.y, position.z, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS);
      }
  
+@@ -218,7 +320,7 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+ 
+     @Override
+     public boolean canTeleport(final Level from, final Level to) {
+-        return from.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END && to.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.OVERWORLD && this.getOwner() instanceof ServerPlayer player // CraftBukkit
++        return from.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END && to.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.OVERWORLD && this.getOwnerRaw() instanceof ServerPlayer player // CraftBukkit // Canvas - region threading
+             ? super.canTeleport(from, to) && player.seenCredits
+             : super.canTeleport(from, to);
+     }
+@@ -226,9 +328,12 @@ public class ThrownEnderpearl extends ThrowableItemProjectile {
+     @Override
+     protected void onInsideBlock(final BlockState state, final BooleanSupplier centerInsideBlock) {
+         super.onInsideBlock(state, centerInsideBlock);
+-        if (state.is(Blocks.END_GATEWAY) && this.getOwner() instanceof ServerPlayer player) {
+-            player.onInsideBlock(state, centerInsideBlock);
++        // Canvas start - region threading
++        if (state.is(Blocks.END_GATEWAY) && this.getOwnerRaw() instanceof ServerPlayer player) {
++            final boolean isCenterInside = centerInsideBlock.getAsBoolean();
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer owner) -> owner.onInsideBlock(state, () -> isCenterInside));
+         }
++        // Canvas end - region threading
+     }
+ 
+     @Override
 diff --git a/net/minecraft/world/entity/raid/Raid.java b/net/minecraft/world/entity/raid/Raid.java
 index 9be8e407b67a1bffe6a24f752b83a287d026d0ad..d214e571c6657ad88c11b1ca31d6d6cce1900af2 100644
 --- a/net/minecraft/world/entity/raid/Raid.java

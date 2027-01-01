@@ -1421,10 +1421,10 @@
 -        this.finalMovementsThisTick.clear(); // Canvas - region threading
 +        this.clearMovementThisTick(); // Canvas - reduce entity memory
 +        this.finalMovementsThisTick = List.of(); // Canvas - region threading // Canvas - reduce entity memory
+         this.getInterpolation().interpolationTracker().clear();
      }
  
-     protected void teleportSyncSameRegion(
-@@ -5831,6 +_,15 @@
+@@ -5832,6 +_,15 @@
          return true;
      }
  
@@ -1440,7 +1440,7 @@
      public void fixPassengerDesync() {
          if (this.isPassenger() || !this.isVehicle()) {
              return;
-@@ -6141,6 +_,7 @@
+@@ -6142,6 +_,7 @@
  
      public void placePortalTicket(final BlockPos ticketPosition) {
          if (this.level() instanceof ServerLevel serverLevel) {
@@ -1448,7 +1448,7 @@
              serverLevel.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(ticketPosition), 3);
          }
      }
-@@ -6279,7 +_,7 @@
+@@ -6280,7 +_,7 @@
  
      @Override
      public boolean hasCustomName() {
@@ -1457,7 +1457,7 @@
      }
  
      public void setCustomNameVisible(final boolean visible) {
-@@ -6287,7 +_,7 @@
+@@ -6288,7 +_,7 @@
      }
  
      public boolean isCustomNameVisible() {
@@ -1466,7 +1466,7 @@
      }
  
      public @Nullable Component belowNameDisplay() {
-@@ -6372,6 +_,11 @@
+@@ -6373,6 +_,11 @@
          if (DATA_POSE.equals(accessor)) {
              this.refreshDimensions();
          }
@@ -1478,7 +1478,7 @@
      }
  
      @Deprecated
-@@ -6477,7 +_,23 @@
+@@ -6478,7 +_,23 @@
          len = bb.maxZ - bb.minZ;
          if (len < 0) maxZ = minZ;
          if (len > 64) maxZ = minZ + 64.0;
@@ -1503,7 +1503,7 @@
          // CraftBukkit end
      }
  
-@@ -6819,13 +_,31 @@
+@@ -6820,13 +_,31 @@
      }
  
      public BlockState getInBlockState() {
@@ -1535,7 +1535,7 @@
      public ChunkPos chunkPosition() {
          return this.chunkPosition;
      }
-@@ -6953,7 +_,7 @@
+@@ -6954,7 +_,7 @@
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
              int fz = Mth.floor(z);
@@ -1544,7 +1544,7 @@
                  this.blockPosition = new BlockPos(fx, fy, fz);
                  this.inBlockState = null;
                  if (SectionPos.blockToSectionCoord(fx) != this.chunkPosition.x() || SectionPos.blockToSectionCoord(fz) != this.chunkPosition.z()) {
-@@ -6978,7 +_,12 @@
+@@ -6979,7 +_,12 @@
          // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
          // hanging has its own special logic
          if (!(this instanceof net.minecraft.world.entity.decoration.HangingEntity) && (forceBoundingBoxUpdate || posChanged)) { // Folia - region threading
@@ -1558,7 +1558,7 @@
          }
          // Paper end - Block invalid positions and bounding box
      }
-@@ -7198,6 +_,13 @@
+@@ -7199,6 +_,13 @@
  
      public void setLevel(final Level level) {
          this.level = level;
@@ -1572,7 +1572,7 @@
      }
  
      public DamageSources damageSources() {
-@@ -7296,6 +_,19 @@
+@@ -7297,6 +_,19 @@
  
          return box;
      }

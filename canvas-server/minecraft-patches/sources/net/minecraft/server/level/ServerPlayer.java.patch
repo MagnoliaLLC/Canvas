@@ -50,7 +50,7 @@
      }
  
      // Folia & Canvas start - region threading
-@@ -795,6 +_,7 @@
+@@ -801,6 +_,7 @@
  
                  FluidState fluidState = state.getFluidState();
                  if (this.collidedWithFluid(fluidState, pos, fromPos, toPos)) {
@@ -58,7 +58,7 @@
                      this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
                  }
  
-@@ -838,6 +_,8 @@
+@@ -844,6 +_,8 @@
          this.respawnConfig = input.read("respawn", ServerPlayer.RespawnConfig.CODEC).orElse(null);
          this.spawnExtraParticlesOnFall = input.getBooleanOr("spawn_extra_particles_on_fall", false);
          this.raidOmenPosition = input.read("raid_omen_position", BlockPos.CODEC).orElse(null);
@@ -67,7 +67,7 @@
          this.loadGameTypes(input); // Paper - Expand PlayerGameModeChangeEvent
          input.read("post_effects", Codec.list(Identifier.CODEC)).ifPresent(this.postEffects::addAll);
          this.setShoulderEntityLeft(input.read("ShoulderEntityLeft", CompoundTag.CODEC).orElseGet(CompoundTag::new));
-@@ -887,6 +_,8 @@
+@@ -889,6 +_,8 @@
              output.store("ShoulderEntityRight", CompoundTag.CODEC, this.getShoulderEntityRight());
          }
          this.getBukkitEntity().setExtraData(output); // CraftBukkit
@@ -76,7 +76,7 @@
      }
  
      private void saveParentVehicle(final ValueOutput playerOutput) {
-@@ -1143,13 +_,24 @@
+@@ -1149,13 +_,24 @@
          this.trackStartFallingPosition();
          this.trackEnteredOrExitedLavaOnVehicle();
          this.updatePlayerAttributes();
@@ -102,7 +102,7 @@
          AttributeInstance blockInteractionRange = this.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
          if (blockInteractionRange != null) {
              if (this.isCreative()) {
-@@ -1176,7 +_,31 @@
+@@ -1182,7 +_,31 @@
                  waypointTransmitRange.removeModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
              }
          }
@@ -135,7 +135,7 @@
  
      public void doTick() {
          try {
-@@ -1188,6 +_,9 @@
+@@ -1194,6 +_,9 @@
                  }
  
                  this.foodData.tick(this);
@@ -145,7 +145,7 @@
                  this.awardStat(Stats.PLAY_TIME);
                  this.awardStat(Stats.TOTAL_WORLD_TIME);
                  if (this.isAlive()) {
-@@ -1201,6 +_,7 @@
+@@ -1207,6 +_,7 @@
                  if (!this.isSleeping()) {
                      this.awardStat(Stats.TIME_SINCE_REST);
                  }
@@ -153,7 +153,7 @@
              // Paper start - Rework map holder tracking - spectators touching unloaded chunks are not ticked, still keep their map holders up to date
              } else if (this.valid) {
                  this.tickInventoryMapsWithoutInventoryTick();
-@@ -1321,6 +_,7 @@
+@@ -1327,6 +_,7 @@
  
      @Override
      public void handleShoulderEntities() {
@@ -161,7 +161,7 @@
          this.playShoulderEntityAmbientSound(this.getShoulderEntityLeft());
          this.playShoulderEntityAmbientSound(this.getShoulderEntityRight());
          if (this.fallDistance > 0.5 || this.isInWater() || this.getAbilities().flying || this.isSleeping() || this.isInPowderSnow) {
-@@ -2633,7 +_,7 @@
+@@ -2639,7 +_,7 @@
                          new AABB(bedCenter.x() - 8.0, bedCenter.y() - 5.0, bedCenter.z() - 8.0, bedCenter.x() + 8.0, bedCenter.y() + 5.0, bedCenter.z() + 8.0),
                          monster -> monster.isPreventingPlayerRest(this.level(), this)
                      );
@@ -170,7 +170,7 @@
                      return Either.left(Player.BedSleepingProblem.NOT_SAFE);
                  }
              }
-@@ -2665,7 +_,12 @@
+@@ -2680,7 +_,12 @@
                  }
              });
              if (!this.level().canSleepThroughNights()) {
@@ -184,7 +184,7 @@
              }
  
              this.level().updateSleepingPlayerList();
-@@ -2743,7 +_,7 @@
+@@ -2758,7 +_,7 @@
          if (this.spawnExtraParticlesOnFall && onGround && this.fallDistance > 0.0) {
              Vec3 centered = Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0);
              int particles = (int)Math.clamp(50.0 * this.fallDistance, 0.0, 200.0);
@@ -193,7 +193,7 @@
                  .sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, onState), centered.x, centered.y, centered.z, particles, 0.3F, 0.3F, 0.3F, 0.15F);
              this.spawnExtraParticlesOnFall = false;
          }
-@@ -3090,6 +_,7 @@
+@@ -3105,6 +_,7 @@
  
      public void disconnect() {
          this.disconnected = true;
@@ -201,7 +201,7 @@
          this.ejectPassengers();
  
          // Paper start - Workaround vehicle not tracking the passenger disconnection dismount
-@@ -3147,6 +_,7 @@
+@@ -3153,6 +_,7 @@
          this.gameMode.setGameModeForPlayer(oldPlayer.gameMode.getGameModeForPlayer(), oldPlayer.gameMode.getPreviousGameModeForPlayer());
          this.onUpdateAbilities();
          this.getAttributes().assignBaseValues(oldPlayer.getAttributes());
@@ -209,7 +209,7 @@
          if (restoreAll) {
              // this.getAttributes().assignPermanentModifiers(oldPlayer.getAttributes()); // CraftBukkit
              this.setHealth(oldPlayer.getHealth());
-@@ -3444,6 +_,7 @@
+@@ -3450,6 +_,7 @@
          this.language = information.language();
          this.adventure$locale = java.util.Objects.requireNonNullElse(net.kyori.adventure.translation.Translator.parseLocale(this.language), java.util.Locale.US); // Paper
          this.requestedViewDistance = information.viewDistance();
@@ -217,7 +217,7 @@
          this.chatVisibility = information.chatVisibility();
          this.canChatColor = information.chatColors();
          this.textFilteringEnabled = information.textFilteringEnabled();
-@@ -3941,6 +_,7 @@
+@@ -3947,6 +_,7 @@
  
      public void setShoulderEntityLeft(final CompoundTag tag) {
          this.shoulderEntityLeft = tag;
@@ -225,7 +225,7 @@
          this.setShoulderParrotLeft(extractParrotVariant(tag));
      }
  
-@@ -3950,6 +_,7 @@
+@@ -3956,6 +_,7 @@
  
      public void setShoulderEntityRight(final CompoundTag tag) {
          this.shoulderEntityRight = tag;
@@ -233,7 +233,7 @@
          this.setShoulderParrotRight(extractParrotVariant(tag));
      }
  
-@@ -3974,7 +_,7 @@
+@@ -3980,7 +_,7 @@
      }
  
      public Set<DebugSubscription<?>> debugSubscriptions() {

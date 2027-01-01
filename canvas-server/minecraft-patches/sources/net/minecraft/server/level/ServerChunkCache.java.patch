@@ -185,7 +185,7 @@
          if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
              // re-set mob counts
              for (ServerPlayer player : regionizedWorldData.getLocalPlayers()) { // Folia & Canvas - region threading
-@@ -548,29 +_,50 @@
+@@ -547,29 +_,50 @@
                  }
                  // Paper end - per player mob spawning backoff
              }
@@ -241,7 +241,7 @@
          } else {
              spawningCategories = List.of();
          }
-@@ -578,16 +_,27 @@
+@@ -577,16 +_,27 @@
          List<LevelChunk> spawningChunks = regionizedWorldData.temporaryChunkTickList; // Folia - region threading
  
          try {
@@ -272,7 +272,7 @@
              spawningChunks.clear();
          }
  
-@@ -655,6 +_,12 @@
+@@ -658,6 +_,12 @@
  
      @Override
      public void onLightUpdate(final LightLayer layer, final SectionPos pos) {
@@ -285,7 +285,7 @@
          Runnable run = () -> { // Folia - region threading
              ChunkHolder chunk = this.getVisibleChunkIfPresent(pos.chunk().pack());
              if (chunk != null && chunk.sectionLightChanged(layer, pos.y())) {
-@@ -867,6 +_,23 @@
+@@ -870,6 +_,23 @@
          }
  
          // Folia end - region threading
@@ -309,7 +309,7 @@
          @Override
          protected void doRunTask(final Runnable task) {
              throw new UnsupportedOperationException("Unsupported in region threading"); // Folia - region threading
-@@ -874,12 +_,18 @@
+@@ -877,12 +_,18 @@
  
          @Override
          protected boolean pollTask() {

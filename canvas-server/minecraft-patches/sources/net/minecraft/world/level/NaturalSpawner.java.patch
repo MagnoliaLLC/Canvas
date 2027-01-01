@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
-@@ -67,57 +_,312 @@
+@@ -67,57 +_,313 @@
          final int spawnableChunkCount, final ServerLevel level, final NaturalSpawner.ChunkGetter chunkGetter, final LocalMobCapCalculator localMobCapCalculator
      ) {
          // Paper start - Optional per player mob spawns
@@ -336,7 +336,8 @@
 +            int limit = mobCategory.getMaxInstancesPerChunk();
 +            final org.bukkit.entity.SpawnCategory spawnCategory = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
 +            if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(spawnCategory)) {
-+                spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && redstoneGameTime % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0;
++                final long ticksPerSpawn = level.ticksPerSpawnCategory.getLong(spawnCategory);
++                spawnThisTick = ticksPerSpawn != 0 && redstoneGameTime % ticksPerSpawn == 0;
 +                limit = level.getWorld().getSpawnLimit(spawnCategory);
 +            }
 +
@@ -351,7 +352,7 @@
  
      public static List<MobCategory> getFilteredSpawningCategories(
          final NaturalSpawner.SpawnState state, final boolean spawnFriendlies, final boolean spawnEnemies, final boolean spawnPersistent, final ServerLevel level // CraftBukkit - add level/spawnFriendlies
-@@ -152,10 +_,23 @@
+@@ -155,10 +_,23 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
@@ -375,7 +376,7 @@
              if (level.paperConfig().entities.spawning.perPlayerMobSpawns) {
                  // Copied from getFilteredSpawningCategories
                  int limit = mobCategory.getMaxInstancesPerChunk();
-@@ -166,12 +_,16 @@
+@@ -169,12 +_,16 @@
  
                  // Apply per-player limit
                  int minDiff = Integer.MAX_VALUE;
@@ -429,7 +430,7 @@
      // Paper start - Add mobcaps commands
      public static int globalLimitForCategory(final ServerLevel level, final MobCategory category, final int spawnableChunkCount) {
          final int categoryLimit = level.getWorld().getSpawnLimitUnsafe(org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(category));
-@@ -198,31 +_,34 @@
+@@ -201,31 +_,34 @@
      }
      // Paper end - Add mobcaps commands
  
@@ -596,7 +597,7 @@
                                  level.getChunkSource().chunkMap.updateFailurePlayerMobTypeMap(pos.getX() >> 4, pos.getZ() >> 4, mobCategory);
                              }
                              // Paper end - per player mob count backoff
-@@ -308,8 +_,9 @@
+@@ -311,8 +_,9 @@
                                      return;
                                  }
  
@@ -608,7 +609,7 @@
                                      groupData = mob.finalizeSpawn(
                                          level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.NATURAL, groupData
                                      );
-@@ -327,7 +_,7 @@
+@@ -330,7 +_,7 @@
                                          // Paper end - Optional per player mob spawns
                                      }
                                      // CraftBukkit end
@@ -617,7 +618,7 @@
                                          return;
                                      }
  
-@@ -343,21 +_,60 @@
+@@ -346,21 +_,60 @@
          }
      }
  
@@ -686,7 +687,7 @@
      }
  
      // Paper start - PreCreatureSpawnEvent
-@@ -375,10 +_,16 @@
+@@ -378,10 +_,16 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
@@ -704,7 +705,7 @@
          com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent event = new com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent(
                  org.bukkit.craftbukkit.util.CraftLocation.toBukkit(pos, level),
                  org.bukkit.craftbukkit.entity.CraftEntityType.minecraftToBukkit(type), org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
-@@ -389,13 +_,14 @@
+@@ -392,13 +_,14 @@
              }
              return PreSpawnStatus.CANCELLED;
          }
@@ -837,7 +838,7 @@
              MobSpawnSettings naturalMobSpawns = level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, testPos);
              MobSpawnSettings.MobSpawnCost mobSpawnCost = naturalMobSpawns.getMobSpawnCost(type);
              if (mobSpawnCost == null) {
-@@ -647,6 +_,10 @@
+@@ -650,6 +_,10 @@
              double charge;
              if (pos.equals(this.lastCheckedPos) && type == this.lastCheckedType) {
                  charge = this.lastCharge;
