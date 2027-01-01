@@ -22,7 +22,7 @@
  
      // CraftBukkit start
      private org.bukkit.craftbukkit.CraftServer cserver;
-@@ -266,7 +_,7 @@
+@@ -267,7 +_,7 @@
                  doLimitedCrafting,
                  player.createCommonSpawnInfo(level),
                  this.server.usesAuthentication(),
@@ -31,7 +31,7 @@
              )
          );
          player.getBukkitEntity().sendSupportedChannels(); // CraftBukkit
-@@ -301,6 +_,7 @@
+@@ -302,6 +_,7 @@
          // player.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(this.players)); // CraftBukkit - replaced with loop below
          connection.flushChannel(); // Canvas - region threading - from here on others can write to the channel directly, the login packet must be ahead of them
          this.players.add(player);
@@ -40,15 +40,15 @@
          this.playersByUUID.put(player.getUUID(), player);
          this.server.invalidateConsoleCommandData(); // Paper - Console command view
 @@ -351,7 +_,7 @@
-                 // Paper end - Add Listing API for Player
-             }
+             entityplayer1.getBukkitEntity().sendJoiningInfo(player, packet);
+             // Canvas end - fix folia visibility api
  
--            if (entityplayer1 == player || !entityplayer1.sentListPacket || !bukkitPlayer.canSee(entityplayer1.getBukkitEntity())) { // Paper - Use single player info update packet on join; Don't include joining player // Folia & Canvas - region threading - skip players still joining
-+            if (entityplayer1 == player || !entityplayer1.sentListPacket || !bukkitPlayer.canSeeNonSelf(entityplayer1.getBukkitEntity())) { // Paper - Use single player info update packet on join; Don't include joining player // Folia & Canvas - region threading - skip players still joining // Canvas - optimize canSee checks
+-            if (entityplayer1 == player || !bukkitPlayer.canSee(entityplayer1.getBukkitEntity())) { // Paper - Use single player info update packet on join; Don't include joining player
++            if (entityplayer1 == player || !bukkitPlayer.canSeeNonSelf(entityplayer1.getBukkitEntity())) { // Paper - Use single player info update packet on join; Don't include joining player // Canvas - optimize canSee checks
                  continue;
              }
  
-@@ -359,7 +_,11 @@
+@@ -360,7 +_,11 @@
          }
          // Paper start - Use single player info update packet on join
          if (!onlinePlayers.isEmpty()) {
@@ -61,7 +61,7 @@
          }
          // Paper end - Use single player info update packet on join
          // Canvas start - fix folia visibility api
-@@ -509,6 +_,7 @@
+@@ -510,6 +_,7 @@
          if (advancements != null) {
              advancements.save();
          }
@@ -69,7 +69,7 @@
      }
  
      public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player) { // Paper - return Component
-@@ -574,6 +_,7 @@
+@@ -578,6 +_,7 @@
          player.getBukkitEntity().packetProcessor.close(); // Folia - region threading
          player.getAdvancements().clearTriggers();
          this.players.remove(player);
@@ -77,7 +77,7 @@
          this.playersByName.remove(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT)); // Spigot
          this.server.invalidateConsoleCommandData(); // Paper - Console command view
          this.server.getCustomBossEvents().onPlayerDisconnect(player);
-@@ -598,9 +_,11 @@
+@@ -599,9 +_,11 @@
  
              otherPlayer.getBukkitEntity().sendQuittingInfo(player, packet); // Canvas - fix folia visibility api
          }
@@ -89,7 +89,7 @@
          return playerQuitEvent.quitMessage(); // Paper - Adventure
      }
  
-@@ -820,6 +_,18 @@
+@@ -818,6 +_,18 @@
      }
  
      public void tick() {
@@ -108,7 +108,7 @@
          if (++this.sendAllPlayerInfoIn > 600) {
              // CraftBukkit start
              // Folia start - region threading
-@@ -833,6 +_,97 @@
+@@ -831,6 +_,97 @@
              this.sendAllPlayerInfoIn = 0;
          }
      }
@@ -187,7 +187,7 @@
 +            for (int i = bucket.length - 1; i >= 0; i--) {
 +                final ServerPlayer target = bucket[i];
 +                final org.bukkit.craftbukkit.entity.CraftPlayer viewer = target.getBukkitEntity();
-+                if (shownByDefault && viewer.canvas$seesByDefault()) {
++                if (shownByDefault && !viewer.hasVisibilityOverrides()) {
 +                    target.connection.send(everyone);
 +                    continue;
 +                }
@@ -206,7 +206,7 @@
  
      // CraftBukkit start - add a world/entity limited version
      public void broadcastAll(Packet packet, net.minecraft.world.entity.player.Player entityhuman) {
-@@ -1010,6 +_,12 @@
+@@ -1027,6 +_,12 @@
          return !this.isUsingWhitelist() || this.ops.contains(nameAndId) || this.whitelist.contains(nameAndId);
      }
  
@@ -219,7 +219,7 @@
      public boolean isOp(final NameAndId nameAndId) {
          return this.ops.contains(nameAndId) || this.server.isSingleplayerOwner(nameAndId) && this.server.getWorldData().isAllowCommands();
      }
-@@ -1036,6 +_,55 @@
+@@ -1035,6 +_,55 @@
          return this.playersByName.get(name.toLowerCase(java.util.Locale.ROOT)); // Spigot
      }
  
@@ -240,6 +240,7 @@
 +    ) {
 +        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
 +        final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world == world && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4);
++        final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID()));
 +        final Iterable<ServerPlayer> players = local ? worldData.getNearbyPlayers().getPlayersByBlock(
 +            net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(z),
 +            range <= 32.0 ? ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_REALLY_REALLY_SMALL : ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
@@ -250,7 +251,6 @@
 +
 +        final double rangeSq = range * range;
 +        final org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
-+        final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID()));
 +        for (final ServerPlayer player : players) {
 +            if (player == except) {
 +                continue;
@@ -275,7 +275,7 @@
      public void broadcast(
          final @Nullable Player except,
          final double x,
-@@ -1046,16 +_,19 @@
+@@ -1045,16 +_,19 @@
          final Packet<?> packet
      ) {
          for (ServerPlayer player : this.players) { // Folia - region threading
@@ -300,7 +300,7 @@
                      player.connection.send(packet);
                  }
              }
-@@ -1073,9 +_,9 @@
+@@ -1072,9 +_,9 @@
              int numSaved = 0;
              final long now = System.nanoTime(); // Folia - region threading
              final long timeInterval = (long)interval * io.papermc.paper.threadedregions.TickRegionScheduler.getTimeBetweenTicks(); // Folia - region threading // Canvas - region threading
@@ -312,7 +312,7 @@
                  continue;
              }
              // Folia end - region threading
-@@ -1319,6 +_,7 @@
+@@ -1323,6 +_,7 @@
      }
  
      public boolean verifyChatTrusted(final PlayerChatMessage message) {

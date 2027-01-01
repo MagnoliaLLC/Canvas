@@ -662,14 +662,14 @@ index 4f54b6cc54690792a90c6c73a896b7dc1699e73f..432c3f703c12c3eea32eb7a384e5cf3b
          if (this.canvas$isFlushedLater()) {
              this.canvas$flushedWith = null;
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 99b89236d12050350d62f40e98d02a4ff7518eed..de8c29fae4d1288286b6379f56cdd0cbaa23c38c 100644
+index 6eecc6def366b8ef0b9e1fef154a21b327ad382a..dfa8ae36bfe8387bf24a5956ef400f105951f7e7 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -1172,6 +1172,7 @@ public abstract class PlayerList {
-         final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Canvas - optimize
-         final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world.dimension() == dimension && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(worldData.world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4); // Canvas - optimize
-         final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID())); // Canvas - optimize
+@@ -1198,6 +1198,7 @@ public abstract class PlayerList {
+         final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
+         final boolean local = range >= 0.0 && range <= 64.0 && worldData != null && worldData.world == world && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(x), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(z), 4);
+         final boolean hidden = except != null && (!except.visibleByDefault || io.canvasmc.canvas.util.ViewerVisibility.isHidden(except.getUUID()));
 +        if (local && worldData.getNearbyPlayers().canvas$broadcast(except, hidden, x, y, z, range, packet)) return; // Canvas - write broadcasts once
-         // Canvas start - optimize
-         final Iterable<ServerPlayer> nearby = local ? worldData.getNearbyPlayers().getPlayersByBlock(
+         final Iterable<ServerPlayer> players = local ? worldData.getNearbyPlayers().getPlayersByBlock(
              net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(z),
+             range <= 32.0 ? ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_REALLY_REALLY_SMALL : ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE

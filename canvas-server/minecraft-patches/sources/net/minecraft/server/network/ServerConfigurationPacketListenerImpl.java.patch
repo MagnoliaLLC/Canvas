@@ -17,7 +17,7 @@
  
          try {
              PlayerList playerList = this.server.getPlayerList();
-@@ -257,6 +_,12 @@
+@@ -266,6 +_,12 @@
      public void tick() {
          this.keepConnectionAlive();
          ConfigurationTask task = this.currentTask;
