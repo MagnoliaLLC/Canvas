@@ -9,10 +9,36 @@
      private final ConcurrentChainedLong2ReferenceHashTable<ThreadedRegion<R, S>> regionsById = new ConcurrentChainedLong2ReferenceHashTable<>(); // Canvas - region threading
      private final RegionCallbacks<R, S> callbacks;
      // Canvas start - region threading
-@@ -1002,6 +_,13 @@
-         public LongIterator getOwnedSectionsUnsynchronised() {
+@@ -251,7 +_,8 @@
+ 
+     private boolean shouldRemoveDeadSections(final ThreadedRegion<R, S> region, final boolean hasExpectingMerges) {
+         return hasExpectingMerges || region.hasNoAliveSections()
+-            || (region.sectionByKey.size() >= this.minSectionRecalcCount && region.getDeadSectionPercent() >= this.maxDeadRegionPercent);
++            || (region.sectionByKey.size() >= this.minSectionRecalcCount && region.getDeadSectionPercent() >= this.maxDeadRegionPercent)
++            || region.canvas$isSplitCheckDue(); // Canvas - split regions once they come apart
+     }
+     // Canvas end - region threading
+ 
+@@ -693,6 +_,7 @@
+                 }
+             }
+             region.deadSections.clear();
++            region.splitCheckTicks = 0; // Canvas - split regions once they come apart
+         }
+ 
+         // if we removed dead sections, we should check if the region can be split into smaller ones
+@@ -1003,6 +_,22 @@
              return this.sectionByKey.keySet().iterator();
          }
+ 
++        // Canvas start - split regions once they come apart
++        private int splitCheckTicks;
++
++        // large regions come apart along a few sections, far less than the share which makes them look
++        private boolean canvas$isSplitCheckDue() {
++            return this.splitCheckTicks >= Math.max(200, this.sectionByKey.size() >> 4);
++        }
++        // Canvas end - split regions once they come apart
 +
 +        // Canvas start - optimize chunk unloading
 +        /** How many sections {@link #getOwnedSectionsUnsynchronised()} walks, under the same conditions. */
@@ -20,6 +46,20 @@
 +            return this.sectionByKey.size();
 +        }
 +        // Canvas end - optimize chunk unloading
- 
++
          @NonNull
          public LongArrayList getOwnedChunks() {
+             // Canvas start - region threading
+@@ -1266,6 +_,12 @@
+                 if (!this.mergeIntoLater.isEmpty()) {
+                     throw new IllegalStateException("Region " + this + " should not have any regions to merge into!");
+                 }
++
++                // Canvas start - split regions once they come apart
++                if (!this.deadSections.isEmpty()) {
++                    ++this.splitCheckTicks;
++                }
++                // Canvas end - split regions once they come apart
+ 
+                 if (this.expectingMergeFrom.isEmpty() && (this.deadSections.isEmpty() || !this.regioniser.shouldRemoveDeadSections(this, false))) {
+                     this.state = STATE_READY;
