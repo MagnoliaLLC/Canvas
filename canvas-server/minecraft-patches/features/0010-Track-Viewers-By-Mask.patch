@@ -5,11 +5,11 @@ Subject: [PATCH] Track Viewers By Mask
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index 647476f3721ce4e2b7e358cea801b7d9bf398675..126ce04d23e015f59cfef023f4ff8eaca6728863 100644
+index ca581f6b0daa4b331b7468006a91ecc4322d0f2d..abe3164f74c73eccf808c934cee0ebbcfa78e55f 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -45,6 +45,119 @@ public final class NearbyPlayers {
-     // Canvas end - only tick entities which could do something
+@@ -45,6 +45,121 @@ public final class NearbyPlayers {
+     // Canvas end - park still entities
      }
  
 +    // Canvas start - track viewers by mask
@@ -63,9 +63,11 @@ index 647476f3721ce4e2b7e358cea801b7d9bf398675..126ce04d23e015f59cfef023f4ff8eac
 +        ++this.canvas$chunkWakes[canvas$wakeIndex(CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey))];
 +        final boolean sent = canvas$hasChunk(player, chunkKey);
 +        chunk.canvas$viewers.holds(player.canvas$viewerSlot, sent);
++        this.canvas$parkedEntities.touch(player.canvas$viewerSlot, CoordinateUtils.getChunkX(chunkKey), CoordinateUtils.getChunkZ(chunkKey)); // Canvas - park still entities
 +    }
 +
 +    public void canvas$readSentChunks(final ServerPlayer player) {
++        this.canvas$parkedEntities.lookAnew(player.canvas$viewerSlot); // Canvas - park still entities
 +        this.canvas$forViewArea(player, CANVAS$CHUNKS_PAST_VIEW, chunk -> chunk.canvas$viewers.holds(player.canvas$viewerSlot, canvas$hasChunk(player, chunk.chunkKey)));
 +    }
 +
@@ -128,7 +130,7 @@ index 647476f3721ce4e2b7e358cea801b7d9bf398675..126ce04d23e015f59cfef023f4ff8eac
      // Canvas start - rest unchanged tracked entities
      private long canvas$wakes;
      private long canvas$createdChunks;
-@@ -74,30 +187,55 @@ public final class NearbyPlayers {
+@@ -75,30 +190,55 @@ public final class NearbyPlayers {
          }
      }
  
@@ -197,7 +199,7 @@ index 647476f3721ce4e2b7e358cea801b7d9bf398675..126ce04d23e015f59cfef023f4ff8eac
              }
          }
      }
-@@ -179,6 +317,17 @@ public final class NearbyPlayers {
+@@ -192,6 +332,17 @@ public final class NearbyPlayers {
          for (final TrackedPlayer tracker : players) {
              tracker.remove();
          }
@@ -215,7 +217,7 @@ index 647476f3721ce4e2b7e358cea801b7d9bf398675..126ce04d23e015f59cfef023f4ff8eac
      }
  
      public void clear() {
-@@ -245,19 +394,15 @@ public final class NearbyPlayers {
+@@ -258,19 +409,15 @@ public final class NearbyPlayers {
          private final NearbyPlayers nearbyPlayers;
          private final io.canvasmc.canvas.world.entities.NearbySlots canvas$near; // Canvas - keep nearby players by slot
          private boolean canvas$removed; // Canvas - optimize entity tracker
@@ -240,7 +242,7 @@ index 647476f3721ce4e2b7e358cea801b7d9bf398675..126ce04d23e015f59cfef023f4ff8eac
          }
  
          // Canvas start - optimize entity tracker
-@@ -294,73 +439,6 @@ public final class NearbyPlayers {
+@@ -317,73 +464,6 @@ public final class NearbyPlayers {
              return capped.mayGetMobs(this.canvas$near, NearbyMapType.TICK_VIEW_DISTANCE.ordinal(), category);
          }
          // Canvas end - keep nearby players by slot
@@ -336,7 +338,7 @@ index 05886c2cf09615ebdb5518725800b7e548491023..f85c3560a3d55d06d77690b45784c71c
                  this.canvas$viewer.wakeLater();
                  this.player.canvas$holdsUnknown |= this.player.canvas$viewerSlots != null; // Canvas - track viewers by mask
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640cd6562ff 100644
+index f14b954e502006cceac99f5a7d9ab01215495ca0..b1d14a04dc4eadedb47fcdb5fc5aec3cfb3b3e05 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1030,6 +1030,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -351,9 +353,9 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
              // Folia start - region threading
              for (Entity possible : worldData.trackerEntities) { // Canvas - region threading
                  ChunkMap.TrackedEntity trackedEntity = possible.moonrise$getTrackedEntity();
-@@ -1040,6 +1045,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
-                 trackedEntity.removePlayer(player);
+@@ -1041,6 +1046,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              }
+             worldData.canvas$parkedEntities.leave(player, slots); // Canvas - park still entities
              // Canvas start - track viewers by mask
 +            } finally {
 +                worldData.iteratingTrackerEntities = iterating;
@@ -363,17 +365,17 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
              if (slots.holds(player.canvas$viewerSlot, player)) {
                  slots.forget(player.canvas$viewerSlot);
              }
-@@ -1093,7 +1103,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1094,7 +1104,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner heldSends = net.minecraft.network.Connection.canvas$holdSends(); // Canvas - coalesce tracker sends
          worldData.canvas$pairings.start(); // Canvas - show entities to everyone with the same packets
          try {
 -            this.canvas$checkViewers(worldData, nearbyPlayers); // Canvas - rest unchanged tracked entities
 +            this.canvas$checkViewers(nearbyPlayers); // Canvas - rest unchanged tracked entities // Canvas - track viewers by mask
-+            worldData.canvas$stillEntities.showNear(chunk -> nearbyPlayers.getChunk(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)) != null); // Canvas - only tick entities which could do something
++            worldData.canvas$parkedEntities.look(nearbyPlayers, this.level.paperConfig().entities.trackingRangeY.enabled); // Canvas - park still entities
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
              // Canvas start - calculate who sees whom on helper threads
-@@ -1238,15 +1249,31 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1243,15 +1254,31 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      }
  
      // Canvas start - rest unchanged tracked entities
@@ -408,7 +410,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
      }
      // Canvas end - rest unchanged tracked entities
      // Paper end - optimise entity tracker
-@@ -1390,8 +1417,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1395,8 +1422,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private int canvas$viewerChanges;
          private int canvas$tickViewerChanges;
          private int canvas$restViewerChanges;
@@ -417,7 +419,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
          private long canvas$chunkWakes;
          private long canvas$regionWakes;
          private long canvas$createdChunks;
-@@ -1408,10 +1433,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1413,10 +1438,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private @Nullable FullChunkStatus canvas$chunkStatus;
          private boolean canvas$visibleByDefault;
          // Canvas end - rest unchanged tracked entities
@@ -437,7 +439,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
          // Canvas start - optimize entity tracker
          private ca.spottedleaf.moonrise.common.misc.@Nullable NearbyPlayers canvas$trackedChunkOwner;
          private long canvas$trackedChunkKey;
-@@ -1447,53 +1479,236 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1452,52 +1484,240 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  return;
              }
  
@@ -459,7 +461,8 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +                this.canvas$visibilityChanged = false;
 +                checksEveryViewer = true;
 +            }
-+
+ 
+-            final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
 +            final Entity entity = this.entity;
 +            final double rangeY = this.canvas$rangeY();
 +            final net.minecraft.world.entity.@Nullable Interaction interaction = entity instanceof net.minecraft.world.entity.Interaction i && i.getPassengers().isEmpty() ? i : null;
@@ -496,20 +499,19 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +                this.canvas$updateChanged(slots, word, checksEveryViewer ? visible | seenBefore : visible ^ seenBefore);
 +            }
 +        }
- 
--            final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
++
 +        private boolean canvas$hidden(final @Nullable ServerPlayer self) {
 +            return self != null && (self.broadcastedDeath || ChunkMap.this.level.canvasConfig().visuals.dontTrackPlayersInEntityTracking);
 +        }
- 
--            boolean settled = this.canvas$mayRest; // Canvas - rest unchanged tracked entities
--            for (int i = 0, len = players.size(); i < len; ++i) {
--                final ServerPlayer player = playersRaw[i];
++
 +        private static long canvas$shownTo(final io.canvasmc.canvas.world.entities.ViewerSlots slots, final int word, final @Nullable ServerPlayer self, final long inRange) {
 +            if (self == null) {
 +                return inRange;
 +            }
-+
+ 
+-            boolean settled = this.canvas$mayRest; // Canvas - rest unchanged tracked entities
+-            for (int i = 0, len = players.size(); i < len; ++i) {
+-                final ServerPlayer player = playersRaw[i];
 +            final long spectators = slots.spectators(word);
 +            final long shownTo = inRange & ((self.getCamera() == self ? spectators : 0L) | (self.isSpectator() ? 0L : ~spectators));
 +            return self.canvas$viewerSlot >> 6 == word ? shownTo & ~(1L << self.canvas$viewerSlot) : shownTo;
@@ -545,12 +547,12 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +                this.canvas$seen[player.canvas$viewerSlot >> 6] &= ~(1L << player.canvas$viewerSlot);
 +                ++this.canvas$seenChanges;
 +            }
-+            ++this.canvas$viewerChanges; // Canvas - rest unchanged tracked entities
++            this.canvas$viewersChanged(); // Canvas - rest unchanged tracked entities
 +        }
  
 -                // we should only copy and remove players that actually left, instead
 -                // of copying the whole seenBy list
-+        private boolean canvas$mayShowTo(final ServerPlayer player, final io.canvasmc.canvas.world.entities.ViewerSlots slots) {
++        public boolean canvas$mayShowTo(final ServerPlayer player, final io.canvasmc.canvas.world.entities.ViewerSlots slots) {
 +            return !slots.holds(player.canvas$viewerSlot, player) || !this.canvas$seenIsCurrent(slots) || (this.canvas$seen[player.canvas$viewerSlot >> 6] & 1L << player.canvas$viewerSlot) != 0L;
 +        }
  
@@ -628,16 +630,16 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +            }
 +        }
 +        // Canvas end - calculate who sees whom on helper threads
-+
-+        private long[] canvas$readSeen(final io.canvasmc.canvas.world.entities.ViewerSlots slots) {
-+            if (this.canvas$seenIsCurrent(slots)) {
-+                return this.canvas$seen;
-+            }
  
 -                // if not null, we have people to remove, lets remove them
 -                if (toRemove != null) {
 -                    for (final ServerPlayer player : toRemove) {
 -                        this.removePlayer(player);
++        private long[] canvas$readSeen(final io.canvasmc.canvas.world.entities.ViewerSlots slots) {
++            if (this.canvas$seenIsCurrent(slots)) {
++                return this.canvas$seen;
++            }
++
 +            List<ServerPlayer> left = null;
 +            for (final ServerPlayerConnection connection : this.seenBy) {
 +                final ServerPlayer player = connection.getPlayer();
@@ -666,7 +668,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +
 +            if (!this.canvas$refusedBy.isEmpty()) {
 +                if (this.canvas$refusedBy.removeIf(connection -> !slots.holds(connection.getPlayer().canvas$viewerSlot, connection.getPlayer()))) {
-+                    ++this.canvas$viewerChanges;
++                    this.canvas$viewersChanged();
                  }
 -                // Canvas end - only copy seenBy when purging
 -                if (!this.canvas$refusedBy.isEmpty() && this.canvas$refusedBy.removeIf(conn -> !players.contains(conn.getPlayer()))) { // Canvas - fix canceled entity tracking // Canvas - rest unchanged tracked entities
@@ -682,9 +684,9 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +            this.canvas$seenEra = slots.era();
 +            this.canvas$seenChanges = this.canvas$viewerChanges;
 +            return seen;
-         }
- 
-+        private double canvas$rangeY() {
++        }
++
++        public double canvas$rangeY() {
 +            final io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY trackingRangeY = ChunkMap.this.level.paperConfig().entities.trackingRangeY;
 +            final double rangeY = trackingRangeY.enabled ? trackingRangeY.get(this.entity, -1) : -1.0;
 +            return rangeY == -1.0 ? Double.POSITIVE_INFINITY : rangeY;
@@ -700,13 +702,17 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
 +
 +        public void canvas$changedVisibility() {
 +            this.canvas$visibilityChanged = true;
-+        }
++            // Canvas start - park still entities
++            if (this.canvas$group != null) {
++                this.entity.canvas$unpark();
++            }
++            // Canvas end - park still entities
+         }
 +        // Canvas end - track viewers by mask
-+
+ 
          @Override
          public final void moonrise$removeNonTickThreadPlayers() {
-             if (!this.canvas$refusedBy.isEmpty() && this.canvas$refusedBy.removeIf(conn -> !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer()))) { // Canvas - fix canceled entity tracking // Canvas - rest unchanged tracked entities
-@@ -1521,8 +1736,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1526,8 +1746,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public final void moonrise$clearPlayers() {
@@ -716,7 +722,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
              // Canvas start - rest unchanged tracked entities
              if (!this.canvas$refusedBy.isEmpty()) {
                  this.canvas$refusedBy.clear(); // Canvas - fix canceled entity tracking
-@@ -1556,6 +1770,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1561,6 +1780,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  || entity instanceof net.minecraft.world.entity.decoration.BlockAttachedEntity
                  || entity.canvas$neverActs; // Canvas - only tick entities which could do something
              // Canvas end - rest unchanged tracked entities
@@ -724,7 +730,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
          }
  
          // Canvas start - rest unchanged tracked entities
-@@ -1575,7 +1790,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1580,7 +1800,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          }
  
          public boolean canvas$unchangedSinceRest(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers) {
@@ -734,7 +740,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
          }
  
          public void canvas$wake() {
-@@ -1700,16 +1916,42 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1801,16 +2022,42 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              this.canvas$resting = true;
          }
  
@@ -783,7 +789,7 @@ index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640
          // Canvas end - rest unchanged tracked entities
  
          @Override
-@@ -1781,7 +2023,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1882,7 +2129,6 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                      visibleRange = Math.min(visibleRange, player.entityInteractionRange() + interaction.getBbWidth() + INTERACTION_TRACKING_MARGIN);
                  }
                  // Canvas end - optimize interaction tracking
@@ -840,10 +846,10 @@ index cc31ef24978dd67b293a000f276909b1b965b96e..ede8d5c9b20fe889c8911b66657daa13
      public final void moonrise$setRealPlayer(final boolean real) {
          this.isRealPlayer = real;
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 300767017c4c01225b955755c1483e820c3fba8a..67db7fe6b725acfde63754ca86bba746500c5abf 100644
+index acbb7db4fcee487ccfa3fae0e9fbcb778fc06433..ce951ccc8a912b46195ef31f155ce99c1428b2e5 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -7873,6 +7873,9 @@ public abstract class Entity
+@@ -7891,6 +7891,9 @@ public abstract class Entity
              final Vec3 oldPosition = this.position; // Canvas - region threading
              this.canvas$stir(); // Canvas - only tick entities which could do something
              this.position = new Vec3(x, y, z);

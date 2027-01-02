@@ -76,17 +76,17 @@
 -    public NearbyPlayers(final ServerLevel world) {
 +    // Canvas - keep nearby players by slot
 +
-+    // Canvas start - only tick entities which could do something
-+    private final io.canvasmc.canvas.world.entities.StillEntities canvas$stillEntities;
++    // Canvas start - park still entities
++    private final io.canvasmc.canvas.world.entities.ParkedEntities canvas$parkedEntities;
 +
-+    public NearbyPlayers(final ServerLevel world, final io.canvasmc.canvas.world.entities.StillEntities stillEntities) {
++    public NearbyPlayers(final ServerLevel world, final io.canvasmc.canvas.world.entities.ParkedEntities parkedEntities) {
          this.world = world;
-+        this.canvas$stillEntities = stillEntities;
-+    // Canvas end - only tick entities which could do something
++        this.canvas$parkedEntities = parkedEntities;
++    // Canvas end - park still entities
      }
  
      public void addPlayer(final ServerPlayer player) {
-@@ -78,20 +_,56 @@
+@@ -78,20 +_,62 @@
              throw new IllegalStateException("Already have player " + player);
          }
  
@@ -106,12 +106,13 @@
 +                this.byChunk.put(created.chunkKey, created);
 +                ++this.canvas$createdChunks;
 +                this.canvas$readHolders(created);
-+                this.canvas$stillEntities.show(net.minecraft.world.level.ChunkPos.pack(x, z)); // Canvas - only tick entities which could do something
 +            }
 +        });
 +        this.canvas$removeUnused(fromX, fromZ, fromDistance, chunkX, chunkZ, distance);
-+        this.canvas$wakeOnly(chunkX, chunkZ, viewDistance, fromX, fromZ, fromViewDistance);
-+        this.canvas$wakeOnly(fromX, fromZ, fromViewDistance, chunkX, chunkZ, viewDistance);
++        // Canvas start - park still entities
++        this.canvas$wakeOnly(slot, chunkX, chunkZ, viewDistance, fromX, fromZ, fromViewDistance);
++        this.canvas$wakeOnly(slot, fromX, fromZ, fromViewDistance, chunkX, chunkZ, viewDistance);
++        // Canvas end - park still entities
 +
 +        // its chunk loader follows later, until then it has chunks that are nowhere near it
 +        if (fromDistance == io.canvasmc.canvas.world.entities.NearbyAreas.NOWHERE || net.minecraft.util.Mth.chessboardDistance(fromX, fromZ, chunkX, chunkZ) > 1) {
@@ -131,8 +132,13 @@
 +    }
 +
 +    // entities there have somebody new to be shown to, or one less
-+    private void canvas$wakeOnly(final int chunkX, final int chunkZ, final int distance, final int otherX, final int otherZ, final int otherDistance) {
-+        io.canvasmc.canvas.world.entities.NearbyAreas.forOnly(chunkX, chunkZ, distance, otherX, otherZ, otherDistance, (x, z) -> ++this.canvas$chunkWakes[canvas$wakeIndex(x, z)]);
++    private void canvas$wakeOnly(final int slot, final int chunkX, final int chunkZ, final int distance, final int otherX, final int otherZ, final int otherDistance) { // Canvas - park still entities
++        // Canvas start - park still entities
++        io.canvasmc.canvas.world.entities.NearbyAreas.forOnly(chunkX, chunkZ, distance, otherX, otherZ, otherDistance, (x, z) -> {
++            ++this.canvas$chunkWakes[canvas$wakeIndex(x, z)];
++            this.canvas$parkedEntities.touch(slot, x, z);
++        });
++        // Canvas end - park still entities
 +    }
 +
 +    public void addPlayer(final ServerPlayer player) {

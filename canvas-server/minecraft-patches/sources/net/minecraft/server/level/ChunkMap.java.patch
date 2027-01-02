@@ -224,7 +224,7 @@
                      // Folia start - region threading
                      for (Entity possible : worldData.trackerEntities) {
                          ChunkMap.TrackedEntity e = possible.moonrise$getTrackedEntity();
-@@ -1005,18 +_,25 @@
+@@ -1005,18 +_,26 @@
          if (entity instanceof ServerPlayer player) {
              this.updatePlayerStatus(player, false);
  
@@ -239,6 +239,7 @@
              // Folia end - region threading
                  trackedEntity.removePlayer(player);
              }
++            worldData.canvas$parkedEntities.leave(player, slots); // Canvas - park still entities
 +            // Canvas start - track viewers by mask
 +            if (slots.holds(player.canvas$viewerSlot, player)) {
 +                slots.forget(player.canvas$viewerSlot);
@@ -247,7 +248,7 @@
          }
  
          ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
-+        worldData.canvas$stillEntities.show(entity); // Canvas - only tick entities which could do something
++        worldData.canvas$parkedEntities.unpark(entity); // Canvas - park still entities
          if (trackedEntity != null) {
              trackedEntity.broadcastRemoved();
          }
@@ -337,20 +338,18 @@
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Canvas - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
-@@ -1096,7 +_,15 @@
+@@ -1096,7 +_,13 @@
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
 -        }
 +            net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
 +        }
-+        // Canvas start - only tick entities which could do something
-+        if (unseen != null) {
-+            for (final ChunkMap.TrackedEntity tracker : unseen) {
-+                worldData.canvas$stillEntities.hide(tracker);
-+            }
++        // Canvas start - park still entities
++        if (parking != null) {
++            parking.forEach(worldData.canvas$parkedEntities::park);
 +        }
-+        // Canvas end - only tick entities which could do something
++        // Canvas end - park still entities
      }
      // Paper end - optimise entity tracker
  
@@ -358,7 +357,7 @@
      }
  
      public class TrackedEntity implements ServerEntity.Synchronizer, ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity { // Paper - optimise entity tracker
-+        private static final double INTERACTION_TRACKING_MARGIN = 16.0; // Canvas - optimize interaction tracking
++        public static final double INTERACTION_TRACKING_MARGIN = 16.0; // Canvas - optimize interaction tracking
          public final ServerEntity serverEntity;
          private final Entity entity;
          private final int range;

@@ -125,6 +125,14 @@
          // Paper start - EAR 2
          if (level != null) {
              this.defaultActivationState = io.papermc.paper.entity.activation.ActivationRange.initializeEntityActivationState(this, level.paperConfig());
+@@ -716,6 +_,7 @@
+ 
+     public void setRequiresPrecisePosition(final boolean requiresPrecisePosition) {
+         this.requiresPrecisePosition = requiresPrecisePosition;
++        this.canvas$unpark(); // Canvas - park still entities
+     }
+ 
+     @Override
 @@ -851,7 +_,7 @@
      }
  
@@ -134,7 +142,7 @@
      }
  
      public boolean closerThan(final Entity other, final double distance) {
-@@ -945,6 +_,80 @@
+@@ -945,6 +_,94 @@
          this.baseTick();
      }
  
@@ -183,6 +191,20 @@
 +            this.getBukkitEntity().taskScheduler.schedule(Entity::canvas$stir, null, 1L);
 +        }
 +    }
++
++    // Canvas start - park still entities
++    // for what changes about this without anything to do in its tick, the region it is in tells who sees it
++    public final void canvas$unpark() {
++        if (!this.canvas$still) {
++            return;
++        }
++        if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)) {
++            this.canvas$worldData.canvas$parkedEntities.change(this);
++        } else {
++            this.getBukkitEntity().taskScheduler.schedule(Entity::canvas$unpark, null, 1L);
++        }
++    }
++    // Canvas end - park still entities
 +
 +    // something happens to this, or is about to
 +    public final void canvas$stir() {
@@ -275,6 +297,22 @@
          this.remainingFireTicks = remainingTicks;
      }
  
+@@ -1163,6 +_,7 @@
+     }
+ 
+     public void setOnGround(final boolean onGround) {
++        if (onGround != this.onGround) this.canvas$unpark(); // Canvas - park still entities
+         this.onGround = onGround;
+         this.checkSupportingBlock(onGround, null);
+     }
+@@ -1172,6 +_,7 @@
+     }
+ 
+     public void setOnGroundWithMovement(final boolean onGround, final boolean horizontalCollision, final Vec3 movement) {
++        if (onGround != this.onGround) this.canvas$unpark(); // Canvas - park still entities
+         this.onGround = onGround;
+         this.horizontalCollision = horizontalCollision;
+         this.checkSupportingBlock(onGround, movement);
 @@ -1183,6 +_,15 @@
  
      protected void checkSupportingBlock(final boolean onGround, final @Nullable Vec3 movement) {
@@ -1474,6 +1512,14 @@
              org.bukkit.util.Vector delta = new org.bukkit.util.Vector(xa, ya, za);
              if (pushingEntity != null) {
                  io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent event = new io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent(this.getBukkitEntity(), io.papermc.paper.event.entity.EntityKnockbackEvent.Cause.PUSH, pushingEntity.getBukkitEntity(), delta);
+@@ -2608,6 +_,7 @@
+ 
+     protected void markHurt() {
+         this.syncVelocity = true;
++        this.canvas$unpark(); // Canvas - park still entities
+     }
+ 
+     @Deprecated
 @@ -2729,6 +_,12 @@
      public boolean canCollideWithBukkit(Entity entity) {
          return this.isPushable();

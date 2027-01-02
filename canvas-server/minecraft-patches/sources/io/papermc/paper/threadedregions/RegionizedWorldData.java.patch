@@ -16,11 +16,12 @@
              into.pathTypesByPosCache.canvas$clear(); // Canvas - optimize pathfinding - blocks of the other region changed without it
              for (final Entity entity : from.allEntities) {
                  into.allEntities.add(entity);
-@@ -144,13 +_,12 @@
+@@ -144,13 +_,13 @@
              for (final Iterator<Entity> iterator = from.entityTickList.unsafeIterator(); iterator.hasNext();) {
                  into.entityTickList.add(iterator.next());
              }
 +            into.canvas$stillEntities.merge(from.canvas$stillEntities); // Canvas - only tick entities which could do something
++            into.canvas$parkedEntities.merge(from.canvas$parkedEntities); // Canvas - park still entities
              for (final Iterator<Mob> iterator = from.navigatingMobs.unsafeIterator(); iterator.hasNext();) {
                  into.navigatingMobs.add(iterator.next());
              }
@@ -79,11 +80,11 @@
                  canvas$countForSpawning(player, from, into); // Canvas - keep players counted for spawning across regions
              }
              canvas$changeRegion(from); // Canvas - optimize waypoints
-+            // Canvas start - only tick entities which could do something
-+            from.canvas$stillEntities.splitUnseen(
-+                chunk -> regionToData.get(CoordinateUtils.getChunkKey(ChunkPos.getX(chunk) >> chunkToRegionShift, ChunkPos.getZ(chunk) >> chunkToRegionShift)).canvas$stillEntities
++            // Canvas start - park still entities
++            from.canvas$parkedEntities.split(
++                (chunkX, chunkZ) -> regionToData.get(CoordinateUtils.getChunkKey(chunkX >> chunkToRegionShift, chunkZ >> chunkToRegionShift)).canvas$parkedEntities
 +            );
-+            // Canvas end - only tick entities which could do something
++            // Canvas end - park still entities
              for (final Entity entity : from.allEntities) {
                  final ChunkPos pos = entity.chunkPosition();
                  // note: It is impossible for an entity in the world to _not_ be in an entity chunk, which means
@@ -119,11 +120,12 @@
                  final int chunkX = pos.getX() >> 4;
                  final int chunkZ = pos.getZ() >> 4;
  
-@@ -333,6 +_,7 @@
+@@ -333,6 +_,8 @@
              // time
              for (final RegionizedWorldData regionizedWorldData : dataSet) {
                  regionizedWorldData.redstoneTime = from.redstoneTime;
 +                regionizedWorldData.canvas$stillEntities.continueFrom(from.canvas$stillEntities); // Canvas - only tick entities which could do something
++                regionizedWorldData.canvas$parkedEntities.continueFrom(from.canvas$parkedEntities); // Canvas - park still entities
              }
              // ticking chunks
              for (final LevelChunk chunk : from.entityTickingChunks) {
@@ -165,11 +167,12 @@
          }
      };
  
-@@ -434,6 +_,7 @@
+@@ -434,6 +_,8 @@
      private final ReferenceList<Entity> loadedEntities = new ReferenceList<>(EMPTY_ENTITY_ARRAY);
      private final ReferenceList<Entity> vehicles = new ReferenceList<>(EMPTY_ENTITY_ARRAY); // Canvas - optimize passenger desync check
      private final IteratorSafeOrderedReferenceSet<Entity> entityTickList = new IteratorSafeOrderedReferenceSet<>();
 +    public final io.canvasmc.canvas.world.entities.StillEntities canvas$stillEntities = new io.canvasmc.canvas.world.entities.StillEntities(this); // Canvas - only tick entities which could do something
++    public final io.canvasmc.canvas.world.entities.ParkedEntities canvas$parkedEntities = new io.canvasmc.canvas.world.entities.ParkedEntities(this); // Canvas - park still entities
      private final IteratorSafeOrderedReferenceSet<Mob> navigatingMobs = new IteratorSafeOrderedReferenceSet<>();
      public ReferenceList<Entity> trackerEntities = new ReferenceList<>(EMPTY_ENTITY_ARRAY); // Moonrise - entity tracker
      public boolean iteratingTrackerEntities = false; // Moonrise - entity tracker
@@ -266,7 +269,7 @@
          this.fluidLevelTicks = new LevelTicks<>(world::isPositionTickingWithEntitiesLoaded, world, false);
          this.neighborUpdater = new CollectingNeighborUpdater(world, world.neighbourUpdateMax);
 -        this.nearbyPlayers = new NearbyPlayers(world);
-+        this.nearbyPlayers = new NearbyPlayers(world, this.canvas$stillEntities); // Canvas - only tick entities which could do something
++        this.nearbyPlayers = new NearbyPlayers(world, this.canvas$parkedEntities); // Canvas - park still entities
          this.wireHandler = new WireHandler(world);
          this.turbo = new RedstoneWireTurbo((RedstoneWireBlock)Blocks.REDSTONE_WIRE);
          this.regionData = regionData;
@@ -294,7 +297,7 @@
          this.entityTickList.remove(entity);
 +        // Canvas start - only tick entities which could do something
 +        if (this.canvas$stillEntities.remove(entity)) {
-+            this.canvas$stillEntities.show(entity);
++            this.canvas$parkedEntities.unpark(entity); // Canvas - park still entities
 +            entity.canvas$catchUp(this.canvas$stillEntities.ticks());
 +        }
 +        // Canvas end - only tick entities which could do something
@@ -309,7 +312,7 @@
 +
 +    public void canvas$wake(final Entity entity) {
 +        this.canvas$stillEntities.remove(entity);
-+        this.canvas$stillEntities.show(entity);
++        this.canvas$parkedEntities.unpark(entity); // Canvas - park still entities
 +        entity.canvas$catchUp(this.canvas$stillEntities.ticks());
 +        this.entityTickList.add(entity);
 +    }

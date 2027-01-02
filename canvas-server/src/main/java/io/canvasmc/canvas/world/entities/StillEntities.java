@@ -5,14 +5,10 @@ import io.papermc.paper.threadedregions.RegionizedWorldData;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.LongFunction;
-import java.util.function.LongPredicate;
-import net.minecraft.server.level.ChunkMap;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
@@ -26,9 +22,8 @@ import net.minecraft.world.entity.decoration.painting.Painting;
 
 /**
  * The entities of a region whose tick does nothing: displays, interactions and markers which stand still. They aren't ticked until
- * something happens to them, and how old they are is worked out once somebody asks. While nobody is near their chunk, they aren't
- * looked at to find out who sees them either. Frames, paintings and leash knots only look if they still hang on a block now and then,
- * and armor stands that stand around only if a block near them changed.
+ * something happens to them, and how old they are is worked out once somebody asks. Frames, paintings and leash knots only look if they
+ * still hang on a block now and then, and armor stands that stand around only if a block near them changed.
  */
 public final class StillEntities {
     private final ReferenceOpenHashSet<Entity> entities = new ReferenceOpenHashSet<>();
@@ -37,9 +32,6 @@ public final class StillEntities {
     private long ticks; // how often the entities of the region were ticked
 
     private final RegionizedWorldData region;
-    private final Long2ObjectOpenHashMap<ReferenceOpenHashSet<Entity>> unseen = new Long2ObjectOpenHashMap<>(); // by their chunk
-    private long passes; // how often changes of the entities of the region were sent
-    private boolean mayBeSeen; // the region is another one than it was when they were last looked at
 
     public StillEntities(final RegionizedWorldData region) {
         this.region = region;
@@ -215,91 +207,6 @@ public final class StillEntities {
     }
 
     /**
-     * Counts that changes of all entities of the region are sent
-     */
-    public void countPass() {
-        ++this.passes;
-    }
-
-    /**
-     * Stops looking for players who see an entity, which needs that there is none near its chunk
-     *
-     * @param tracked
-     *     the entity
-     */
-    public void hide(final ChunkMap.TrackedEntity tracked) {
-        final Entity entity = tracked.canvas$entity();
-        final long chunk = entity.chunkPosition().pack();
-        tracked.canvas$hide(chunk, this.passes);
-        this.unseen.computeIfAbsent(chunk, _ -> new ReferenceOpenHashSet<>()).add(entity);
-        this.region.trackerEntities.remove(entity);
-    }
-
-    /**
-     * Looks for players who see an entity again, if that was stopped
-     *
-     * @param entity
-     *     the entity
-     */
-    public void show(final Entity entity) {
-        final ChunkMap.TrackedEntity tracked = entity.moonrise$getTrackedEntity();
-        if (tracked == null || !tracked.canvas$isHidden()) {
-            return;
-        }
-
-        final long chunk = tracked.canvas$hiddenChunk();
-        final ReferenceOpenHashSet<Entity> others = this.unseen.get(chunk);
-        others.remove(entity);
-        if (others.isEmpty()) {
-            this.unseen.remove(chunk);
-        }
-        this.show(entity, tracked);
-    }
-
-    /**
-     * Looks for players who see the entities of a chunk again, as there is one near it now
-     *
-     * @param chunk
-     *     the chunk
-     */
-    public void show(final long chunk) {
-        final ReferenceOpenHashSet<Entity> entities = this.unseen.remove(chunk);
-        if (entities != null) {
-            for (final Entity entity : entities) {
-                this.show(entity, entity.moonrise$getTrackedEntity());
-            }
-        }
-    }
-
-    private void show(final Entity entity, final ChunkMap.TrackedEntity tracked) {
-        tracked.canvas$show(this.passes);
-        this.region.trackerEntities.add(entity);
-    }
-
-    /**
-     * Shows those which came near a player because regions merged or split
-     *
-     * @param isNear
-     *     if a player is near a chunk
-     */
-    public void showNear(final LongPredicate isNear) {
-        if (!this.mayBeSeen) {
-            return;
-        }
-
-        this.mayBeSeen = false;
-        final LongArrayList near = new LongArrayList();
-        for (final long chunk : this.unseen.keySet()) {
-            if (isNear.test(chunk)) {
-                near.add(chunk);
-            }
-        }
-        for (int i = 0; i < near.size(); ++i) {
-            this.show(near.getLong(i));
-        }
-    }
-
-    /**
      * Takes those of a region that becomes part of this one
      *
      * @param from
@@ -317,25 +224,6 @@ public final class StillEntities {
             final Place place = entry.getValue();
             this.addTo(entry.getLongKey(), place.stands, place.changes, place.missedSome);
         }
-        for (final Long2ObjectMap.Entry<ReferenceOpenHashSet<Entity>> entry : from.unseen.long2ObjectEntrySet()) {
-            for (final Entity entity : entry.getValue()) {
-                entity.moonrise$getTrackedEntity().canvas$moveHidden(this.passes - from.passes);
-            }
-            this.unseen.put(entry.getLongKey(), entry.getValue());
-        }
-        this.mayBeSeen = true;
-    }
-
-    /**
-     * Gives those nobody is near to the regions this one is split into
-     *
-     * @param regions
-     *     the region of a chunk
-     */
-    public void splitUnseen(final LongFunction<StillEntities> regions) {
-        for (final Long2ObjectMap.Entry<ReferenceOpenHashSet<Entity>> entry : this.unseen.long2ObjectEntrySet()) {
-            regions.apply(entry.getLongKey()).unseen.put(entry.getLongKey(), entry.getValue());
-        }
     }
 
     /**
@@ -346,8 +234,6 @@ public final class StillEntities {
      */
     public void continueFrom(final StillEntities from) {
         this.ticks = from.ticks;
-        this.passes = from.passes;
-        this.mayBeSeen = true;
     }
 
     private static final class Place {

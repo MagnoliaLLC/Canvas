@@ -1,0 +1,16 @@
+--- a/net/minecraft/util/debug/LevelDebugSynchronizers.java
++++ b/net/minecraft/util/debug/LevelDebugSynchronizers.java
+@@ -101,6 +_,13 @@
+ 
+             this.registerEntity(trackedEntity);
+         }
++        // Canvas start - park still entities
++        for (final Entity parked : regionizedWorldData.canvas$parkedEntities.entities()) {
++            if (chunkMap.isTrackedByAnyPlayer(parked)) {
++                this.registerEntity(parked);
++            }
++        }
++        // Canvas end - park still entities
+     // Canvas end - region threading
+     }
+ 

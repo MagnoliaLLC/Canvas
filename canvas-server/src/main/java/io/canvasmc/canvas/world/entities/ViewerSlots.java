@@ -297,6 +297,26 @@ public final class ViewerSlots {
         return this.viewRange[slot];
     }
 
+    public double x(final int slot) {
+        return this.x[slot];
+    }
+
+    public double y(final int slot) {
+        return this.y[slot];
+    }
+
+    public double z(final int slot) {
+        return this.z[slot];
+    }
+
+    public double reach(final int slot) {
+        return this.reach[slot];
+    }
+
+    public boolean isPresent(final int slot) {
+        return (this.absent[slot >>> WORD_SHIFT] & 1L << slot) == 0L;
+    }
+
     public long firstMove() {
         return this.firstMove;
     }

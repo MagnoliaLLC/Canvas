@@ -40,6 +40,22 @@
  
      public static <T> EntityDataAccessor<T> defineId(final Class<? extends SyncedDataHolder> clazz, final EntityDataSerializer<T> type) {
          if (LOGGER.isDebugEnabled()) {
+@@ -64,6 +_,7 @@
+             this.entity.onSyncedDataUpdated(accessor);
+             dataItem.setDirty(true);
+             this.isDirty = true;
++            if (this.entity instanceof net.minecraft.world.entity.Entity changed) changed.canvas$unpark(); // Canvas - park still entities
+         }
+     }
+ 
+@@ -71,6 +_,7 @@
+     public <T> void markDirty(final EntityDataAccessor<T> accessor) {
+         this.getItem(accessor).setDirty(true);
+         this.isDirty = true;
++        if (this.entity instanceof net.minecraft.world.entity.Entity changed) changed.canvas$unpark(); // Canvas - park still entities
+     }
+     // CraftBukkit end
+ 
 @@ -197,6 +_,7 @@
          private T value;
          private final T initialValue;

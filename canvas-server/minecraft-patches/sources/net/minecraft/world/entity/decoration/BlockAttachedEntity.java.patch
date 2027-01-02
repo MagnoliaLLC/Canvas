@@ -26,3 +26,11 @@
      public abstract boolean survives();
  
      @Override
+@@ -221,6 +_,7 @@
+         this.pos = BlockPos.containing(x, y, z);
+         this.recalculateBoundingBox();
+         this.needsSync = true;
++        this.canvas$unpark(); // Canvas - park still entities
+     }
+ 
+     public BlockPos getPos() {
