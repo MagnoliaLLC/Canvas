@@ -212,6 +212,52 @@
  
          int flags = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_BORDER;
          if (level.paperConfig().chunks.preventMovingIntoUnloadedChunks) {
+@@ -2198,6 +_,13 @@
+                         return;
+                     }
+ 
++                    // Canvas start - call interact event for stabs
++                    if (itemInHand.has(DataComponents.PIERCING_WEAPON) && !this.callStabInteractEvent(itemInHand)) {
++                        return;
++                    }
++
++                    itemInHand = this.player.getItemInHand(InteractionHand.MAIN_HAND); // update in case it was changed in the event
++                    // Canvas end - call interact event for stabs
+                     PiercingWeapon piercingWeapon = itemInHand.get(DataComponents.PIERCING_WEAPON);
+                     if (piercingWeapon != null) {
+                         piercingWeapon.attack(this.player, EquipmentSlot.MAINHAND);
+@@ -2307,6 +_,31 @@
+         }
+     }
+ 
++    // Canvas start - call interact event for stabs
++    private boolean callStabInteractEvent(final ItemStack itemInHand) {
++        // a stab that hits an entity is an attack, same as with any other weapon
++        if (net.minecraft.world.entity.projectile.ProjectileUtil.getHitEntitiesAlong(
++            this.player,
++            this.player.getAttackRangeWith(itemInHand),
++            entity -> PiercingWeapon.canHitEntity(this.player, entity) && this.player.getBukkitEntity().canSeeNonSelf(entity.getBukkitEntity()),
++            net.minecraft.world.level.ClipContext.Block.COLLIDER
++        ).right().isPresent()) {
++            return true;
++        }
++
++        // the client doesn't send what block was stabbed
++        HitResult hitResult = this.player.pick(this.player.blockInteractionRange(), 1.0F, false);
++        org.bukkit.event.player.PlayerInteractEvent event;
++        if (hitResult instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK) {
++            event = CraftEventFactory.callPlayerInteractEvent(this.player, Action.LEFT_CLICK_BLOCK, blockHit.getBlockPos(), blockHit.getDirection(), itemInHand, InteractionHand.MAIN_HAND);
++        } else {
++            event = CraftEventFactory.callPlayerInteractEvent(this.player, Action.LEFT_CLICK_AIR, itemInHand, InteractionHand.MAIN_HAND);
++        }
++
++        return event.useItemInHand() != Event.Result.DENY;
++    }
++    // Canvas end - call interact event for stabs
++
+     private static boolean wasBlockPlacementAttempt(final ServerPlayer player, final ItemStack itemStack) {
+         if (itemStack.isEmpty()) {
+             return false;
 @@ -2676,7 +_,7 @@
          command = event.getMessage().substring(1);
          // CraftBukkit end
