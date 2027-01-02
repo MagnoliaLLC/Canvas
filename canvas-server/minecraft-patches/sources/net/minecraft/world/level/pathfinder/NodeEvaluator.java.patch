@@ -52,7 +52,7 @@
 -        this.nodes.clear();
 +        // Canvas start - reduce entity memory
 +        if (this.canvas$scratch == null) {
-+            this.canvas$scratch = io.canvasmc.canvas.util.PathScratch.take();
++            this.canvas$scratch = io.canvasmc.canvas.util.PathScratch.take(this);
 +        } else {
 +            this.canvas$scratch.clear(); // the last search threw
 +        }

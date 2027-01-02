@@ -1,0 +1,81 @@
+--- a/net/minecraft/world/entity/ai/util/DefaultRandomPos.java
++++ b/net/minecraft/world/entity/ai/util/DefaultRandomPos.java
+@@ -8,10 +_,7 @@
+ public class DefaultRandomPos {
+     public static @Nullable Vec3 getPos(final PathfinderMob mob, final int horizontalDist, final int verticalDist) {
+         boolean restrict = GoalUtils.mobRestricted(mob, horizontalDist);
+-        return RandomPos.generateRandomPos(mob, () -> {
+-            BlockPos direction = RandomPos.generateRandomDirection(mob.getRandom(), horizontalDist, verticalDist);
+-            return generateRandomPosTowardDirection(mob, horizontalDist, restrict, direction);
+-        });
++        return canvas$generateRandomPos(mob, horizontalDist, restrict, () -> RandomPos.generateRandomDirection(mob.getRandom(), horizontalDist, verticalDist)); // Canvas - look at no position once the best one is found
+     }
+ 
+     public static @Nullable Vec3 getPosTowards(
+@@ -19,40 +_,44 @@
+     ) {
+         Vec3 dir = towardsPos.subtract(mob.getX(), mob.getY(), mob.getZ());
+         boolean restrict = GoalUtils.mobRestricted(mob, horizontalDist);
+-        return RandomPos.generateRandomPos(
+-            mob,
+-            () -> {
+-                BlockPos direction = RandomPos.generateRandomDirectionWithinRadians(
+-                    mob.getRandom(), 0.0, horizontalDist, verticalDist, 0, dir.x, dir.z, maxXzRadiansFromDir
+-                );
+-                return direction == null ? null : generateRandomPosTowardDirection(mob, horizontalDist, restrict, direction);
+-            }
++        // Canvas start - look at no position once the best one is found
++        return canvas$generateRandomPos(
++            mob, horizontalDist, restrict, () -> RandomPos.generateRandomDirectionWithinRadians(
++                mob.getRandom(), 0.0, horizontalDist, verticalDist, 0, dir.x, dir.z, maxXzRadiansFromDir
++            )
+         );
++        // Canvas end - look at no position once the best one is found
+     }
+ 
+     public static @Nullable Vec3 getPosAway(final PathfinderMob mob, final int horizontalDist, final int verticalDist, final Vec3 avoidPos) {
+         Vec3 dirAway = mob.position().subtract(avoidPos);
+         boolean restrict = GoalUtils.mobRestricted(mob, horizontalDist);
+-        return RandomPos.generateRandomPos(
+-            mob,
+-            () -> {
+-                BlockPos direction = RandomPos.generateRandomDirectionWithinRadians(
+-                    mob.getRandom(), 0.0, horizontalDist, verticalDist, 0, dirAway.x, dirAway.z, (float) (Math.PI / 2)
+-                );
+-                return direction == null ? null : generateRandomPosTowardDirection(mob, horizontalDist, restrict, direction);
+-            }
++        // Canvas start - look at no position once the best one is found
++        return canvas$generateRandomPos(
++            mob, horizontalDist, restrict, () -> RandomPos.generateRandomDirectionWithinRadians(
++                mob.getRandom(), 0.0, horizontalDist, verticalDist, 0, dirAway.x, dirAway.z, (float) (Math.PI / 2)
++            )
+         );
++        // Canvas end - look at no position once the best one is found
+     }
+ 
+-    private static @Nullable BlockPos generateRandomPosTowardDirection(
+-        final PathfinderMob mob, final int horizontalDist, final boolean restrict, final BlockPos direction
++    // Canvas start - look at no position once the best one is found
++    private static @Nullable Vec3 canvas$generateRandomPos(
++        final PathfinderMob mob, final int horizontalDist, final boolean restrict, final java.util.function.Supplier<@Nullable BlockPos> drawnDirection
+     ) {
+-        BlockPos pos = RandomPos.generateRandomPosTowardDirection(mob, horizontalDist, mob.getRandom(), direction);
+-        return !GoalUtils.isOutsideLimits(pos, mob)
++        return RandomPos.canvas$generateRandomPos(
++            () -> {
++                final BlockPos direction = drawnDirection.get();
++                return direction == null ? null : RandomPos.generateRandomPosTowardDirection(mob, horizontalDist, mob.getRandom(), direction);
++            },
++            pos -> !GoalUtils.isOutsideLimits(pos, mob)
+                 && !GoalUtils.isRestricted(restrict, mob, pos)
+                 && !GoalUtils.isNotStable(mob.getNavigation(), pos)
+                 && !GoalUtils.hasMalus(mob, pos)
+-            ? pos
+-            : null;
++                ? pos
++                : null,
++            mob::getWalkTargetValue, io.canvasmc.canvas.world.entities.WalkTargets.highestValue(mob)
++        );
+     }
++    // Canvas end - look at no position once the best one is found
+ }

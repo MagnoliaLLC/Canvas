@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/Brain.java
 +++ b/net/minecraft/world/entity/ai/Brain.java
-@@ -40,16 +_,72 @@
+@@ -40,16 +_,92 @@
  
  public class Brain<E extends LivingEntity> {
      private static final int SCHEDULE_UPDATE_DELAY = 20;
@@ -42,22 +42,42 @@
 +    }
 +    // Canvas end - optimize job site lookup
 +    // Canvas start - optimize brain
-+    private long memoryModCount = 1;
-+
-+    public long lithium$getMemoryValueModCount() {
-+        return this.memoryModCount;
-+    }
-+
-+    public void lithium$onMemoryModified() {
-+        this.memoryModCount++;
-+    }
++    // a bit for each memory type: if there is a slot for it, if that has a value and if the value expires
++    public long canvas$lowKnown;
++    public long canvas$highKnown;
++    public long canvas$lowPresent;
++    public long canvas$highPresent;
++    private long canvas$lowExpiring;
++    private long canvas$highExpiring;
 +    private MemorySlot<?>[] canvas$memorySlots = new MemorySlot<?>[0];
 +
 +    public MemorySlot<?>[] canvas$memorySlots() {
 +        return this.canvas$memorySlots;
 +    }
 +
++    public void canvas$follow(final int index, final boolean present, final boolean expiring) {
++        final long bit = 1L << index;
++        if (index < Long.SIZE) {
++            this.canvas$lowPresent = present ? this.canvas$lowPresent | bit : this.canvas$lowPresent & ~bit;
++            this.canvas$lowExpiring = expiring ? this.canvas$lowExpiring | bit : this.canvas$lowExpiring & ~bit;
++        } else if (index < io.canvasmc.canvas.util.MemoryGate.MOST_TYPES) {
++            this.canvas$highPresent = present ? this.canvas$highPresent | bit : this.canvas$highPresent & ~bit;
++            this.canvas$highExpiring = expiring ? this.canvas$highExpiring | bit : this.canvas$highExpiring & ~bit;
++        }
++    }
++
++    private void canvas$expire(final long expiring, final int first) {
++        for (long left = expiring; left != 0L; left &= left - 1L) {
++            this.canvas$memorySlots[first + Long.numberOfTrailingZeros(left)].tick();
++        }
++    }
++
++    private Sensor<? super E>[] canvas$sensors = new Sensor[0];
++    private long canvas$sensorsDueIn; // counted down until one is due
++    private long canvas$ticksSinceDue = -1L; // as of then, none of them have seen them yet
++
 +    private io.canvasmc.canvas.util.map.BehaviorControlArraySet<? super E>[] canvas$behaviorSets = EMPTY_BEHAVIOR_ARRAY;
++    private io.canvasmc.canvas.util.@Nullable MemoryGate[][] canvas$activeGates = new io.canvasmc.canvas.util.MemoryGate[0][]; // of the active behaviors, set by set
 +    private long canvas$runningSets; // a bit may be stale or shared by two sets, but a running set always has its bit
 +
 +    private void canvas$collectBehaviorSets() {
@@ -80,7 +100,7 @@
  
      public static <E extends LivingEntity> Brain.Provider<E> provider(final Collection<? extends SensorType<? extends Sensor<? super E>>> sensorTypes) {
          return new Brain.Provider<>(ImmutableList.of(), sensorTypes, var0 -> List.of());
-@@ -102,10 +_,19 @@
+@@ -102,10 +_,25 @@
  
          this.setCoreActivities(ImmutableSet.of(Activity.CORE));
          this.useDefaultActivity();
@@ -94,69 +114,38 @@
 +        if (index >= this.canvas$memorySlots.length) {
 +            this.canvas$memorySlots = java.util.Arrays.copyOf(this.canvas$memorySlots, index + 1);
 +        }
-+        this.canvas$memorySlots[index] = this.memories.get(memoryType);
++        final MemorySlot<?> slot = this.memories.get(memoryType);
++        this.canvas$memorySlots[index] = slot;
++        if (index < Long.SIZE) {
++            this.canvas$lowKnown |= 1L << index;
++        } else if (index < io.canvasmc.canvas.util.MemoryGate.MOST_TYPES) {
++            this.canvas$highKnown |= 1L << index;
++        }
++        slot.canvas$report(this, index);
 +        // Canvas end - optimize brain
-+        this.lithium$onMemoryModified(); // Canvas - optimize brain
      }
  
      public Brain() {
-@@ -156,11 +_,19 @@
+@@ -156,6 +_,8 @@
  
      public void clearMemories() {
          this.memories.values().forEach(MemorySlot::clear);
 +        this.availableBehaviorsByPriorityArray = EMPTY_MAP_ARRAY; // Leaf - Replace brain maps with optimized collection
 +        this.activeBehaviors = EMPTY_BEHAVIOR_ARRAY; // Leaf - Replace brain maps with optimized collection
-+        this.lithium$onMemoryModified(); // Canvas - optimize brain
      }
  
      public <U> void eraseMemory(final MemoryModuleType<U> type) {
-         MemorySlot<U> slot = this.getMemorySlotIfPresent(type);
-         if (slot != null) {
-+            // Canvas start - optimize brain
-+            if (slot.hasValue()) {
-+                this.lithium$onMemoryModified();
-+            }
-+            // Canvas end - optimize brain
-             slot.clear();
-         }
-     }
-@@ -194,9 +_,20 @@
-             }
- 
-             if (value == null) {
-+                // Canvas start - optimize brain
-+                if (slot.hasValue()) {
-+                    this.lithium$onMemoryModified();
-+                }
-+                // Canvas end - optimize brain
+@@ -197,6 +_,7 @@
                  slot.clear();
              } else {
-+                // Canvas start - optimize brain
-+                if (slot.hasValue() == (value == null)) {
-+                    this.lithium$onMemoryModified();
-+                }
-+                // Canvas end - optimize brain
                  slot.set(value, tileToLive);
 +                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteChanges.getAndIncrement(canvas$jobSiteIndex(value)); // Canvas - optimize job site lookup
              }
          }
      }
-@@ -209,9 +_,20 @@
-             }
- 
-             if (value == null) {
-+                // Canvas start - optimize brain
-+                if (slot.hasValue()) {
-+                    this.lithium$onMemoryModified();
-+                }
-+                // Canvas end - optimize brain
+@@ -212,6 +_,7 @@
                  slot.clear();
              } else {
-+                // Canvas start - optimize brain
-+                if (slot.hasValue() == (value == null)) {
-+                    this.lithium$onMemoryModified();
-+                }
-+                // Canvas end - optimize brain
                  slot.set(value);
 +                if (type == MemoryModuleType.JOB_SITE) canvas$jobSiteChanges.getAndIncrement(canvas$jobSiteIndex(value)); // Canvas - optimize job site lookup
              }
@@ -185,22 +174,43 @@
      }
  
      public boolean isActive(final Activity activity) {
-@@ -399,48 +_,152 @@
+@@ -393,54 +_,172 @@
+     }
+ 
+     private void tickSensors(final ServerLevel level, final E body) {
+-        for (Sensor<? super E> sensor : this.sensors.values()) {
++        // Canvas start - only look at sensors when one is due
++        if (--this.canvas$sensorsDueIn > 0L) {
++            return;
++        }
++        if (this.canvas$sensors.length != this.sensors.size()) {
++            this.canvas$sensors = this.sensors.values().toArray(new Sensor[0]);
++        }
++
++        final long skipped = this.canvas$ticksSinceDue;
++        this.canvas$ticksSinceDue = 0L;
++        long dueIn = Long.MAX_VALUE;
++        for (final Sensor<? super E> sensor : this.canvas$sensors) {
++            if (skipped > 0L) {
++                sensor.canvas$skip(skipped);
++            }
+             sensor.tick(level, body);
++            dueIn = Math.min(dueIn, sensor.canvas$dueIn());
+         }
++        this.canvas$sensorsDueIn = dueIn;
++        this.canvas$ticksSinceDue = dueIn - 1L;
++        // Canvas end - only look at sensors when one is due
      }
  
      private void forgetOutdatedMemories() {
 -        this.memories.values().forEach(MemorySlot::tick);
 +        // Canvas start - optimize brain
-+        this.memories.values().forEach(slot -> {
-+            boolean b = slot.canExpire(); // canExpire implies hasValue
-+            if (b) {
-+                slot.tick();
-+                if (!slot.hasValue()) {
-+                    // Expired memory was deleted during tick
-+                    this.lithium$onMemoryModified();
-+                }
-+            }
-+        });
++        if (io.canvasmc.canvas.util.MemoryGate.MOST_TYPES < this.canvas$memorySlots.length) {
++            this.memories.values().forEach(MemorySlot::tick);
++            return;
++        }
++        this.canvas$expire(this.canvas$lowExpiring, 0);
++        this.canvas$expire(this.canvas$highExpiring, Long.SIZE);
 +        // Canvas end - optimize brain
      }
  
@@ -258,17 +268,16 @@
 +        }
 +        for (int index = 0; index < activeBehaviors.length; index++) { // a behavior can empty this while it starts
 +            // Canvas end - optimize brain
-+            var behaviorControls = activeBehaviors[index];
-+            var behaviorControlsRaw = behaviorControls.raw();
-+            var behaviorControlGates = behaviorControls.gates(); // Canvas - optimize brain
-+            for (int i = 0, size1 = behaviorControls.size(); i < size1; i++) {
-+                // Canvas start - optimize brain
++            // Canvas start - optimize brain
++            final io.canvasmc.canvas.util.MemoryGate[] behaviorControlGates = this.canvas$activeGates[index];
++            final var behaviorControls = activeBehaviors[index];
++            for (int i = 0; i < behaviorControlGates.length; i++) {
 +                final io.canvasmc.canvas.util.MemoryGate gate = behaviorControlGates[i];
 +                if (gate != null && !gate.test(body.getBrain())) {
 +                    continue;
 +                }
 +                // Canvas end - optimize brain
-+                BehaviorControl<? super E> behaviorControl = behaviorControlsRaw[i];
++                BehaviorControl<? super E> behaviorControl = behaviorControls.raw()[i];
 +                if (behaviorControl.getStatus() == Behavior.Status.STOPPED) {
 +                    if (behaviorControl.tryStart(level, body, time)) {
 +                        behaviorControls.inc();
@@ -316,6 +325,7 @@
 +            }
 +        }
 +        activeBehaviors = it.unimi.dsi.fastutil.objects.ObjectArrays.setLength(list.elements(), list.size());
++        this.canvas$activeGates = io.canvasmc.canvas.util.MemoryGate.of(java.util.Arrays.asList(this.activeBehaviors)); // Canvas - optimize brain
 +        // Leaf end - optimize brain
 +    }
 +    // Canvas end - optimize brain

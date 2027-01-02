@@ -18,8 +18,10 @@ public final class PathPlaces {
 
     // of the longs at a place
     private static final int POSITION = 0;
-    private static final int SEARCH_AND_TYPE = 1; // the type is one more than its ordinal, 0 is not known
+    private static final int SEARCH_AND_TYPE = 1; // the search, whose node it has, and the type: one more than its ordinal, 0 is not known
     private static final int FLOOR = 2;
+    private static final int NODES_SHIFT = 8;
+    private static final int TYPE_MASK = (1 << NODES_SHIFT) - 1;
 
     private static final long NO_FLOOR = Double.doubleToRawLongBits(Double.NaN);
     private static final PathType[] TYPES = PathType.values();
@@ -27,6 +29,7 @@ public final class PathPlaces {
     private long[] longs = new long[FEWEST << LONGS_SHIFT];
     private @Nullable Node[] nodes = new Node[FEWEST];
     private int search = 1;
+    private int nodesOf; // counts the searches that use what the one before them knew
     private int taken;
     private int last;
 
@@ -81,13 +84,14 @@ public final class PathPlaces {
 
     public @Nullable PathType type(final long position) {
         final int place = this.placeOf(position);
-        final int type = (int) this.longs[(place << LONGS_SHIFT) + SEARCH_AND_TYPE];
+        final int type = (int) this.longs[(place << LONGS_SHIFT) + SEARCH_AND_TYPE] & TYPE_MASK;
         return type == 0 ? null : TYPES[type - 1];
     }
 
     public void type(final long position, final PathType type) {
         final int place = this.placeOf(position);
-        this.longs[(place << LONGS_SHIFT) + SEARCH_AND_TYPE] = (long) this.search << 32 | type.ordinal() + 1;
+        final int at = (place << LONGS_SHIFT) + SEARCH_AND_TYPE;
+        this.longs[at] = this.longs[at] & ~TYPE_MASK | type.ordinal() + 1;
     }
 
     // NaN if it is not known
@@ -103,15 +107,25 @@ public final class PathPlaces {
 
     public @Nullable Node node(final long position) {
         final int place = this.placeOf(position);
-        return this.nodes[place];
+        return (int) this.longs[(place << LONGS_SHIFT) + SEARCH_AND_TYPE] >>> NODES_SHIFT == this.nodesOf ? this.nodes[place] : null;
     }
 
     public void node(final long position, final Node node) {
         final int place = this.placeOf(position);
+        final int at = (place << LONGS_SHIFT) + SEARCH_AND_TYPE;
+        this.longs[at] = this.longs[at] & (-1L << 32 | TYPE_MASK) | (long) this.nodesOf << NODES_SHIFT;
         this.nodes[place] = node;
     }
 
+    // keeps the types and floors for a search that starts before anything can change
+    public void forgetNodes() {
+        if (++this.nodesOf == 1 << 32 - NODES_SHIFT || this.nodes.length > MOST_KEPT) {
+            this.clear();
+        }
+    }
+
     public void clear() {
+        this.nodesOf = 0;
         this.taken = 0;
         if (this.nodes.length > MOST_KEPT || ++this.search == 0) {
             this.longs = new long[FEWEST << LONGS_SHIFT];

@@ -1,9 +1,13 @@
 --- a/net/minecraft/world/entity/EntityEquipment.java
 +++ b/net/minecraft/world/entity/EntityEquipment.java
-@@ -24,12 +_,79 @@
-         this.items = items;
-     }
+@@ -22,18 +_,93 @@
  
+     private EntityEquipment(final EnumMap<EquipmentSlot, ItemStack> items) {
+         this.items = items;
+-    }
++        this.canvas$bare = items.isEmpty(); // Canvas - remember if nothing was ever worn
++    }
++
 +    // Canvas start - optimize equipment checks
 +    private final io.canvasmc.canvas.world.inventory.StackChanges canvas$changes = new io.canvasmc.canvas.world.inventory.StackChanges();
 +    private int canvas$comparedVersion = -1;
@@ -15,13 +19,19 @@
 +    }
 +
 +    public boolean canvas$unchangedSinceCompared() {
-+        final int version = this.canvas$version();
++        final int version = this.canvas$bare ? CANVAS$COMPARED_BARE : this.canvas$version();
 +        final boolean unchanged = this.canvas$comparedVersion == version;
 +        this.canvas$comparedVersion = version;
 +        return unchanged;
 +    }
 +
++    private static final int CANVAS$COMPARED_BARE = -2;
++    private boolean canvas$bare; // no slot holds a stack, not even an empty one, so there is nothing to look through
++
 +    public boolean canvas$mayTickEnchantments() {
++        if (this.canvas$bare) {
++            return false;
++        }
 +        final int version = this.canvas$version();
 +        if (this.canvas$verdictVersion != version) {
 +            this.canvas$verdictVersion = version;
@@ -62,7 +72,7 @@
 +        }
 +    }
 +    // Canvas end - optimize equipment checks
-+
+ 
      public EntityEquipment() {
          this(new EnumMap<>(EquipmentSlot.class));
      }
@@ -71,6 +81,7 @@
 -        return Objects.requireNonNullElse(this.items.put(slot, itemStack), ItemStack.EMPTY);
 +        // Canvas start - optimize equipment checks
 +        final ItemStack previous = this.items.put(slot, itemStack);
++        this.canvas$bare = false;
 +        this.canvas$claim(itemStack);
 +        if (previous != null && previous != itemStack) {
 +            this.canvas$release(previous);
@@ -81,13 +92,31 @@
      }
  
      public ItemStack get(final EquipmentSlot slot) {
-@@ -56,8 +_,11 @@
+-        return this.items.getOrDefault(slot, ItemStack.EMPTY);
++        return this.canvas$bare ? ItemStack.EMPTY : this.items.getOrDefault(slot, ItemStack.EMPTY); // Canvas - remember if nothing was ever worn
+     }
+ 
+     public boolean isEmpty() {
+@@ -47,6 +_,11 @@
+     }
+ 
+     public void tick(final Entity owner) {
++        // Canvas start - remember if nothing was ever worn
++        if (this.canvas$bare) {
++            return;
++        }
++        // Canvas end - remember if nothing was ever worn
+         for (Entry<EquipmentSlot, ItemStack> entry : this.items.entrySet()) {
+             ItemStack item = entry.getValue();
+             if (!item.isEmpty()) {
+@@ -56,8 +_,12 @@
      }
  
      public void setAll(final EntityEquipment equipment) {
 +        final java.util.List<ItemStack> previous = java.util.List.copyOf(this.items.values()); // Canvas - optimize equipment checks
          this.items.clear();
          this.items.putAll(equipment.items);
++        this.canvas$bare = this.items.isEmpty(); // Canvas - remember if nothing was ever worn
 +        this.canvas$releaseAll(previous); // Canvas - optimize equipment checks
 +        this.canvas$claimAll(); // Canvas - optimize equipment checks
      }

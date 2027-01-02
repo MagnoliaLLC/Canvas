@@ -1,11 +1,12 @@
 --- a/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
-@@ -27,22 +_,22 @@
+@@ -27,22 +_,23 @@
  public class WalkNodeEvaluator extends NodeEvaluator {
      public static final double SPACE_BETWEEN_WALL_POSTS = 0.5;
      private static final double DEFAULT_MOB_JUMP_HEIGHT = 1.125;
 -    private final Long2ObjectMap<PathType> pathTypesByPosCacheByMob = new Long2ObjectOpenHashMap<>();
 -    private final Object2BooleanMap<AABB> collisionCache = new Object2BooleanOpenHashMap<>();
++    static final Direction[] CANVAS$HORIZONTAL = Direction.Plane.HORIZONTAL.stream().toArray(Direction[]::new); // Canvas - allocate less for every mob
      private final Node[] reusableNeighbors = new Node[Direction.Plane.HORIZONTAL.length()];
  
      @Override
@@ -44,7 +45,7 @@
      }
  
      @Override
-@@ -116,8 +_,8 @@
+@@ -116,13 +_,13 @@
          int jumpSize = 0;
          PathType blockPathTypeAbove = this.getCachedPathType(pos.x, pos.y + 1, pos.z);
          PathType blockPathTypeCurrent = this.getCachedPathType(pos.x, pos.y, pos.z);
@@ -54,10 +55,35 @@
 +            jumpSize = Mth.floor(Math.max(1.0F, this.canvas$mobMaxUpStep)); // Canvas - optimize pathfinding
          }
  
-         double posHeight = this.getFloorLevel(new BlockPos(pos.x, pos.y, pos.z));
-@@ -201,10 +_,21 @@
+-        double posHeight = this.getFloorLevel(new BlockPos(pos.x, pos.y, pos.z));
++        double posHeight = this.canvas$floorLevel(pos.x, pos.y, pos.z); // Canvas - allocate less for every mob
+ 
+-        for (Direction direction : Direction.Plane.HORIZONTAL) {
++        for (Direction direction : CANVAS$HORIZONTAL) { // Canvas - allocate less for every mob
+             Node node = this.findAcceptedNode(
+                 pos.x + direction.getStepX(), pos.y, pos.z + direction.getStepZ(), jumpSize, posHeight, direction, blockPathTypeCurrent
+             );
+@@ -132,7 +_,7 @@
+             }
+         }
+ 
+-        for (Direction direction : Direction.Plane.HORIZONTAL) {
++        for (Direction direction : CANVAS$HORIZONTAL) { // Canvas - allocate less for every mob
+             Direction secondDirection = direction.getClockWise();
+             if (this.isDiagonalValid(pos, this.reusableNeighbors[direction.get2DDataValue()], this.reusableNeighbors[secondDirection.get2DDataValue()])) {
+                 Node diagonalNode = this.findAcceptedNode(
+@@ -200,11 +_,30 @@
+         return true;
      }
  
++    // Canvas start - allocate less for every mob
++    // most places were asked before in the same search
++    final double canvas$floorLevel(final int x, final int y, final int z) {
++        final double known = this.canvas$scratch.places.floor(BlockPos.asLong(x, y, z));
++        return Double.isNaN(known) ? this.getFloorLevel(new BlockPos(x, y, z)) : known;
++    }
++    // Canvas end - allocate less for every mob
++
      protected double getFloorLevel(final BlockPos pos) {
 +        // Canvas start - optimize pathfinding
 +        final long key = pos.asLong();
@@ -78,7 +104,15 @@
      }
  
      public static double getFloorLevel(final BlockGetter level, final BlockPos pos) {
-@@ -234,7 +_,7 @@
+@@ -227,14 +_,13 @@
+         final PathType blockPathTypeCurrent
+     ) {
+         Node best = null;
+-        BlockPos.MutableBlockPos reusablePos = new BlockPos.MutableBlockPos();
+-        double maxYTarget = this.getFloorLevel(reusablePos.set(x, y, z));
++        double maxYTarget = this.canvas$floorLevel(x, y, z); // Canvas - allocate less for every mob
+         if (maxYTarget - nodeHeight > this.getMobJumpHeight()) {
+             return null;
          }
  
          PathType pathType = this.getCachedPathType(x, y, z);
@@ -87,6 +121,15 @@
          if (pathCost >= 0.0F) {
              best = this.getNodeAndUpdateCostToMax(x, y, z, pathType, pathCost);
          }
+@@ -250,7 +_,7 @@
+                 && pathType != PathType.UNPASSABLE_RAIL
+                 && pathType != PathType.DROP_DOWN
+                 && pathType != PathType.POWDER_SNOW) {
+-                best = this.tryJumpOn(x, y, z, jumpSize, nodeHeight, travelDirection, blockPathTypeCurrent, reusablePos);
++                best = this.tryJumpOn(x, y, z, jumpSize, nodeHeight, travelDirection, blockPathTypeCurrent); // Canvas - allocate less for every mob
+             } else if (!this.isAmphibious() && pathType == PathType.WATER && !this.canFloat()) {
+                 best = this.tryFindFirstNonWaterBelow(x, y, z, best);
+             } else if (pathType == PathType.OPEN) {
 @@ -265,8 +_,11 @@
          }
      }
@@ -100,6 +143,29 @@
      }
  
      private Node getNodeAndUpdateCostToMax(final int x, final int y, final int z, final PathType pathType, final float cost) {
+@@ -298,8 +_,7 @@
+         final int jumpSize,
+         final double nodeHeight,
+         final Direction travelDirection,
+-        final PathType blockPathTypeCurrent,
+-        final BlockPos.MutableBlockPos reusablePos
++        final PathType blockPathTypeCurrent // Canvas - allocate less for every mob
+     ) {
+         Node nodeAbove = this.findAcceptedNode(x, y + 1, z, jumpSize - 1, nodeHeight, travelDirection, blockPathTypeCurrent);
+         if (nodeAbove == null) {
+@@ -319,10 +_,10 @@
+         double halfWidth = this.mob.getBbWidth() / 2.0;
+         AABB grow = new AABB(
+             centerX - halfWidth,
+-            this.getFloorLevel(reusablePos.set(centerX, y + 1, centerZ)) + 0.001,
++            this.canvas$floorLevel(Mth.floor(centerX), y + 1, Mth.floor(centerZ)) + 0.001, // Canvas - allocate less for every mob
+             centerZ - halfWidth,
+             centerX + halfWidth,
+-            this.mob.getBbHeight() + this.getFloorLevel(reusablePos.set((double)nodeAbove.x, (double)nodeAbove.y, (double)nodeAbove.z)) - 0.002,
++            this.mob.getBbHeight() + this.canvas$floorLevel(nodeAbove.x, nodeAbove.y, nodeAbove.z) - 0.002, // Canvas - allocate less for every mob
+             centerZ + halfWidth
+         );
+         return this.hasCollisions(grow) ? null : nodeAbove;
 @@ -337,7 +_,7 @@
                  return best;
              }

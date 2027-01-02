@@ -126,6 +126,15 @@
          }
  
          this.firstTick = false;
+@@ -1022,7 +_,7 @@
+             this.lastKnownPosition = this.position();
+         }
+ 
+-        this.lastKnownSpeed = this.position().subtract(this.lastKnownPosition);
++        this.lastKnownSpeed = this.position() == this.lastKnownPosition ? Vec3.ZERO : this.position().subtract(this.lastKnownPosition); // Canvas - allocate less for every mob
+         this.lastKnownPosition = this.position();
+     }
+ 
 @@ -1183,6 +_,15 @@
  
      protected void checkSupportingBlock(final boolean onGround, final @Nullable Vec3 movement) {
@@ -406,7 +415,7 @@
              if (this.onGround()) {
                  effectState.getBlock().stepOn(this.level(), effectPos, effectState, this);
              }
-@@ -1520,7 +_,7 @@
+@@ -1520,19 +_,20 @@
              boolean wasOnFire = this.isOnFire();
              boolean wasFreezing = this.isFreezing();
              int previousRemainingFireTicks = this.getRemainingFireTicks();
@@ -415,7 +424,13 @@
              this.insideEffectCollector.applyAndClear(this);
              if (this.isLocalInstanceAuthoritative() && accumulateFallDistace) {
                  double y = 0.0;
-@@ -1532,7 +_,7 @@
+ 
+-                for (Entity.Movement movementPart : movements) {
++                for (int i = 0, size = movements.size(); i < size; ++i) { // Canvas - allocate less for every mob
++                    final Entity.Movement movementPart = movements.get(i); // Canvas - allocate less for every mob
+                     y += movementPart.to.y - movementPart.from.y;
+                 }
+ 
                  this.updateFallDistanceAndCheckFallDamage(y, this.onGround(), effectState, effectPos);
              }
  
@@ -1303,6 +1318,20 @@
  
      public void push(final Vec3 impulse) {
          if (impulse.isFinite()) {
+@@ -2592,6 +_,13 @@
+         // Paper end - Add EntityKnockbackByEntityEvent and EntityPushedByEntityAttackEvent
+         if (Double.isFinite(xa) && Double.isFinite(ya) && Double.isFinite(za)) {
+             // Paper start - Add EntityKnockbackByEntityEvent and EntityPushedByEntityAttackEvent
++            // Canvas start - allocate less for every mob
++            if (pushingEntity == null) {
++                this.addDeltaMovement(xa, ya, za);
++                this.needsSync = true;
++                return;
++            }
++            // Canvas end - allocate less for every mob
+             org.bukkit.util.Vector delta = new org.bukkit.util.Vector(xa, ya, za);
+             if (pushingEntity != null) {
+                 io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent event = new io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent(this.getBukkitEntity(), io.papermc.paper.event.entity.EntityKnockbackEvent.Cause.PUSH, pushingEntity.getBukkitEntity(), delta);
 @@ -3541,6 +_,11 @@
  
              this.setPose(Pose.STANDING);

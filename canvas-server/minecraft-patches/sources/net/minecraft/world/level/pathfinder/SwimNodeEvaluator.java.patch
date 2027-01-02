@@ -25,7 +25,7 @@
      }
  
      @Override
-@@ -46,14 +_,24 @@
+@@ -46,22 +_,32 @@
          return this.getTargetNodeAt(x, y, z);
      }
  
@@ -53,9 +53,10 @@
              if (this.isNodeValid(node)) {
                  neighbors[count++] = node;
              }
-@@ -61,7 +_,7 @@
+         }
  
-         for (Direction direction : Direction.Plane.HORIZONTAL) {
+-        for (Direction direction : Direction.Plane.HORIZONTAL) {
++        for (Direction direction : WalkNodeEvaluator.CANVAS$HORIZONTAL) { // Canvas - allocate less for every mob
              Direction secondDirection = direction.getClockWise();
 -            if (hasMalus(nodes.get(direction)) && hasMalus(nodes.get(secondDirection))) {
 +            if ((hasMalus & 1 << direction.ordinal()) != 0 && (hasMalus & 1 << secondDirection.ordinal()) != 0) { // Canvas - optimize pathfinding

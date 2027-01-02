@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
-@@ -55,8 +_,8 @@
+@@ -55,13 +_,13 @@
          PathType blockPathTypeAbove = this.getCachedPathType(pos.x, pos.y + 1, pos.z);
          PathType blockPathTypeCurrent = this.getCachedPathType(pos.x, pos.y, pos.z);
          int jumpSize;
@@ -11,6 +11,12 @@
          } else {
              jumpSize = 0;
          }
+ 
+-        double posHeight = this.getFloorLevel(new BlockPos(pos.x, pos.y, pos.z));
++        double posHeight = this.canvas$floorLevel(pos.x, pos.y, pos.z); // Canvas - allocate less for every mob
+         Node upNode = this.findAcceptedNode(pos.x, pos.y + 1, pos.z, Math.max(0, jumpSize - 1), posHeight, Direction.UP, blockPathTypeCurrent);
+         Node downNode = this.findAcceptedNode(pos.x, pos.y - 1, pos.z, jumpSize, posHeight, Direction.DOWN, blockPathTypeCurrent);
+         if (this.isVerticalNeighborValid(upNode, pos)) {
 @@ -93,21 +_,20 @@
  
      @Override

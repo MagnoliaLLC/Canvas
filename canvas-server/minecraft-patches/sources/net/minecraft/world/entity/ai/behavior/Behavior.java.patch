@@ -1,29 +1,33 @@
 --- a/net/minecraft/world/entity/ai/behavior/Behavior.java
 +++ b/net/minecraft/world/entity/ai/behavior/Behavior.java
-@@ -16,6 +_,9 @@
+@@ -16,6 +_,7 @@
      private final int minDuration;
      private final int maxDuration;
      private final String configKey; // Paper - configurable behavior tick rate and timings
-+    private long lithium$cachedMemoryModCount = -1; // Canvas - optimize brain
-+    private boolean lithium$cachedHasRequiredMemoryState; // Canvas - optimize brain
-+    private net.minecraft.world.entity.ai.@org.jspecify.annotations.Nullable Brain<?> canvas$cachedBrain; // Canvas - optimize brain
++    private final io.canvasmc.canvas.util.@org.jspecify.annotations.Nullable MemoryGate canvas$memoryGate; // Canvas - optimize brain
  
      public Behavior(final Map<MemoryModuleType<?>, MemoryStatus> entryCondition) {
          this(entryCondition, DEFAULT_DURATION);
-@@ -28,7 +_,7 @@
+@@ -28,7 +_,8 @@
      public Behavior(final Map<MemoryModuleType<?>, MemoryStatus> entryCondition, final int minDuration, final int maxDuration) {
          this.minDuration = minDuration;
          this.maxDuration = maxDuration;
 -        this.entryCondition = entryCondition;
 +        this.entryCondition = new it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<>(entryCondition); // Canvas - optimize brain
++        this.canvas$memoryGate = io.canvasmc.canvas.util.MemoryGate.of(this.entryCondition); // Canvas - optimize brain
          // Paper start - configurable behavior tick rate and timings
          String key = this.getClass().getName();
          int lastSeparator = key.lastIndexOf('.');
-@@ -44,6 +_,13 @@
+@@ -44,6 +_,18 @@
          return this.status;
      }
  
 +    // Canvas start - optimize brain
++    @Override
++    public io.canvasmc.canvas.util.@org.jspecify.annotations.Nullable MemoryGate canvas$memoryGate() {
++        return this.canvas$memoryGate;
++    }
++
 +    private @org.jspecify.annotations.Nullable TickRate canvas$tickRate;
 +
 +    private record TickRate(com.google.common.collect.Table<net.minecraft.world.entity.EntityType<?>, String, Integer> tickRates, net.minecraft.world.entity.EntityType<?> type, int rate) {
@@ -50,7 +54,7 @@
          if (tickRate > -1 && timestamp < this.endTimestamp + tickRate) {
              return false;
          }
-@@ -110,15 +_,26 @@
+@@ -110,15 +_,18 @@
      }
  
      protected boolean hasRequiredMemories(final E body) {
@@ -58,27 +62,18 @@
 -            MemoryModuleType<?> memoryType = entry.getKey();
 -            MemoryStatus requiredStatus = entry.getValue();
 -            if (!body.getBrain().checkMemory(memoryType, requiredStatus)) {
--                return false;
 +        // Canvas start - optimize brain
-+        net.minecraft.world.entity.ai.Brain<?> brain = body.getBrain();
-+        long modCount = brain.lithium$getMemoryValueModCount();
-+        // per brain, a profession change swaps brains mid-loop
-+        if (this.lithium$cachedMemoryModCount == modCount && this.canvas$cachedBrain == brain) {
-+            return this.lithium$cachedHasRequiredMemoryState;
++        final net.minecraft.world.entity.ai.Brain<?> brain = body.getBrain();
++        if (this.canvas$memoryGate != null) {
++            return this.canvas$memoryGate.test(brain);
 +        }
-+        this.lithium$cachedMemoryModCount = modCount;
-+        this.canvas$cachedBrain = brain;
-+
-+        it.unimi.dsi.fastutil.objects.ObjectIterator<it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>, net.minecraft.world.entity.ai.memory.MemoryStatus>> fastIterator = ((it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>, net.minecraft.world.entity.ai.memory.MemoryStatus>) this.entryCondition).reference2ObjectEntrySet().fastIterator();
-+        while (fastIterator.hasNext()) {
-+            it.unimi.dsi.fastutil.objects.Reference2ObjectMap.Entry<MemoryModuleType<?>, MemoryStatus> entry = fastIterator.next();
-+            if (!brain.checkMemory(entry.getKey(), entry.getValue())) {
-+                return this.lithium$cachedHasRequiredMemoryState = false;
++        for (final Entry<MemoryModuleType<?>, MemoryStatus> condition : this.entryCondition.entrySet()) {
++            if (!brain.checkMemory(condition.getKey(), condition.getValue())) {
+                 return false;
              }
          }
- 
--        return true;
-+        return this.lithium$cachedHasRequiredMemoryState = true;
+-
+         return true;
 +        // Canvas end - optimize brain
      }
  

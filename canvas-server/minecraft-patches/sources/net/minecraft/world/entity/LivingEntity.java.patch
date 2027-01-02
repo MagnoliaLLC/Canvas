@@ -200,6 +200,18 @@
      }
  
      private void updateGlowingStatus() {
+@@ -1359,6 +_,11 @@
+ 
+     private void refreshDirtyAttributes() {
+         Set<AttributeInstance> attributesToUpdate = this.getAttributes().getAttributesToUpdate();
++        // Canvas start - allocate less for every mob
++        if (attributesToUpdate.isEmpty()) {
++            return;
++        }
++        // Canvas end - allocate less for every mob
+ 
+         for (AttributeInstance changedAttributeInstance : attributesToUpdate) {
+             this.onAttributeUpdated(changedAttributeInstance.getAttribute());
 @@ -1450,7 +_,7 @@
              return (float) player.getBukkitEntity().getHealth();
          }
@@ -344,6 +356,15 @@
              yBodyRotT = this.getYRot();
          }
  
+@@ -3561,7 +_,7 @@
+         }
+ 
+         this.refreshDirtyAttributes();
+-        this.elytraAnimationState.tick();
++        // this.elytraAnimationState.tick(); // Canvas - allocate less for every mob - only a client reads it
+         if (this.currentImpulseContextResetGraceTime > 0) {
+             this.currentImpulseContextResetGraceTime--;
+         }
 @@ -3638,6 +_,11 @@
      }
  
@@ -478,6 +499,33 @@
      public void aiStep() {
          if (this.noJumpDelay > 0) {
              this.noJumpDelay--;
+@@ -3798,7 +_,13 @@
+             dy = 0.0;
+         }
+ 
+-        this.setDeltaMovement(dx, dy, dz);
++        // Canvas start - keep a movement that doesn't change
++        if (Double.doubleToRawLongBits(dx) != Double.doubleToRawLongBits(movement.x)
++            || Double.doubleToRawLongBits(dy) != Double.doubleToRawLongBits(movement.y)
++            || Double.doubleToRawLongBits(dz) != Double.doubleToRawLongBits(movement.z)) {
++            this.setDeltaMovement(dx, dy, dz);
++        }
++        // Canvas end - keep a movement that doesn't change
+         this.applyInput();
+         if (this.isImmobile()) {
+             this.jumping = false;
+@@ -3827,7 +_,10 @@
+         }
+ 
+         AABB beforeTravelBox = this.getBoundingBox();
+-        Vec3 input = new Vec3(this.xxa, this.yya, this.zza);
++        // Canvas start - keep a movement that doesn't change
++        final boolean canvas$noInput = (Float.floatToRawIntBits(this.xxa) | Float.floatToRawIntBits(this.yya) | Float.floatToRawIntBits(this.zza)) == 0;
++        Vec3 input = canvas$noInput ? Vec3.ZERO : new Vec3(this.xxa, this.yya, this.zza);
++        // Canvas end - keep a movement that doesn't change
+         if (this.hasEffect(MobEffects.SLOW_FALLING) || this.hasEffect(MobEffects.LEVITATION)) {
+             this.resetFallDistance();
+         }
 @@ -3835,7 +_,18 @@
          if (this.getControllingPassenger() instanceof Player controller && this.isAlive()) {
              this.travelRidden(controller, input);

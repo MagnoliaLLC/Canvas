@@ -1,0 +1,20 @@
+--- a/net/minecraft/util/Mth.java
++++ b/net/minecraft/util/Mth.java
+@@ -206,7 +_,7 @@
+     }
+ 
+     public static float wrapDegrees(final float angle) {
+-        float normalizedAngle = angle % 360.0F;
++        float normalizedAngle = Math.abs(angle) < 360.0F ? angle : angle % 360.0F; // Canvas - only divide angles of a whole turn or more
+         if (normalizedAngle >= 180.0F) {
+             normalizedAngle -= 360.0F;
+         }
+@@ -219,7 +_,7 @@
+     }
+ 
+     public static double wrapDegrees(final double angle) {
+-        double normalizedAngle = angle % 360.0;
++        double normalizedAngle = Math.abs(angle) < 360.0 ? angle : angle % 360.0; // Canvas - only divide angles of a whole turn or more
+         if (normalizedAngle >= 180.0) {
+             normalizedAngle -= 360.0;
+         }

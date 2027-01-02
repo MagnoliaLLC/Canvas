@@ -1,14 +1,31 @@
 --- a/net/minecraft/world/entity/ai/memory/MemorySlot.java
 +++ b/net/minecraft/world/entity/ai/memory/MemorySlot.java
-@@ -7,6 +_,7 @@
+@@ -7,6 +_,24 @@
      private static final long NEVER_EXPIRE = Long.MAX_VALUE;
      private @Nullable T value;
      private long timeToLive;
 +    public int canvas$modCount; // Canvas - optimize job site lookup
++    // Canvas start - optimize brain
++    private @Nullable Brain<?> canvas$brain;
++    private int canvas$index;
++
++    // tells the brain from now on if this has a value, and if that expires
++    public void canvas$report(final Brain<?> brain, final int index) {
++        this.canvas$brain = brain;
++        this.canvas$index = index;
++        brain.canvas$follow(index, this.value != null, this.canExpire());
++    }
++
++    private void canvas$report() {
++        if (this.canvas$brain != null) {
++            this.canvas$brain.canvas$follow(this.canvas$index, this.value != null, this.canExpire());
++        }
++    }
++    // Canvas end - optimize brain
  
      private MemorySlot(final @Nullable T value, final long timeToLive) {
          this.value = value;
-@@ -30,6 +_,12 @@
+@@ -30,6 +_,13 @@
      public void set(final T value, final long timeToLive) {
          this.value = value;
          this.timeToLive = timeToLive;
@@ -17,7 +34,16 @@
 +        if (value == null && timeToLive != Long.MAX_VALUE) {
 +            this.timeToLive = Long.MAX_VALUE;
 +        }
++        this.canvas$report();
 +        // Canvas end - optimize brain
      }
  
      public void set(final T value) {
+@@ -39,6 +_,7 @@
+     public void clear() {
+         this.value = null;
+         this.timeToLive = Long.MAX_VALUE;
++        this.canvas$report(); // Canvas - optimize brain
+     }
+ 
+     public boolean hasValue() {

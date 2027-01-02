@@ -1,0 +1,45 @@
+--- a/net/minecraft/world/entity/ai/behavior/ShufflingList.java
++++ b/net/minecraft/world/entity/ai/behavior/ShufflingList.java
+@@ -7,7 +_,6 @@
+ import com.mojang.serialization.Dynamic;
+ import com.mojang.serialization.DynamicOps;
+ import java.util.ArrayList;
+-import java.util.Comparator;
+ import java.util.Iterator;
+ import java.util.List;
+ import java.util.stream.Stream;
+@@ -35,8 +_,23 @@
+     }
+ 
+     public ShufflingList<U> shuffle() {
+-        this.entries.forEach(k -> k.setRandom(this.random.nextFloat()));
+-        this.entries.sort(Comparator.comparingDouble(ShufflingList.WeightedEntry::getRandWeight));
++        // Canvas start - shuffle few entries in place
++        final List<ShufflingList.WeightedEntry<U>> entries = this.entries;
++        for (int i = 0, size = entries.size(); i < size; ++i) {
++            entries.get(i).setRandom(this.random.nextFloat());
++        }
++        for (int i = 1, size = entries.size(); i < size; ++i) {
++            final ShufflingList.WeightedEntry<U> entry = entries.get(i);
++            final double weight = entry.getRandWeight();
++            int to = i;
++            for (; to > 0 && Double.compare(entries.get(to - 1).getRandWeight(), weight) > 0; --to) {
++                entries.set(to, entries.get(to - 1));
++            }
++            if (to != i) {
++                entries.set(to, entry);
++            }
++        }
++        // Canvas end - shuffle few entries in place
+         return this;
+     }
+ 
+@@ -69,7 +_,7 @@
+         }
+ 
+         private void setRandom(final float random) {
+-            this.randWeight = -Math.pow(random, 1.0F / this.weight);
++            this.randWeight = this.weight == 1 ? -(double) random : -Math.pow(random, 1.0F / this.weight); // Canvas - shuffle few entries in place
+         }
+ 
+         public T getData() {

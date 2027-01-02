@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/sensing/NearestLivingEntitySensor.java
 +++ b/net/minecraft/world/entity/ai/sensing/NearestLivingEntitySensor.java
-@@ -17,8 +_,10 @@
+@@ -17,12 +_,23 @@
      protected void doTick(final ServerLevel level, final T body) {
          double followRange = body.getAttributeValue(Attributes.FOLLOW_RANGE);
          AABB boundingBox = body.getBoundingBox().inflate(followRange, followRange, followRange);
@@ -13,3 +13,16 @@
          Brain<?> brain = body.getBrain();
          brain.setMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES, livingEntities);
          brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, new NearestVisibleLivingEntities(level, body, livingEntities));
+     }
++
++    // Canvas start - allocate less for every mob
++    // about as many as it found last time
++    private static int canvas$expected(final LivingEntity body) {
++        final java.util.Optional<List<LivingEntity>> last = body.getBrain().getMemoryInternal(MemoryModuleType.NEAREST_LIVING_ENTITIES);
++        final int found = last == null || last.isEmpty() ? 0 : last.get().size();
++        return found == 0 ? 0 : found + (found >> 3) + 2;
++    }
++    // Canvas end - allocate less for every mob
+ 
+     @Override
+     public Set<MemoryModuleType<?>> requires() {

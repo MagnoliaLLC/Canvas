@@ -1,0 +1,34 @@
+--- a/net/minecraft/world/entity/ai/util/RandomPos.java
++++ b/net/minecraft/world/entity/ai/util/RandomPos.java
+@@ -89,6 +_,31 @@
+         return mutablePos.immutable();
+     }
+ 
++    // Canvas start - look at no position once the best one is found
++    // whatever is random about a position has to happen where it is drawn, every time
++    static @Nullable Vec3 canvas$generateRandomPos(
++        final Supplier<@Nullable BlockPos> drawnPos, final java.util.function.Function<BlockPos, @Nullable BlockPos> checkedPos,
++        final ToDoubleFunction<BlockPos> positionWeightFunction, final double highestWeight
++    ) {
++        double bestWeight = Double.NEGATIVE_INFINITY;
++        BlockPos bestPos = null;
++
++        for (int i = 0; i < RANDOM_POS_ATTEMPTS; i++) {
++            final BlockPos drawn = drawnPos.get();
++            final BlockPos pos = drawn == null || bestWeight >= highestWeight ? null : checkedPos.apply(drawn);
++            if (pos != null) {
++                final double value = positionWeightFunction.applyAsDouble(pos);
++                if (value > bestWeight) {
++                    bestWeight = value;
++                    bestPos = pos;
++                }
++            }
++        }
++
++        return bestPos != null ? Vec3.atBottomCenterOf(bestPos) : null;
++    }
++    // Canvas end - look at no position once the best one is found
++
+     public static @Nullable Vec3 generateRandomPos(final PathfinderMob mob, final Supplier<@Nullable BlockPos> posSupplier) {
+         return generateRandomPos(posSupplier, mob::getWalkTargetValue);
+     }

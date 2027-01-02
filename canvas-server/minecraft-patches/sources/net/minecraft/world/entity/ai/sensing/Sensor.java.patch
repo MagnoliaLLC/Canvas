@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/entity/ai/sensing/Sensor.java
++++ b/net/minecraft/world/entity/ai/sensing/Sensor.java
+@@ -62,6 +_,17 @@
+         this.timeToTick = randomSource.nextInt(this.scanRate);
+     }
+ 
++    // Canvas start - only look at sensors when one is due
++    // how many ticks from now this is due, the next one is the first
++    public final long canvas$dueIn() {
++        return Math.max(this.timeToTick, 1L);
++    }
++
++    public final void canvas$skip(final long ticks) {
++        this.timeToTick -= ticks;
++    }
++    // Canvas end - only look at sensors when one is due
++
+     public final void tick(final ServerLevel level, final E body) {
+         if (--this.timeToTick <= 0L) {
+             this.timeToTick = java.util.Objects.requireNonNullElse(level.paperConfig().tickRates.sensor.get(body.getType(), this.configKey), this.scanRate); // Paper - configurable sensor tick rate and timings

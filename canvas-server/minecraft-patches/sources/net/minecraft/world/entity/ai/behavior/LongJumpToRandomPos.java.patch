@@ -16,6 +16,28 @@
      }
  
      @Override
+@@ -156,7 +_,20 @@
+             }
+         } else {
+             this.findJumpTries--;
+-            this.pickCandidate(level, body, timestamp);
++            // Canvas start - optimize long jumps
++            // it looks for a way to one spot after the other, and only a plugin that is asked about them could change anything in between
++            final boolean keeps = com.destroystokyo.paper.event.entity.EntityPathfindEvent.getHandlerList().getRegisteredListeners().length == 0;
++            if (keeps) {
++                io.canvasmc.canvas.util.PathScratch.keepFor(body.getNavigation().getNodeEvaluator());
++            }
++            try {
++                this.pickCandidate(level, body, timestamp);
++            } finally {
++                if (keeps) {
++                    io.canvasmc.canvas.util.PathScratch.forget();
++                }
++            }
++            // Canvas end - optimize long jumps
+         }
+     }
+ 
 @@ -185,11 +_,20 @@
      }
  
