@@ -788,7 +788,7 @@ index 4f54b6cc54690792a90c6c73a896b7dc1699e73f..432c3f703c12c3eea32eb7a384e5cf3b
          if (this.canvas$isFlushedLater()) {
              this.canvas$flushedWith = null;
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 18d03701ce308af9ea773644008264d37fd969dd..840798c0dcc1b516fa96681d91af7954405439cd 100644
+index e4f8a6984dcb48da352a965d3804ab9dbe5507d3..bfafc9445205ac82440a15b1450278a737bd2158 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -1218,6 +1218,7 @@ public abstract class PlayerList {

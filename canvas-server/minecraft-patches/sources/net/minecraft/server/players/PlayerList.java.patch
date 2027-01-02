@@ -22,6 +22,46 @@
  
      // CraftBukkit start
      private org.bukkit.craftbukkit.CraftServer cserver;
+@@ -140,6 +_,7 @@
+     private final Object connectionsStateLock = new Object();
+     private final Map<String, Connection> connectionByName = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>();
+     private final Map<UUID, Connection> connectionById = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>();
++    private final java.util.ArrayList<Connection> canvas$loggingIn = new java.util.ArrayList<>(); // Canvas - count logins without going through everyone
+     private final it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<Connection> usersCountedAgainstLimit = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
+ 
+     public boolean pushPendingJoin(String userName, final UUID byId, final Connection conn) {
+@@ -152,17 +_,15 @@
+ 
+             if (conflictingName == null && conflictingId == null) {
+                 // Folia & Canvas start - max concurrent login
+-                int loggingIn = 0;
+-                for (final Connection value : this.connectionById.values()) {
+-                    // only login phase players should count towards current logins
+-                    if (value.getPacketListener() instanceof net.minecraft.server.network.ServerLoginPacketListenerImpl) {
+-                        ++loggingIn;
+-                    }
+-                }
++                // Canvas start - count logins without going through everyone
++                // only login phase players should count towards current logins
++                this.canvas$loggingIn.removeIf(value -> !(value.getPacketListener() instanceof net.minecraft.server.network.ServerLoginPacketListenerImpl));
+ 
+-                if (loggingIn >= io.papermc.paper.configuration.GlobalConfiguration.get().misc.maxJoinsPerTick) {
++                if (this.canvas$loggingIn.size() >= io.papermc.paper.configuration.GlobalConfiguration.get().misc.maxJoinsPerTick) {
+                     return false;
+                 }
++                this.canvas$loggingIn.add(conn);
++                // Canvas end - count logins without going through everyone
+                 // Folia & Canvas end - max concurrent login
+                 this.connectionByName.put(userName, conn);
+                 this.connectionById.put(byId, conn);
+@@ -189,6 +_,7 @@
+         synchronized (this.connectionsStateLock) {
+             this.connectionByName.remove(userName, conn);
+             this.connectionById.remove(byId, conn);
++            this.canvas$loggingIn.remove(conn); // Canvas - count logins without going through everyone
+             this.usersCountedAgainstLimit.remove(conn);
+         }
+     }
 @@ -267,7 +_,7 @@
                  doLimitedCrafting,
                  player.createCommonSpawnInfo(level),
