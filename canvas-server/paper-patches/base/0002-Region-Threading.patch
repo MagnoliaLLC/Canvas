@@ -4606,7 +4606,7 @@ index 999ccf4acdb50be8a7ef0fe4a7f687508fadcde1..80dafb9ce02b7ac7307eb8ea6fa22a76
      }
  
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc72761763467c 100644
+index 1d8587ac69ddba5f25c77599867492d6add99472..d3a4f5e1066327afa3991e966a2e40f6d72bc5ab 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 @@ -240,9 +240,9 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
@@ -4692,7 +4692,46 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      }
  
      @Override
-@@ -663,13 +717,13 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -564,11 +618,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+     public void playerListName(net.kyori.adventure.text.Component name) {
+         getHandle().listName = name == null ? null : io.papermc.paper.adventure.PaperAdventure.asVanilla(name);
+         if (getHandle().connection == null) return; // Updates are possible before the player has fully joined
+-        for (ServerPlayer player : server.getHandle().getPlayers()) {
+-            if (player.getBukkitEntity().canSee(this)) {
+-                player.connection.send(new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME, getHandle()));
+-            }
+-        }
++        this.server.getHandle().broadcastPlayerListUpdate(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME, this.getHandle()); // Canvas - fix folia visibility api
+     }
+     @Override
+     public net.kyori.adventure.text.Component playerListName() {
+@@ -595,11 +645,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+         }
+         this.getHandle().listName = name.equals(this.getName()) ? null : CraftChatMessage.fromStringOrNull(name);
+         if (this.getHandle().connection == null) return; // Paper - Updates are possible before the player has fully joined
+-        for (ServerPlayer player : this.server.getHandle().getPlayers()) {
+-            if (player.getBukkitEntity().canSee(this)) {
+-                player.connection.send(new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME, this.getHandle()));
+-            }
+-        }
++        this.server.getHandle().broadcastPlayerListUpdate(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME, this.getHandle()); // Canvas - fix folia visibility api
+     }
+ 
+     @Override
+@@ -614,11 +660,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+         this.getHandle().listOrder = order;
+         // Paper start - Send update packet
+         if (getHandle().connection == null) return; // Updates are possible before the player has fully joined
+-        for (ServerPlayer player : server.getHandle().getPlayers()) {
+-            if (player.getBukkitEntity().canSee(this)) {
+-                player.connection.send(new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LIST_ORDER, getHandle()));
+-            }
+-        }
++        this.server.getHandle().broadcastPlayerListUpdate(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LIST_ORDER, this.getHandle()); // Canvas - fix folia visibility api
+         // Paper end - Send update packet
+     }
+ 
+@@ -663,13 +705,13 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void kickPlayer(String message) {
@@ -4708,7 +4747,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          final ServerGamePacketListenerImpl connection = this.getHandle().connection;
          if (connection != null) {
              connection.disconnect(message == null ? net.kyori.adventure.text.Component.empty() : message, cause);
-@@ -1313,6 +1367,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1313,6 +1355,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      protected boolean teleport0(Location location, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, io.papermc.paper.entity.TeleportFlag... flags) {
@@ -4720,7 +4759,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          if (this.getHandle().connection == null) {
              return false;
          }
-@@ -1347,6 +1406,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1347,6 +1394,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void loadData() {
@@ -4728,7 +4767,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          this.server.getHandle().playerIo.load(this.getHandle().nameAndId())
              .map(tag -> TagValueInput.create(ProblemReporter.DISCARDING, this.server.getServer().registryAccess(), tag))
              .ifPresent(this.getHandle()::load);
-@@ -1354,6 +1414,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1354,6 +1402,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void saveData() {
@@ -4736,7 +4775,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          this.server.getHandle().playerIo.save(this.getHandle());
      }
  
-@@ -1383,7 +1444,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1383,7 +1432,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          final ServerLevel world = this.server.getServer().getLevel(respawnData.dimension());
          if (world == null) return null;
  
@@ -4745,7 +4784,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              return CraftLocation.toBukkit(respawnData.pos(), world, respawnData.yaw(), respawnData.pitch());
          }
  
-@@ -1391,6 +1452,50 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1391,6 +1440,50 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
              .map(pos -> CraftLocation.toBukkit(pos.position(), world, pos.yaw(), pos.pitch()))
              .orElse(null);
      }
@@ -4796,7 +4835,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
  
      @Override
      public void setRespawnLocation(Location location, boolean override) {
-@@ -1415,6 +1520,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1415,6 +1508,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public Collection<EnderPearl> getEnderPearls() {
@@ -4804,7 +4843,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          return this.getHandle().getEnderPearls().stream().map((e) -> (EnderPearl) e.getBukkitEntity()).collect(Collectors.toList());
      }
  
-@@ -1668,6 +1774,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1668,6 +1762,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
      @Override
      public void setGameMode(GameMode mode) {
          Preconditions.checkArgument(mode != null, "GameMode cannot be null");
@@ -4812,7 +4851,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          if (this.getHandle().connection == null) return;
  
          this.getHandle().setGameMode(GameType.byId(mode.getValue()), org.bukkit.event.player.PlayerGameModeChangeEvent.Cause.PLUGIN, null); // Paper - Expand PlayerGameModeChangeEvent
-@@ -1826,7 +1933,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1826,7 +1921,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          this.getHandle().connection.send(packet);
      }
  
@@ -4821,7 +4860,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          return (plugin == null) ? null : CraftPlayer.pluginWeakReferences.computeIfAbsent(plugin, WeakReference::new);
      }
  
-@@ -1849,33 +1956,99 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1849,33 +1944,114 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          if (this.getHandle().connection == null) return;
          if (this.equals(entity)) return;
  
@@ -4877,22 +4916,37 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
 +        }
      }
  
-+    public void sendJoiningInfo(ServerPlayer joining, ClientboundPlayerInfoUpdatePacket packet) {
++    public void sendJoiningInfo(ServerPlayer joining) {
 +        this.invertedVisibilityEntities.apply(joining.getUUID(), () -> joining.visibleByDefault, visible -> {
 +            if (this.getHandle() == joining || visible) {
-+                this.getHandle().connection.send(this.isListed(joining.getBukkitEntity()) ? packet : ClientboundPlayerInfoUpdatePacket.createSinglePlayerInitializing(joining, false));
++                this.getHandle().connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(joining), this.getHandle()));
 +            }
 +
 +            return true;
 +        });
 +    }
 +
-+    public void recheckJoinInfo(ServerPlayer other, com.mojang.authlib.GameProfile profile) {
++    public void recheckJoinInfo(ServerPlayer other, ClientboundPlayerInfoUpdatePacket.Entry sent) {
 +        this.invertedVisibilityEntities.apply(other.getUUID(), () -> other.visibleByDefault, visible -> {
 +            if (other.hasDisconnected() || !visible) {
 +                this.getHandle().connection.send(new ClientboundPlayerInfoRemovePacket(List.of(other.getUUID())));
-+            } else if (other.getGameProfile() != profile) {
++            } else if (other.getGameProfile() != sent.profile()) {
 +                this.sendProfile(other);
++            } else {
++                final ClientboundPlayerInfoUpdatePacket packet = ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(other), this.getHandle());
++                if (!packet.entries().getFirst().equals(sent)) {
++                    this.getHandle().connection.send(packet);
++                }
++            }
++
++            return true;
++        });
++    }
++
++    public void sendInfoUpdate(ServerPlayer other, ClientboundPlayerInfoUpdatePacket.Action action) {
++        this.invertedVisibilityEntities.apply(other.getUUID(), () -> other.visibleByDefault, visible -> {
++            if ((this.getHandle() == other || visible) && this.getHandle().sentListPacket && other.sentListPacket) {
++                this.getHandle().connection.send(new ClientboundPlayerInfoUpdatePacket(action, other));
 +            }
 +
 +            return true;
@@ -4938,7 +4992,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      private void untrackAndHideEntity(org.bukkit.entity.Entity entity) {
          // Remove this entity from the hidden player's EntityTrackerEntry
          // Paper start
-@@ -1887,18 +2060,10 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1887,18 +2063,10 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
      private void unregisterEntity(Entity other) {
          // Paper end
          ChunkMap tracker = ((ServerLevel) this.getHandle().level()).getChunkSource().chunkMap;
@@ -4959,7 +5013,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      }
  
      void resetAndHideEntity(org.bukkit.entity.Entity entity) {
-@@ -1907,7 +2072,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1907,7 +2075,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
              return;
          }
  
@@ -4968,7 +5022,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              this.untrackAndHideEntity(entity);
          }
      }
-@@ -1931,53 +2096,19 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1931,53 +2099,19 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          if (this.getHandle().connection == null) return;
          if (this.equals(entity)) return;
  
@@ -5025,7 +5079,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              entry.updatePlayer(this.getHandle());
          }
  
-@@ -1996,7 +2127,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1996,7 +2130,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          // First unregister the player for all players with the OLD game profile
          for (ServerPlayer player : players) {
              CraftPlayer bukkitPlayer = player.getBukkitEntity();
@@ -5034,7 +5088,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
                  bukkitPlayer.unregisterEntity(self);
              }
          }
-@@ -2007,9 +2138,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2007,9 +2141,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          // Re-register the game profile for all players
          for (ServerPlayer player : players) {
              CraftPlayer bukkitPlayer = player.getBukkitEntity();
@@ -5048,7 +5102,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          }
  
          // Refresh misc player things AFTER sending game profile
-@@ -2023,7 +2156,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2023,7 +2159,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
              return;
          }
  
@@ -5057,7 +5111,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              this.trackAndShowEntity(entity);
          }
      }
-@@ -2060,6 +2193,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2060,6 +2196,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          this.invertedVisibilityEntities.remove(entity.getUUID());
      }
  
@@ -5070,7 +5124,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      @Override
      public boolean canSee(Player player) {
          return this.canSee((org.bukkit.entity.Entity) player);
-@@ -2088,12 +2227,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2088,12 +2230,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          if (this.getHandle().connection == null) return false;
          if (!this.canSee(other)) return false;
  
@@ -5095,7 +5149,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      }
  
      @Override
-@@ -2102,12 +2247,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2102,12 +2250,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          if (this.getHandle().connection == null) return false;
          if (!this.canSee(other)) throw new IllegalStateException("Player cannot see other player");
  
@@ -5120,7 +5174,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      }
      // Paper end - Add Listing API for Player
  
-@@ -2415,6 +2566,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2415,6 +2569,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
      public void disconnect() {
          this.conversationTracker.abandonAllConversations();
          this.perm.clearPermissions();
@@ -5133,7 +5187,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
      }
  
      @Override
-@@ -2535,6 +2692,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2535,6 +2695,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          if (!(scoreboard instanceof CraftScoreboard craftScoreboard)) {
              throw new IllegalArgumentException("Cannot set player scoreboard to an unregistered Scoreboard");
          }
@@ -5141,7 +5195,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
  
          this.server.getScoreboardManager().setPlayerBoard(this, craftScoreboard);
      }
-@@ -3044,7 +3202,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3044,7 +3205,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          @Override
          public void respawn() {
              if (CraftPlayer.this.getHealth() <= 0 && CraftPlayer.this.isOnline()) {
@@ -5150,7 +5204,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              }
          }
  
-@@ -3183,19 +3341,19 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3183,19 +3344,19 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
      // Paper start - Add chunk view API
      @Override
      public Set<java.lang.Long> getSentChunkKeys() {
@@ -5173,7 +5227,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          return FeatureHooks.isChunkSent(this.getHandle(), chunkKey);
      }
      // Paper end
-@@ -3310,6 +3468,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3310,6 +3471,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public org.bukkit.entity.Entity releaseLeftShoulderEntity() {
@@ -5181,7 +5235,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          if (!getHandle().getShoulderEntityLeft().isEmpty()) {
              Entity entity = getHandle().releaseLeftShoulderEntity();
              if (entity != null) {
-@@ -3322,6 +3481,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3322,6 +3484,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public org.bukkit.entity.Entity releaseRightShoulderEntity() {
@@ -5189,7 +5243,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
          if (!getHandle().getShoulderEntityRight().isEmpty()) {
              Entity entity = getHandle().releaseRightShoulderEntity();
              if (entity != null) {
-@@ -3334,13 +3494,23 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3334,13 +3497,23 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public org.bukkit.entity.Entity getShoulderEntityLeft() {
@@ -5214,7 +5268,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              }
          }
  
-@@ -3349,7 +3519,9 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3349,7 +3522,9 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void setShoulderEntityLeft(org.bukkit.entity.Entity entity) {
@@ -5224,7 +5278,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              Preconditions.checkArgument(((CraftEntity) entity).getHandle().getType().canSerialize(), "Cannot set entity of type %s as a shoulder entity", entity.getType().getKey());
          }
          this.getHandle().setShoulderEntityLeft(entity == null ? new CompoundTag() : ((CraftEntity) entity).save());
-@@ -3360,13 +3532,23 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3360,13 +3535,23 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public org.bukkit.entity.Entity getShoulderEntityRight() {
@@ -5249,7 +5303,7 @@ index 1d8587ac69ddba5f25c77599867492d6add99472..5ebc3879c432b4d41c90ed6d80cc7276
              }
          }
  
-@@ -3375,7 +3557,9 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3375,7 +3560,9 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void setShoulderEntityRight(org.bukkit.entity.Entity entity) {

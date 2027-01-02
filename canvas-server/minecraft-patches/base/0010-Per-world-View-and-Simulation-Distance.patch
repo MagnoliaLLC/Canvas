@@ -325,10 +325,10 @@ index f37b8d3975a48c2bcc645b532f3158a60828c9d4..2670e45d1f5e2c8fda7ae44c459fb6ab
              null // Paper - rewrite chunk system
              , savedDataStorage // Paper - initialize SavedDataStorage earlier
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 4842cb2b453c9f30ad63c3b11edb1d621e2334b5..2f17d264ad6969ca2c1a34288686791f4af50ab3 100644
+index a43b8047e7ced37fbfbb43f3612b3092b6a0e3a8..35cd392d646015ae4d9dd9c04e2d523faee120fc 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -1383,7 +1383,7 @@ public abstract class PlayerList {
+@@ -1373,7 +1373,7 @@ public abstract class PlayerList {
          //this.broadcastAll(new ClientboundSetChunkCacheRadiusPacket(viewDistance)); // Paper - rewrite chunk system
  
          for (ServerLevel level : this.server.getAllLevels()) {
@@ -337,7 +337,7 @@ index 4842cb2b453c9f30ad63c3b11edb1d621e2334b5..2f17d264ad6969ca2c1a34288686791f
          }
      }
  
-@@ -1392,7 +1392,7 @@ public abstract class PlayerList {
+@@ -1382,7 +1382,7 @@ public abstract class PlayerList {
          //this.broadcastAll(new ClientboundSetSimulationDistancePacket(simulationDistance)); // Paper - rewrite chunk system
  
          for (ServerLevel level : this.server.getAllLevels()) {

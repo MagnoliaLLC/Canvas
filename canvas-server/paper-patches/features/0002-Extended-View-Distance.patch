@@ -5,10 +5,10 @@ Subject: [PATCH] Extended View Distance
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index 45ee7e334ea6fd9acf4a138f8efc73ac3008af87..5703cbbc261cca518b5ff97dfc85260fb7401a7c 100644
+index 7a1b27fe259f127eba03cdb7661fd54e045945da..654ebba9b9861b3e7d35bdcab6379032ffc9fd51 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -3424,6 +3424,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3427,6 +3427,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
      public void setSendViewDistance(final int viewDistance) {
          FeatureHooks.setSendViewDistance(this.getHandle(), viewDistance); // Paper - chunk system
      }

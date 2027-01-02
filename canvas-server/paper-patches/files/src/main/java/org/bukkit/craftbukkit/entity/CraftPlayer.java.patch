@@ -9,7 +9,7 @@
      }
  
      @Override
-@@ -1965,7 +_,7 @@
+@@ -1953,7 +_,7 @@
  
      // Canvas start - fix folia visibility api
      private boolean changeVisibility(@Nullable Plugin plugin, org.bukkit.entity.Entity entity, boolean visible) {
@@ -18,7 +18,7 @@
      }
  
      private boolean resetVisibility(org.bukkit.entity.Entity entity, boolean visible) {
-@@ -2048,11 +_,16 @@
+@@ -2051,11 +_,16 @@
          });
      }
      // Canvas end - fix folia visibility api
@@ -36,7 +36,7 @@
          unregisterEntity(other);
  
          server.getPluginManager().callEvent(new PlayerHideEntityEvent(this, entity));
-@@ -2060,10 +_,15 @@
+@@ -2063,10 +_,15 @@
      private void unregisterEntity(Entity other) {
          // Paper end
          ChunkMap tracker = ((ServerLevel) this.getHandle().level()).getChunkSource().chunkMap;
@@ -52,7 +52,7 @@
      }
  
      void resetAndHideEntity(org.bukkit.entity.Entity entity) {
-@@ -2105,12 +_,17 @@
+@@ -2108,12 +_,17 @@
  
      private void trackAndShowEntity(org.bukkit.entity.Entity entity) {
          ChunkMap tracker = this.getHandle().level().getChunkSource().chunkMap;
@@ -71,7 +71,7 @@
  
          this.server.getPluginManager().callEvent(new PlayerShowEntityEvent(this, entity));
      }
-@@ -2190,6 +_,7 @@
+@@ -2193,6 +_,7 @@
      // Paper end
  
      public void onEntityRemove(Entity entity) {
@@ -79,7 +79,7 @@
          this.invertedVisibilityEntities.remove(entity.getUUID());
      }
  
-@@ -2206,9 +_,25 @@
+@@ -2209,9 +_,25 @@
  
      @Override
      public boolean canSee(org.bukkit.entity.Entity entity) {
