@@ -54,13 +54,11 @@ public class NearbyLookupTest {
     }
 
     private NearbySlots near(final double x, final double z) {
-        final NearbySlots near = new NearbySlots(this.slots, 1);
+        final NearbyAreas areas = new NearbyAreas(2);
         for (final Standing other : this.standing) {
-            if (Math.max(Math.abs(other.chunkX() - (Mth.floor(x) >> 4)), Math.abs(other.chunkZ() - (Mth.floor(z) >> 4))) <= CHUNKS) {
-                near.add(0, other.slot());
-            }
+            areas.place(other.slot(), other.chunkX(), other.chunkZ(), CHUNKS, 2000);
         }
-        return near;
+        return new NearbySlots(this.slots, areas, Mth.floor(x) >> 4, Mth.floor(z) >> 4);
     }
 
     @RepeatedTest(20)

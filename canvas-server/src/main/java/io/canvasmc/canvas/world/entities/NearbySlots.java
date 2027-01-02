@@ -1,110 +1,43 @@
 package io.canvasmc.canvas.world.entities;
 
 import ca.spottedleaf.moonrise.common.list.ReferenceList;
+import java.util.Arrays;
+import java.util.Objects;
 import net.minecraft.server.level.ServerPlayer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Who is near a chunk for each of a number of distances, a bit per {@link ViewerSlots} slot, so that a player who crosses
- * into another chunk flips a bit in the chunks around it instead of moving through a list in each.
+ * Who is near a chunk for each of a number of distances, by {@link ViewerSlots} slot, read off the two lines of chunks that
+ * cross in it
  */
 public final class NearbySlots {
     private static final int WORD_SHIFT = 6;
 
     private final ViewerSlots slots;
-    private final int distances;
-    private final @Nullable ReferenceList<ServerPlayer>[] lists;
-    private long[] near; // how many are near for the first distance and its words, then those of the next
-    private int words = 1;
-    private int filled;
-    private boolean listed;
+    private final NearbyAreas.Line alongX;
+    private final NearbyAreas.Line alongZ;
+    private @Nullable Listed @Nullable [] lists;
 
-    @SuppressWarnings("unchecked")
-    public NearbySlots(final ViewerSlots slots, final int distances) {
+    /**
+     * Creates it for a chunk that somebody is near, and for as long as somebody is
+     *
+     * @param slots
+     *     the region's players
+     * @param areas
+     *     the chunks they are near
+     * @param chunkX
+     *     the chunk's x coordinate
+     * @param chunkZ
+     *     the chunk's z coordinate
+     */
+    public NearbySlots(final ViewerSlots slots, final NearbyAreas areas, final int chunkX, final int chunkZ) {
         this.slots = slots;
-        this.distances = distances;
-        this.lists = new ReferenceList[distances];
-        this.near = new long[distances << 1];
-    }
-
-    private int first(final int distance) {
-        return distance * (this.words + 1) + 1;
-    }
-
-    private void changed(final int distance) {
-        if (this.listed) {
-            this.lists[distance] = null;
-        }
-    }
-
-    /**
-     * Records that the slot's player came near
-     *
-     * @param distance
-     *     the distance
-     * @param slot
-     *     the slot
-     *
-     * @return {@code true} if it was not near before, {@code false} otherwise
-     */
-    public boolean add(final int distance, final int slot) {
-        final int word = slot >>> WORD_SHIFT;
-        if (word >= this.words) {
-            this.grow(Math.max(word + 1, this.words << 1));
-        }
-
-        final int first = this.first(distance);
-        final int index = first + word;
-        final long before = this.near[index];
-        final long after = before | 1L << slot;
-        if (before == after) {
-            return false;
-        }
-
-        this.near[index] = after;
-        this.changed(distance);
-        if (this.near[first - 1]++ == 0L) {
-            ++this.filled;
-        }
-        return true;
-    }
-
-    private void grow(final int words) {
-        final long[] near = new long[this.distances * (words + 1)];
-        for (int distance = 0; distance < this.distances; ++distance) {
-            System.arraycopy(this.near, distance * (this.words + 1), near, distance * (words + 1), this.words + 1);
-        }
-        this.near = near;
-        this.words = words;
-    }
-
-    /**
-     * Records that the slot's player left
-     *
-     * @param distance
-     *     the distance
-     * @param slot
-     *     the slot
-     *
-     * @return {@code true} if it was near before, {@code false} otherwise
-     */
-    public boolean remove(final int distance, final int slot) {
-        if (!this.contains(distance, slot)) {
-            return false;
-        }
-
-        final int first = this.first(distance);
-        this.near[first + (slot >>> WORD_SHIFT)] &= ~(1L << slot);
-        this.changed(distance);
-        if (--this.near[first - 1] == 0L) {
-            --this.filled;
-        }
-        return true;
+        this.alongX = Objects.requireNonNull(areas.alongX(chunkX));
+        this.alongZ = Objects.requireNonNull(areas.alongZ(chunkZ));
     }
 
     public boolean contains(final int distance, final int slot) {
-        final int word = slot >>> WORD_SHIFT;
-        return word < this.words && (this.near[this.first(distance) + word] & 1L << slot) != 0L;
+        return (this.word(distance, slot >>> WORD_SHIFT) & 1L << slot) != 0L;
     }
 
     /**
@@ -118,7 +51,9 @@ public final class NearbySlots {
      * @return the slots
      */
     public long word(final int distance, final int word) {
-        return word < this.words ? this.near[this.first(distance) + word] : 0L;
+        final long[] nearX = this.alongX.near(distance);
+        final long[] nearZ = this.alongZ.near(distance);
+        return word < nearX.length && word < nearZ.length ? nearX[word] & nearZ[word] : 0L;
     }
 
     /**
@@ -132,21 +67,18 @@ public final class NearbySlots {
      * @return {@code true} if one is, {@code false} otherwise
      */
     public boolean anyOf(final int distance, final long[] slots) {
-        final int first = this.first(distance);
-        for (int word = Math.min(this.words, slots.length) - 1; word >= 0; --word) {
-            if ((this.near[first + word] & slots[word]) != 0L) {
+        final long[] nearX = this.alongX.near(distance);
+        final long[] nearZ = this.alongZ.near(distance);
+        for (int word = Math.min(Math.min(nearX.length, nearZ.length), slots.length) - 1; word >= 0; --word) {
+            if ((nearX[word] & nearZ[word] & slots[word]) != 0L) {
                 return true;
             }
         }
         return false;
     }
 
-    public int size(final int distance) {
-        return (int)this.near[this.first(distance) - 1];
-    }
-
-    public boolean isEmpty() {
-        return this.filled == 0;
+    public boolean isEmpty(final int distance) {
+        return this.next(distance, 0) == -1;
     }
 
     /**
@@ -160,9 +92,11 @@ public final class NearbySlots {
      * @return the slot, or {@code -1} if there are no more
      */
     public int next(final int distance, final int from) {
-        final int first = this.first(distance);
-        for (int word = from >>> WORD_SHIFT, shift = from; word < this.words; ++word, shift = 0) {
-            final long left = this.near[first + word] >>> shift << shift;
+        final long[] nearX = this.alongX.near(distance);
+        final long[] nearZ = this.alongZ.near(distance);
+        final int words = Math.min(nearX.length, nearZ.length);
+        for (int word = from >>> WORD_SHIFT, shift = from; word < words; ++word, shift = 0) {
+            final long left = (nearX[word] & nearZ[word]) >>> shift << shift;
             if (left != 0L) {
                 return (word << WORD_SHIFT) + Long.numberOfTrailingZeros(left);
             }
@@ -191,17 +125,31 @@ public final class NearbySlots {
      * @return the players, or {@code null} if there are none
      */
     public @Nullable ReferenceList<ServerPlayer> players(final int distance) {
-        final int size = this.size(distance);
-        if (size == 0 || this.lists[distance] != null) {
-            return this.lists[distance];
+        int slot = this.next(distance, 0);
+        if (slot == -1) {
+            return null;
         }
 
-        final ReferenceList<ServerPlayer> players = new ReferenceList<>(new ServerPlayer[size]);
-        for (int slot = this.next(distance, 0); slot != -1; slot = this.next(distance, slot + 1)) {
+        final int changesX = this.alongX.changes(distance);
+        final int changesZ = this.alongZ.changes(distance);
+        if (this.lists == null) {
+            this.lists = new Listed[distance + 1];
+        } else if (distance >= this.lists.length) {
+            this.lists = Arrays.copyOf(this.lists, distance + 1);
+        }
+        final Listed listed = this.lists[distance];
+        if (listed != null && listed.changesX == changesX && listed.changesZ == changesZ) {
+            return listed.players;
+        }
+
+        final ReferenceList<ServerPlayer> players = new ReferenceList<>(new ServerPlayer[4]);
+        for (; slot != -1; slot = this.next(distance, slot + 1)) {
             players.add(this.player(slot));
         }
-        this.lists[distance] = players;
-        this.listed = true;
+        this.lists[distance] = new Listed(players, changesX, changesZ);
         return players;
+    }
+
+    private record Listed(ReferenceList<ServerPlayer> players, int changesX, int changesZ) {
     }
 }

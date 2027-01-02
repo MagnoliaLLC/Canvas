@@ -14,30 +14,41 @@ public final class ChunkViewers {
 
     private final double minX;
     private final double minZ;
-    private long[] sent = new long[1];
+    private final NearbySlots near;
+    private final int viewed;
     private long[] holders = new long[1];
     private Range[] ranges = NO_RANGES;
     private int nextRange;
 
-    public ChunkViewers(final int chunkX, final int chunkZ) {
+    /**
+     * Creates it for a chunk nobody is known to have yet
+     *
+     * @param chunkX
+     *     the chunk's x coordinate
+     * @param chunkZ
+     *     the chunk's z coordinate
+     * @param near
+     *     who is near the chunk
+     * @param viewed
+     *     the distance from which they view it
+     */
+    public ChunkViewers(final int chunkX, final int chunkZ, final NearbySlots near, final int viewed) {
+        this.near = near;
+        this.viewed = viewed;
         this.minX = chunkX << 4;
         this.minZ = chunkZ << 4;
     }
 
     /**
-     * Records whether the slot's player has the chunk and is to be shown what is in it
+     * Gets who has the chunk and is to be shown what is in it
      *
-     * @param slot
-     *     the slot
-     * @param sent
-     *     whether the chunk was sent to it
+     * @param word
+     *     the word of slots
+     *
+     * @return the slots
      */
-    public void sent(final int slot, final boolean sent) {
-        this.sent = with(this.sent, slot, sent);
-    }
-
     public long sent(final int word) {
-        return word < this.sent.length ? this.sent[word] : 0L;
+        return this.holders(word) & this.near.word(this.viewed, word);
     }
 
     /**

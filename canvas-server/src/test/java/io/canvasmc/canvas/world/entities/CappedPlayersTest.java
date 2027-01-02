@@ -28,12 +28,13 @@ public class CappedPlayersTest {
         for (int slot = 0; slot < players; ++slot) {
             slots.add(Mockito.mock(ServerPlayer.class));
         }
+        final NearbyAreas areas = new NearbyAreas(DISTANCES + 1);
+        for (int slot = 0; slot < players; ++slot) {
+            areas.place(slot, random.nextInt(60), random.nextInt(60), random.nextInt(3), random.nextInt(5), random.nextInt(-1, 3), 60);
+        }
         final NearbySlots[] chunks = new NearbySlots[40];
         for (int chunk = 0; chunk < chunks.length; ++chunk) {
-            chunks[chunk] = new NearbySlots(slots, DISTANCES);
-            for (int left = random.nextInt(6); left > 0; --left) {
-                chunks[chunk].add(random.nextInt(DISTANCES), random.nextInt(players));
-            }
+            chunks[chunk] = new NearbySlots(slots, areas, random.nextInt(60), random.nextInt(60));
         }
 
         final CappedPlayers capped = new CappedPlayers(slots, LIMITS);

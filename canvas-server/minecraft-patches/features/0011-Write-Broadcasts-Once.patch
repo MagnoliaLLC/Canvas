@@ -5,10 +5,10 @@ Subject: [PATCH] Write Broadcasts Once
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index e9f321ae5ef54d963520c3e2a18c50eca3389f77..658ddf51ce19661f788d04c66851963667c06135 100644
+index fb3188ec12b1915f0b3b09c4604ba9397a731ba9..4bdf43990de993b5ec4e013b577dccea13ed55b8 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -164,6 +164,67 @@ public final class NearbyPlayers {
+@@ -153,6 +153,67 @@ public final class NearbyPlayers {
      }
      // Canvas end - track viewers by mask
  
@@ -76,21 +76,33 @@ index e9f321ae5ef54d963520c3e2a18c50eca3389f77..658ddf51ce19661f788d04c668519636
      // Canvas start - rest unchanged tracked entities
      private long canvas$wakes;
      private long canvas$createdChunks;
-@@ -297,6 +358,19 @@ public final class NearbyPlayers {
-         for (final TrackedPlayer tracker : players) {
-             tracker.remove();
+@@ -308,9 +369,29 @@ public final class NearbyPlayers {
+             return; // May be called during teleportation before the player is actually placed
          }
+ 
+-        for (final TrackedPlayer tracker : players) {
+-            tracker.remove();
++        final int nowhere = io.canvasmc.canvas.world.entities.NearbyAreas.NOWHERE;
++        final int chunkX = this.canvas$areas.centerX(slot);
++        final int chunkZ = this.canvas$areas.centerZ(slot);
++        final int distance = this.canvas$areas.reach(slot, CANVAS$ANY);
++        final int viewDistance = this.canvas$areas.reach(slot, NearbyMapType.VIEW_DISTANCE.ordinal());
++        this.canvas$areas.place(slot, chunkX, chunkZ, nowhere, nowhere, nowhere, nowhere, nowhere, nowhere, nowhere);
++        this.canvas$removeUnused(chunkX, chunkZ, distance, chunkX, chunkZ, nowhere);
++        this.canvas$wakeOnly(chunkX, chunkZ, viewDistance, chunkX, chunkZ, nowhere);
++        // Canvas end - find nearby players by lines of chunks
 +        // Canvas start - optimize waypoints
 +        if (player.canvas$waypointAudience != null) {
 +            player.canvas$waypointAudience.disband();
 +        }
 +        if (player.canvas$waypoints != null) {
-+            for (final ServerPlayer other : this.players.keySet()) {
-+                if (other.canvas$waypointAudience != null) {
-+                    other.canvas$waypointAudience.leave(player);
++            for (int other = 0; other < this.canvas$viewerSlots.size(); ++other) { // Canvas - find nearby players by lines of chunks
++                final ServerPlayer receiver = this.canvas$viewerSlots.player(other);
++                if (receiver != null && receiver != player && receiver.canvas$waypointAudience != null) {
++                    receiver.canvas$waypointAudience.leave(player);
 +                }
 +            }
-+        }
+         }
 +        // Canvas end - optimize waypoints
 +        this.canvas$broadcasts.leave(player.canvas$viewerSlot); // Canvas - write broadcasts once
          // Canvas start - track viewers by mask
@@ -498,7 +510,7 @@ index 37e317a4a94592b764bd1ea5d62006b6734da35c..8621817b0aed8e7de270d468980b1702
          // Canvas end - optimize flush calls with region threading
          // Folia end - region threading
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 10a2b04bed7797a8c2bbd24dd9491d1a8f39182b..782906028b183e2e20a6b60a25c8edb1d4eb94d2 100644
+index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f557076fd6e1d 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1140,6 +1140,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -517,7 +529,7 @@ index 10a2b04bed7797a8c2bbd24dd9491d1a8f39182b..782906028b183e2e20a6b60a25c8edb1
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
      }
-@@ -1904,6 +1906,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1900,6 +1902,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayers(final Packet<? super ClientGamePacketListener> packet) {
@@ -525,7 +537,7 @@ index 10a2b04bed7797a8c2bbd24dd9491d1a8f39182b..782906028b183e2e20a6b60a25c8edb1
              for (ServerPlayerConnection connection : this.seenBy) {
                  connection.send(packet);
              }
-@@ -1911,12 +1914,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1907,12 +1910,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayersAndSelf(final Packet<? super ClientGamePacketListener> packet) {

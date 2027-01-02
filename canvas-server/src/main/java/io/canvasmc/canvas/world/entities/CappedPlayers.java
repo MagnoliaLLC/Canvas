@@ -65,6 +65,6 @@ public final class CappedPlayers {
      * @return {@code true} if there is somebody and nobody has as many as it may, {@code false} otherwise
      */
     public boolean mayGetMobs(final NearbySlots near, final int distance, final int category) {
-        return near.size(distance) != 0 && !near.anyOf(distance, this.capped[category]);
+        return !near.isEmpty(distance) && !near.anyOf(distance, this.capped[category]);
     }
 }

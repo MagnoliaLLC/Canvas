@@ -1,6 +1,6 @@
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -3,7 +_,6 @@
+@@ -3,70 +_,38 @@
  import ca.spottedleaf.moonrise.common.PlatformHooks;
  import ca.spottedleaf.moonrise.common.list.ReferenceList;
  import ca.spottedleaf.moonrise.common.util.CoordinateUtils;
@@ -8,7 +8,15 @@
  import ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel;
  import ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData;
  import ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickConstants;
-@@ -19,54 +_,26 @@
+ import ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel;
+ import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
+-import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.level.ChunkPos;
+-import java.util.ArrayList;
+ 
  public final class NearbyPlayers {
  
      public static enum NearbyMapType {
@@ -56,7 +64,7 @@
      public static final int GENERAL_REALLY_SMALL_AREA_VIEW_DISTANCE_BLOCKS = (GENERAL_REALLY_SMALL_VIEW_DISTANCE << 4);
  
      private final ServerLevel world;
-     private final Reference2ReferenceOpenHashMap<ServerPlayer, TrackedPlayer[]> players = new Reference2ReferenceOpenHashMap<>();
+-    private final Reference2ReferenceOpenHashMap<ServerPlayer, TrackedPlayer[]> players = new Reference2ReferenceOpenHashMap<>();
      private final Long2ReferenceOpenHashMap<TrackedChunk> byChunk = new Long2ReferenceOpenHashMap<>();
 -    private final Long2ReferenceOpenHashMap<ReferenceList<ServerPlayer>>[] directByChunk = new Long2ReferenceOpenHashMap[TOTAL_MAP_TYPES];
 -    {
@@ -68,34 +76,114 @@
  
      public NearbyPlayers(final ServerLevel world) {
          this.world = world;
-@@ -79,6 +_,7 @@
+@@ -78,20 +_,55 @@
+             throw new IllegalStateException("Already have player " + player);
          }
  
-         final ChunkPos chunk = player.chunkPosition();
-+        this.canvas$viewerSlots.view(player.canvas$viewerSlot, chunk.x(), chunk.z(), 0); // Canvas - track viewers by mask
+-        final ChunkPos chunk = player.chunkPosition();
+-
+-        for (int i = 0; i < TOTAL_MAP_TYPES; ++i) {
+-            // use 0 for default, will be updated by tickPlayer
+-            (newTrackers[i] = new TrackedPlayer(player, MAP_TYPES[i])).add(chunk.x(), chunk.z(), 0);
+-        }
+-
+-        // update view distances
++        // in the order of the map types
++        areas.place(slot, chunkX, chunkZ, GENERAL_REALLY_SMALL_VIEW_DISTANCE, 2, tickDistance, viewDistance, ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE, distance, viewDistance + CANVAS$CHUNKS_PAST_VIEW + CANVAS$LOADER_LAG);
++        io.canvasmc.canvas.world.entities.NearbyAreas.forOnly(chunkX, chunkZ, distance, fromX, fromZ, fromDistance, (x, z) -> {
++            if (!areas.isAnyoneNear(CANVAS$ANY, x, z, slot)) {
++                final TrackedChunk created = new TrackedChunk(CoordinateUtils.getChunkKey(x, z), this);
++                this.byChunk.put(created.chunkKey, created);
++                ++this.canvas$createdChunks;
++                this.canvas$readHolders(created);
++            }
++        });
++        this.canvas$removeUnused(fromX, fromZ, fromDistance, chunkX, chunkZ, distance);
++        this.canvas$wakeOnly(chunkX, chunkZ, viewDistance, fromX, fromZ, fromViewDistance);
++        this.canvas$wakeOnly(fromX, fromZ, fromViewDistance, chunkX, chunkZ, viewDistance);
++
++        // its chunk loader follows later, until then it has chunks that are nowhere near it
++        if (fromDistance == io.canvasmc.canvas.world.entities.NearbyAreas.NOWHERE || net.minecraft.util.Mth.chessboardDistance(fromX, fromZ, chunkX, chunkZ) > 1) {
++            final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader = ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
++            if (loader != null && !loader.getSentChunksRaw().isEmpty()) {
++                this.canvas$readSentChunks(player);
++            }
++        }
++    }
++
++    private void canvas$removeUnused(final int fromX, final int fromZ, final int fromDistance, final int chunkX, final int chunkZ, final int distance) {
++        io.canvasmc.canvas.world.entities.NearbyAreas.forOnly(fromX, fromZ, fromDistance, chunkX, chunkZ, distance, (x, z) -> {
++            if (!this.canvas$areas.isAnyoneNear(CANVAS$ANY, x, z, -1)) {
++                this.byChunk.remove(CoordinateUtils.getChunkKey(x, z)).canvas$removed = true;
++            }
++        });
++    }
++
++    // entities there have somebody new to be shown to, or one less
++    private void canvas$wakeOnly(final int chunkX, final int chunkZ, final int distance, final int otherX, final int otherZ, final int otherDistance) {
++        io.canvasmc.canvas.world.entities.NearbyAreas.forOnly(chunkX, chunkZ, distance, otherX, otherZ, otherDistance, (x, z) -> ++this.canvas$chunkWakes[canvas$wakeIndex(x, z)]);
++    }
++
++    public void addPlayer(final ServerPlayer player) {
++        if (this.canvas$viewerSlots.holds(player.canvas$viewerSlot, player)) {
++            throw new IllegalStateException("Already have player " + player);
++        }
++
++        player.canvas$viewerSlot = this.canvas$viewerSlots.add(player);
++        player.canvas$viewerSlots = this.canvas$viewerSlots;
+         this.tickPlayer(player);
+     }
  
-         for (int i = 0; i < TOTAL_MAP_TYPES; ++i) {
-             // use 0 for default, will be updated by tickPlayer
-@@ -115,13 +_,16 @@
-         if (players == null) {
+     public void removePlayer(final ServerPlayer player) {
+-        final TrackedPlayer[] players = this.players.remove(player);
+-        if (players == null) {
++        final int slot = player.canvas$viewerSlot;
++        if (!this.canvas$viewerSlots.holds(slot, player)) {
+             return; // May be called during teleportation before the player is actually placed
+         }
+ 
+@@ -101,29 +_,25 @@
+     }
+ 
+     public void clear() {
+-        if (this.players.isEmpty()) {
+-            return;
+-        }
+-
+-        for (final ServerPlayer player : new ArrayList<>(this.players.keySet())) {
+-            this.removePlayer(player);
++        for (int slot = 0; slot < this.canvas$viewerSlots.size(); ++slot) { // Canvas - find nearby players by lines of chunks
++            final ServerPlayer player = this.canvas$viewerSlots.player(slot);
++            if (player != null) {
++                this.removePlayer(player);
++            }
+         }
+     }
+ 
+     public void tickPlayer(final ServerPlayer player) {
+-        final TrackedPlayer[] players = this.players.get(player);
+-        if (players == null) {
++        // Canvas start - find nearby players by lines of chunks
++        if (!this.canvas$viewerSlots.holds(player.canvas$viewerSlot, player)) {
              throw new IllegalStateException("Don't have player " + player);
          }
 +        player.canvas$nearbyOutdated = false; // Canvas - update nearby players once per move
  
          final ChunkPos chunk = player.chunkPosition();
- 
+-
 -        players[NearbyMapType.GENERAL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_AREA_VIEW_DISTANCE);
 -        players[NearbyMapType.GENERAL_SMALL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_SMALL_VIEW_DISTANCE);
-+        // Canvas - remove unused nearby player maps
+-        players[NearbyMapType.GENERAL_REALLY_SMALL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_REALLY_SMALL_VIEW_DISTANCE);
+-        players[NearbyMapType.TICK_VIEW_DISTANCE.ordinal()].update(chunk.x(), chunk.z(), PlatformHooks.get().getTickViewDistance(player));
+-        players[NearbyMapType.VIEW_DISTANCE.ordinal()].update(chunk.x(), chunk.z(), PlatformHooks.get().getViewDistance(player));
+-        players[NearbyMapType.SPAWN_RANGE.ordinal()].update(chunk.x(), chunk.z(), ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE); // Moonrise - chunk tick iteration
 +        this.canvas$viewerSlots.count(player.canvas$viewerSlot, chunk.x(), chunk.z()); // Canvas - keep nearby players by slot
-         players[NearbyMapType.GENERAL_REALLY_SMALL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_REALLY_SMALL_VIEW_DISTANCE);
-+        players[NearbyMapType.GENERAL_REALLY_REALLY_SMALL.ordinal()].update(chunk.x(), chunk.z(), 2); // Canvas - add really, really, small nearby map
-         players[NearbyMapType.TICK_VIEW_DISTANCE.ordinal()].update(chunk.x(), chunk.z(), PlatformHooks.get().getTickViewDistance(player));
-+        this.canvas$viewerSlots.view(player.canvas$viewerSlot, chunk.x(), chunk.z(), PlatformHooks.get().getViewDistance(player)); // Canvas - track viewers by mask
-         players[NearbyMapType.VIEW_DISTANCE.ordinal()].update(chunk.x(), chunk.z(), PlatformHooks.get().getViewDistance(player));
-         players[NearbyMapType.SPAWN_RANGE.ordinal()].update(chunk.x(), chunk.z(), ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE); // Moonrise - chunk tick iteration
++        this.canvas$place(player, chunk.x(), chunk.z(), PlatformHooks.get().getTickViewDistance(player), PlatformHooks.get().getViewDistance(player));
++        // Canvas end - find nearby players by lines of chunks
      }
-@@ -138,31 +_,37 @@
+ 
+     public TrackedChunk getChunk(final ChunkPos pos) {
+@@ -138,31 +_,36 @@
          return this.byChunk.get(CoordinateUtils.getChunkKey(chunkX, chunkZ));
      }
  
@@ -135,8 +223,8 @@
          private final NearbyPlayers nearbyPlayers;
 -        private final ReferenceList<ServerPlayer>[] players = new ReferenceList[TOTAL_MAP_TYPES];
 -        private int nonEmptyLists;
+-        private long updateCount;
 +        private final io.canvasmc.canvas.world.entities.NearbySlots canvas$near; // Canvas - keep nearby players by slot
-         private long updateCount;
 +        private boolean canvas$removed; // Canvas - optimize entity tracker
  
          public TrackedChunk(final long chunkKey, final NearbyPlayers nearbyPlayers) {
@@ -166,7 +254,7 @@
 +        }
 +
 +        public boolean canvas$hasPlayers(final NearbyMapType type) {
-+            return this.canvas$near.size(type.ordinal()) != 0;
++            return !this.canvas$near.isEmpty(type.ordinal());
 +        }
 +
 +        // the next slot at or after the given one with a player nearby, -1 for none
@@ -240,7 +328,7 @@
  
                  // ((ChunkSystemLevel)NearbyPlayers.this.world).moonrise$requestChunkData(chunkKey).nearbyPlayers = created; // Folia - region threading
              }
-@@ -260,10 +_,11 @@
+@@ -260,12 +_,14 @@
  
              final NearbyMapType type = this.type;
              chunk.removePlayer(parameter, type);
@@ -253,3 +341,6 @@
                  // Folia - region threading
              }
          }
+     }
++    // Canvas - find nearby players by lines of chunks
+ }

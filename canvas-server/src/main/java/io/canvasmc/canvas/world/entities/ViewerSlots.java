@@ -21,7 +21,6 @@ public final class ViewerSlots {
     private static final int WORD_SHIFT = 6;
     private static final int MAX_MOVES = 4096;
     private static final int WHOLE_WORD_FROM = 12;
-    private static final int NO_VIEW = Integer.MIN_VALUE >> 1;
 
     private @Nullable ServerPlayer[] players = new ServerPlayer[0];
     private @Nullable Object[] sources = new Object[0];
@@ -39,9 +38,6 @@ public final class ViewerSlots {
     private int[] chunkX = new int[0];
     private int[] chunkZ = new int[0];
     private long[] strayed = new long[0];
-    private int[] viewedX = new int[0];
-    private int[] viewedZ = new int[0];
-    private int[] viewedDistance = new int[0];
     private final ViewerChanges scratch = new ViewerChanges();
     private int used;
     private int joins;
@@ -72,7 +68,6 @@ public final class ViewerSlots {
         this.held[slot >>> WORD_SHIFT] |= 1L << slot;
         this.absent[slot >>> WORD_SHIFT] |= 1L << slot;
         this.viewRange[slot] = -1.0;
-        this.viewedDistance[slot] = NO_VIEW;
         this.move(slot, player.getX(), player.getY(), player.getZ());
         return slot;
     }
@@ -103,9 +98,6 @@ public final class ViewerSlots {
         this.chunkX = Arrays.copyOf(this.chunkX, capacity);
         this.chunkZ = Arrays.copyOf(this.chunkZ, capacity);
         this.strayed = Arrays.copyOf(this.strayed, capacity >>> WORD_SHIFT);
-        this.viewedX = Arrays.copyOf(this.viewedX, capacity);
-        this.viewedZ = Arrays.copyOf(this.viewedZ, capacity);
-        this.viewedDistance = Arrays.copyOf(this.viewedDistance, capacity);
     }
 
     /**
@@ -141,42 +133,6 @@ public final class ViewerSlots {
         this.chunkX[slot] = chunkX;
         this.chunkZ[slot] = chunkZ;
         this.findStray(slot);
-    }
-
-    /**
-     * Records which chunks the slot's player views
-     *
-     * @param slot
-     *     the slot
-     * @param chunkX
-     *     the x coordinate of the chunk in the middle
-     * @param chunkZ
-     *     the z coordinate of the chunk in the middle
-     * @param distance
-     *     how many chunks it views each way
-     */
-    public void view(final int slot, final int chunkX, final int chunkZ, final int distance) {
-        this.viewedX[slot] = chunkX;
-        this.viewedZ[slot] = chunkZ;
-        this.viewedDistance[slot] = distance;
-    }
-
-    /**
-     * Gets if a chunk is one the slot's player views or right past them
-     *
-     * @param slot
-     *     the slot
-     * @param chunkX
-     *     the chunk's x coordinate
-     * @param chunkZ
-     *     the chunk's z coordinate
-     * @param past
-     *     how many chunks past them count
-     *
-     * @return {@code true} if it is, {@code false} otherwise or if the slot is free
-     */
-    public boolean views(final int slot, final int chunkX, final int chunkZ, final int past) {
-        return Math.max(Math.abs(this.viewedX[slot] - chunkX), Math.abs(this.viewedZ[slot] - chunkZ)) <= this.viewedDistance[slot] + past && this.players[slot] != null;
     }
 
     private void findStray(final int slot) {
