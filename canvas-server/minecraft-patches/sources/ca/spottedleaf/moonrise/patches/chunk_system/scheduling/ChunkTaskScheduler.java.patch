@@ -1,0 +1,71 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
+@@ -746,6 +_,15 @@
+                 chunkStep.getAccumulatedRadiusOf(ChunkStatus.EMPTY)
+         );
+ 
++        // Canvas start - only create chunk holders that are needed
++        if (neighbourReadRadius > 0 && this.canvas$isMissingNeighbour(chunkX, chunkZ, neighbourReadRadius)) {
++            allTasks.add(new io.canvasmc.canvas.world.chunk.ChunkNeighbourTask(
++                this, this.world, chunkX, chunkZ, chunkHolder, toStatus
++            ));
++            return null;
++        }
++        // Canvas end - only create chunk holders that are needed
++
+         boolean unGeneratedNeighbours = false;
+ 
+         if (neighbourReadRadius > 0) {
+@@ -791,6 +_,52 @@
+ 
+         return task;
+     }
++
++    // Canvas start - only create chunk holders that are needed
++    private boolean canvas$isMissingNeighbour(final int chunkX, final int chunkZ, final int radius) {
++        for (int z = chunkZ - radius; z <= chunkZ + radius; ++z) {
++            for (int x = chunkX - radius; x <= chunkX + radius; ++x) {
++                if (this.chunkHolderManager.getChunkHolder(x, z) == null) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    // must hold no locks
++    public void canvas$scheduleWithNeighbours(final int chunkX, final int chunkZ, final NewChunkHolder chunkHolder) {
++        final List<ChunkProgressionTask> tasks = new ArrayList<>();
++        final List<NewChunkHolder> changedFullStatus = new ArrayList<>();
++        final ReentrantAreaLock.Node ticketLock = this.chunkHolderManager.ticketLockArea.lock(chunkX, chunkZ, getMaxAccessRadius());
++        try {
++            final ReentrantAreaLock.Node schedulingLock = this.schedulingLockArea.lock(chunkX, chunkZ, 2 * getMaxAccessRadius());
++            try {
++                if (!chunkHolder.canvas$isWaitingToSchedule()) {
++                    // cancelled, or scheduled by another update
++                    return;
++                }
++
++                final ChunkStatus targetStatus = chunkHolder.getRequestedGenStatus();
++                this.chunkHolderManager.canvas$createChunkHolders(
++                    chunkX, chunkZ, ChunkPyramid.GENERATION_PYRAMID.getStepTo(targetStatus).getAccumulatedRadiusOf(ChunkStatus.EMPTY),
++                    tasks, changedFullStatus
++                );
++                this.schedule(chunkX, chunkZ, targetStatus, chunkHolder, tasks);
++            } finally {
++                this.schedulingLockArea.unlock(schedulingLock);
++            }
++        } finally {
++            this.chunkHolderManager.ticketLockArea.unlock(ticketLock);
++        }
++
++        this.chunkHolderManager.addChangedStatuses(changedFullStatus);
++
++        for (int i = 0, len = tasks.size(); i < len; ++i) {
++            tasks.get(i).schedule();
++        }
++    }
++    // Canvas end - only create chunk holders that are needed
+ 
+     // rets true if the neighbour is not at the required status, false otherwise
+     private boolean checkNeighbour(final int chunkX, final int chunkZ, final ChunkStatus requiredStatus, final NewChunkHolder center,

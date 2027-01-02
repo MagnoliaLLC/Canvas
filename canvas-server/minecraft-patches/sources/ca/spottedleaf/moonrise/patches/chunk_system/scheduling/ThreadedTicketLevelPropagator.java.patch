@@ -1,5 +1,33 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ThreadedTicketLevelPropagator.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ThreadedTicketLevelPropagator.java
+@@ -106,6 +_,15 @@
+         }
+     }
+ 
++    // Canvas start - only create chunk holders that are needed
++    // must hold ticket lock for the position
++    // rets the source in the upper 8 bits and the level in the lower 8 bits
++    public int canvas$getSourceAndLevel(final int posX, final int posZ) {
++        final Section section = this.sections.get(CoordinateUtils.getChunkKey(posX >> SECTION_SHIFT, posZ >> SECTION_SHIFT));
++        return section == null ? 0 : section.levels[(posX & (SECTION_SIZE - 1)) | ((posZ & (SECTION_SIZE - 1)) << SECTION_SHIFT)] & 0xFFFF;
++    }
++    // Canvas end - only create chunk holders that are needed
++
+     private void queueSectionUpdate(final Section section) {
+         this.updateQueue.append(new UpdateQueue.UpdateQueueNode(section, null));
+     }
+@@ -199,6 +_,11 @@
+                     // just update the source, don't need to propagate change
+                     section.levels[pos] = (short)(currLevel | (newSource << 8));
+                     // level is unchanged, don't add to changed positions
++                    // Canvas start - only create chunk holders that are needed
++                    if (prevSource == 0) {
++                        propagator.updatedPositions.put(CoordinateUtils.getChunkKey(posX, posZ), (byte)currLevel); // may not have a holder yet
++                    }
++                    // Canvas end - only create chunk holders that are needed
+                 } else {
+                     // set current level and current source to new source
+                     section.levels[pos] = (short)(newSource | (newSource << 8));
 @@ -340,7 +_,8 @@
      }
  

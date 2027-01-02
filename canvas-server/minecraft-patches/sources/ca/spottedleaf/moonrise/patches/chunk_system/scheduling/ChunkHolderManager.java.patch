@@ -13,6 +13,61 @@
      private final ServerLevel world;
      private final ChunkTaskScheduler taskScheduler;
      // Folia start - region threading
+@@ -476,7 +_,45 @@
+         }
+     }
+ 
++    // Canvas start - only create chunk holders that are needed
++    // full chunks track the full status of the chunks this close to them, every chunk further out is only used to generate
++    private static final int CANVAS$MAX_REQUIRED_LEVEL = ChunkLevel.byStatus(FullChunkStatus.FULL) + NewChunkHolder.NEIGHBOUR_RADIUS;
++
++    // must hold ticket lock and scheduling lock in the radius
++    void canvas$createChunkHolders(final int chunkX, final int chunkZ, final int radius, final List<ChunkProgressionTask> scheduledTasks,
++                                   final List<NewChunkHolder> changedFullStatus) {
++        for (int z = chunkZ - radius; z <= chunkZ + radius; ++z) {
++            for (int x = chunkX - radius; x <= chunkX + radius; ++x) {
++                final long key = CoordinateUtils.getChunkKey(x, z);
++                NewChunkHolder holder = this.chunkHolders.get(key);
++                if (holder != null && holder.getCurrentTicketLevel() <= MAX_TICKET_LEVEL) {
++                    continue;
++                }
++
++                final int level = convertBetweenTicketLevels(this.ticketLevelPropagator.canvas$getSourceAndLevel(x, z) & 0xFF);
++                if (level > MAX_TICKET_LEVEL) {
++                    throw new IllegalStateException("Chunk " + new ChunkPos(x, z) + " is needed to generate " + new ChunkPos(chunkX, chunkZ) + " but has no ticket level");
++                }
++
++                // one without a level was made to load entities or points of interest, and its ticket may be gone again
++                if (holder == null) {
++                    holder = this.createChunkHolder(key);
++                    this.chunkHolders.put(key, holder);
++                }
++                holder.updateTicketLevel(level);
++                holder.processTicketLevelUpdate(scheduledTasks, changedFullStatus);
++            }
++        }
++    }
++    // Canvas end - only create chunk holders that are needed
++
+     private final ThreadedTicketLevelPropagator ticketLevelPropagator = new ThreadedTicketLevelPropagator() {
++        // Canvas start - only create chunk holders that are needed
++        private boolean canvas$isSource(final long key) {
++            return (this.canvas$getSourceAndLevel(CoordinateUtils.getChunkX(key), CoordinateUtils.getChunkZ(key)) >>> 8) != 0;
++        }
++        // Canvas end - only create chunk holders that are needed
++
+         @Override
+         protected void processLevelUpdates(final Long2ByteLinkedOpenHashMap updates) {
+             // first the necessary chunkholders must be created, so just update the ticket levels
+@@ -486,7 +_,7 @@
+                 final int newLevel = convertBetweenTicketLevels((int)entry.getByteValue());
+ 
+                 NewChunkHolder current = ChunkHolderManager.this.chunkHolders.get(key);
+-                if (current == null && newLevel > MAX_TICKET_LEVEL) {
++                if (current == null && (newLevel > MAX_TICKET_LEVEL || (newLevel > CANVAS$MAX_REQUIRED_LEVEL && !this.canvas$isSource(key)))) { // Canvas - only create chunk holders that are needed
+                     // not loaded and it shouldn't be loaded!
+                     iterator.remove();
+                     continue;
 @@ -545,7 +_,7 @@
          try {
              final TicketSet tickets = this.tickets.get(coordinate);

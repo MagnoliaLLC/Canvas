@@ -58,6 +58,20 @@
      }
  
      // only to be called on the main thread, no locks need to be held
+@@ -1329,6 +_,13 @@
+         return this.generationTask != null;
+     }
+ 
++    // Canvas start - only create chunk holders that are needed
++    // must hold scheduling lock
++    boolean canvas$isWaitingToSchedule() {
++        return this.requestedGenStatus != null && this.generationTask == null && this.neighboursBlockingGenTask.isEmpty();
++    }
++    // Canvas end - only create chunk holders that are needed
++
+     public ChunkStatus getCurrentGenStatus() {
+         return this.currentGenStatus;
+     }
 @@ -1337,9 +_,10 @@
          return this.requestedGenStatus;
      }
