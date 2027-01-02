@@ -1,9 +1,19 @@
 --- a/net/minecraft/world/level/block/SpreadingSnowyBlock.java
 +++ b/net/minecraft/world/level/block/SpreadingSnowyBlock.java
-@@ -53,14 +_,23 @@
+@@ -53,14 +_,33 @@
          return canStayAlive(chunk, state, pos) && !chunk.getFluidState(above).is(FluidTags.WATER); // Paper - Perf: optimize dirt and snow spreading
      }
  
++    // Canvas start - only tick blocks which could do something
++    public final boolean canvas$staysAlive(final net.minecraft.world.level.chunk.ChunkAccess chunk, final BlockState state, final BlockPos pos) {
++        return canStayAlive(chunk, state, pos);
++    }
++
++    public final boolean canvas$canSpreadTo(final net.minecraft.world.level.chunk.ChunkAccess chunk, final BlockState state, final BlockPos pos) {
++        return state.typeHolder().is(this.baseBlock) && canPropagate(chunk, this.defaultBlockState(), pos);
++    }
++    // Canvas end - only tick blocks which could do something
++
 +    // Canvas start - optimize random tick
 +    private static boolean isRawBrightnessAtLeast(final ServerLevel level, final BlockPos pos, final int threshold, final net.minecraft.world.level.chunk.ChunkAccess chunk) {
 +        if (pos.getX() < -30000000 || pos.getZ() < -30000000 || pos.getX() >= 30000000 || pos.getZ() >= 30000000) {

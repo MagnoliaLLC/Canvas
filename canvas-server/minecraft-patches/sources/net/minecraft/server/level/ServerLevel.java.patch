@@ -46,7 +46,7 @@
      @Deprecated
      @VisibleForTesting
      public EnvironmentAttributeSystem setEnvironmentAttributes(final EnvironmentAttributeSystem environmentAttributes) {
-@@ -1102,72 +_,87 @@
+@@ -1102,72 +_,97 @@
      // Paper start - optimise random ticking
      private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading
  
@@ -85,7 +85,10 @@
 +            final int index = io.canvasmc.canvas.world.chunk.RandomTickSchedule.index(landing);
 +            if (index >= tickList.size()) continue; // Paper's own bound on the pick
 +
-+            final int location = (int)tickList.getRaw(index) & 0xFFFF;
++            // Canvas start - only tick blocks which could do something
++            final int awake = schedule.awakeAt(sectionIndex, index);
++            final int location = awake >= 0 ? awake : (int)tickList.getRaw(index) & 0xFFFF;
++            // Canvas end - only tick blocks which could do something
 +            final BlockState state = states.get(location);
              final int offsetY = (sectionIndex + minSection) << 4;
 -            final LevelChunkSection section = sections[sectionIndex];
@@ -117,6 +120,8 @@
 -                    if (fluidState.isRandomlyTicking()) {
 -                        fluidState.randomTick((ServerLevel)(Object)this, pos, simpleRandom);
 -                    }
+-                }
+-            }
 +
 +            final BlockPos pos = new BlockPos(
 +                (location & 15) | offsetX,
@@ -129,8 +134,9 @@
 +                final FluidState fluidState = state.getFluidState();
 +                if (fluidState.isRandomlyTicking()) {
 +                    fluidState.randomTick(this, pos, random);
-                 }
-             }
++                }
++            }
++            schedule.restBlocks(this, chunk, sectionIndex); // Canvas - only tick blocks which could do something
          }
 -
 -        return;
@@ -145,6 +151,7 @@
 +        final io.canvasmc.canvas.world.chunk.RandomTickSchedule schedule = chunk.canvas$getRandomTickSchedule();
 +        if (schedule.comparesSections()) {
 +            chunk.canvas$attachSwappedSections();
++            schedule.wakeChanged(this, chunk); // Canvas - only tick blocks which could do something
 +        }
 +        if (schedule.idle(tickSpeed)) {
 +            return;
@@ -156,6 +163,11 @@
          int minX = chunkPos.getMinBlockX();
          int minZ = chunkPos.getMinBlockZ();
  
++        // Canvas start - only tick blocks which could do something
++        if (precipitations > 0 && !this.isRaining()) {
++            schedule.restTop(this, chunk);
++        }
++        // Canvas end - only tick blocks which could do something
          if (!this.paperConfig().environment.disableIceAndSnow) { // Paper - Option to disable ice and snow
 -        for (int i = 0; i < tickSpeed; i++) {
 -            if (simpleRandom.nextInt(48) == 0) { // Paper - optimise random ticking

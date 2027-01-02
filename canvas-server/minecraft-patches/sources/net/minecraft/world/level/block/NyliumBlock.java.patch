@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/block/NyliumBlock.java
++++ b/net/minecraft/world/level/block/NyliumBlock.java
+@@ -28,6 +_,12 @@
+         return lightDampeningTopFace < 15;
+     }
+ 
++    // Canvas start - only tick blocks which could do something
++    public final boolean canvas$staysAlive(final LevelReader level, final BlockState state, final BlockPos pos) {
++        return canBeNylium(state, level, pos);
++    }
++    // Canvas end - only tick blocks which could do something
++
+     @Override
+     protected void randomTick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
+         if (!canBeNylium(state, level, pos)) {

@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -28,7 +_,33 @@
+@@ -28,7 +_,41 @@
      private boolean isClient;
      private static final short CLIENT_FORCED_SPECIAL_COLLIDING_BLOCKS = (short)9999;
      private short specialCollidingBlocks;
@@ -23,6 +23,14 @@
 +    public final void canvas$attachRandomTickSchedule(final io.canvasmc.canvas.world.chunk.RandomTickSchedule schedule, final int sectionIndex) {
 +        this.canvas$randomTickSchedule = schedule;
 +        this.canvas$sectionIndex = sectionIndex;
++        this.canvas$recountTickingBlocks();
++    }
++
++    // all of them tick again until it is known which ones could do something
++    private void canvas$recountTickingBlocks() {
++        if (this.canvas$randomTickSchedule != null) {
++            this.canvas$randomTickSchedule.wake(this.canvas$sectionIndex);
++        }
 +        this.canvas$updateTickingBlockCount();
 +    }
 +
@@ -129,7 +137,7 @@
                  }
              }
          }
-+        this.canvas$updateTickingBlockCount(); // Canvas - optimize random tick
++        this.canvas$recountTickingBlocks(); // Canvas - optimize random tick
          // Paper end - block counting
      }
  

@@ -1,7 +1,9 @@
 package io.canvasmc.canvas.world.chunk;
 
 import java.util.Arrays;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,6 +18,7 @@ public final class RandomTickSchedule {
     private static final int INDEX_MASK = (1 << INDEX_BITS) - 1;
     private static final long NEVER = Long.MAX_VALUE;
     private static final long STALE = Long.MIN_VALUE;
+    private static final int QUIET_TICKS = 100; // without a change nearby before it is worth finding out which blocks rest
     private static final double[] LOG_MISS = new double[PICK_RANGE + 1];
     private static final double LOG_PRECIPITATION_MISS = Math.log1p(-1.0 / PRECIPITATION_RANGE);
 
@@ -35,6 +38,7 @@ public final class RandomTickSchedule {
     private int cursor;
     private int landedSection = -1;
     private long landedPick;
+    private @Nullable Rest @Nullable [] rests; // of each section, and last of the top of the chunk
 
     // kept by those
     @Nullable TickingChunks<?> chunks;
@@ -58,10 +62,20 @@ public final class RandomTickSchedule {
     }
 
     public void count(final int section, final int ticking) {
-        if (this.ticking[section] == ticking) {
+        final Rest rest = this.rests == null ? null : this.rests[section];
+        if (rest != null && rest.rests) {
+            if (rest.ticking == ticking) {
+                return;
+            }
+            rest.wake();
+        } else if (this.ticking[section] == ticking) {
             return;
         }
 
+        this.land(section, ticking);
+    }
+
+    private void land(final int section, final int ticking) {
         this.ticking[section] = (short) ticking;
         this.nextLandings[section] = STALE;
         this.nextEvent = STALE;
@@ -70,6 +84,113 @@ public final class RandomTickSchedule {
 
         if (chunks != null) {
             chunks.lookAt(this.index);
+        }
+    }
+
+    /**
+     * Gets which block of a section a tick landed on, if that is not one of all those ticking in it
+     *
+     * @param section
+     *     the section
+     * @param index
+     *     what it landed on
+     *
+     * @return where the block is, or {@code -1} if the section's own list has to be asked
+     */
+    public int awakeAt(final int section, final int index) {
+        final Rest rest = this.rests == null ? null : this.rests[section];
+        return rest == null || !rest.rests ? -1 : rest.awake[index] & 0xFFFF;
+    }
+
+    /**
+     * Leaves out the blocks of a section which can't do anything, once nothing around it changed for a while
+     *
+     * @param level
+     *     the world
+     * @param chunk
+     *     the chunk
+     * @param section
+     *     a section something just landed in
+     */
+    public void restBlocks(final ServerLevel level, final LevelChunk chunk, final int section) {
+        final Rest rest = this.restOf(section);
+        if (rest.isDue(rest.changesAround(level.canvas$sectionChanges, chunk, section), this.seen)) {
+            final int ticking = this.ticking[section];
+            rest.fallAsleep(RestingBlocks.awakeIn(level, chunk, section), ticking);
+            if (rest.awake.length != ticking) {
+                this.land(section, rest.awake.length);
+            }
+        }
+    }
+
+    /**
+     * Stops looking for water to freeze if there is none, once nothing in the chunk changed for a while
+     *
+     * @param level
+     *     the world
+     * @param chunk
+     *     the chunk
+     */
+    public void restTop(final ServerLevel level, final LevelChunk chunk) {
+        final int top = this.ticking.length;
+        final Rest rest = this.restOf(top);
+        if (rest.isDue(rest.changesIn(level.canvas$sectionChanges, chunk), this.seen) && RestingBlocks.isDryOnTop(chunk)) {
+            rest.fallAsleep(Rest.NONE, 0);
+            this.nextPrecipitation = NEVER;
+        }
+    }
+
+    private Rest restOf(final int section) {
+        if (this.rests == null) {
+            this.rests = new Rest[this.ticking.length + 1];
+        }
+        if (this.rests[section] == null) {
+            this.rests[section] = new Rest();
+        }
+
+        return this.rests[section];
+    }
+
+    /**
+     * Ticks all blocks again wherever something changed around those left out
+     *
+     * @param level
+     *     the world
+     * @param chunk
+     *     the chunk
+     */
+    public void wakeChanged(final ServerLevel level, final LevelChunk chunk) {
+        if (this.rests == null) {
+            return;
+        }
+
+        final int top = this.ticking.length;
+        for (int section = 0; section < top; ++section) {
+            final Rest rest = this.rests[section];
+            if (rest != null && rest.rests && rest.changesAround(level.canvas$sectionChanges, chunk, section) != rest.changes) {
+                this.wake(section);
+            }
+        }
+
+        final Rest rest = this.rests[top];
+        if (rest != null && rest.rests && (level.isRaining() || rest.changesIn(level.canvas$sectionChanges, chunk) != rest.changes)) {
+            rest.wake();
+            this.nextPrecipitation = STALE;
+            this.nextEvent = STALE;
+        }
+    }
+
+    /**
+     * Ticks all blocks of a section again
+     *
+     * @param section
+     *     the section
+     */
+    public void wake(final int section) {
+        final Rest rest = this.rests == null ? null : this.rests[section];
+        if (rest != null && rest.rests) {
+            rest.wake();
+            this.land(section, rest.ticking);
         }
     }
 
@@ -210,5 +331,60 @@ public final class RandomTickSchedule {
         } while (value >= bound);
 
         return value;
+    }
+
+    /** What is left out of a section while the blocks around it stay as they are */
+    private static final class Rest {
+        private static final short[] NONE = new short[0];
+
+        private boolean rests;
+        private short[] awake = NONE;
+        private int ticking; // with those left out
+        private int changes;
+        private long since; // the tick the changes were seen first in
+        private long around = Long.MIN_VALUE;
+
+        private boolean isDue(final int changes, final long tick) {
+            if (this.rests) {
+                return false;
+            }
+            if (this.changes != changes || this.since > tick) {
+                this.changes = changes;
+                this.since = tick;
+            }
+
+            return tick - this.since >= QUIET_TICKS;
+        }
+
+        private void fallAsleep(final short[] awake, final int ticking) {
+            this.rests = true;
+            this.awake = awake;
+            this.ticking = ticking;
+        }
+
+        private void wake() {
+            this.rests = false;
+            this.awake = NONE;
+        }
+
+        private int changesAround(final SectionChanges changes, final LevelChunk chunk, final int section) {
+            if (this.around == Long.MIN_VALUE) {
+                final int x = chunk.locX << 4;
+                final int y = chunk.getSectionYFromSectionIndex(section) << 4;
+                final int z = chunk.locZ << 4;
+                this.around = SectionChanges.sectionsAround(x, y, z, x + 15, y + 15, z + 15);
+            }
+
+            return changes.in(this.around);
+        }
+
+        private int changesIn(final SectionChanges changes, final LevelChunk chunk) {
+            int count = 0;
+            for (int section = 0; section < chunk.getSectionsCount(); ++section) {
+                count += changes.at(SectionChanges.index(chunk.locX, chunk.getSectionYFromSectionIndex(section), chunk.locZ));
+            }
+
+            return count;
+        }
     }
 }

@@ -1752,7 +1752,7 @@ index 36d7478deaf81f5ddeab8929c2c252b1201404a4..23de30b598c1f6b3ddca17955961c3cd
          // Canvas start - region threading
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 3b26374e6c61908edcfd7101b471c47abea18b0b..421b167edcfa6a698fcee92e94c33be72376e122 100644
+index 89ab53ad42c487e53854e400fe91e56f96398bc5..c5c779180f3bda247b0568ed26e0ebed24fddc9b 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -375,6 +375,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -1801,10 +1801,10 @@ index 9a59f533df0020257254101067c6165b3c7c779c..4cf3c8c1cb76d7fb5996bf5de4c07bdc
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index c622bfe024de35afb1812307334c151d20399a7b..694ae1b0edce1523680c8adb613b5c342975b33d 100644
+index 99e60182965222cef4a348c589d910b772980022..590458ca80bf3d719e54e6741720c2a9dd846259 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -55,6 +55,27 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -63,6 +63,27 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
          }
      }
      // Canvas end - optimize random tick
@@ -1832,7 +1832,7 @@ index c622bfe024de35afb1812307334c151d20399a7b..694ae1b0edce1523680c8adb613b5c34
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
-@@ -77,8 +98,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -85,8 +106,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
      }
  
      public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write

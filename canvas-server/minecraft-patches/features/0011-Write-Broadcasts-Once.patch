@@ -594,10 +594,10 @@ index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f5570
          public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
              for (ServerPlayerConnection connection : this.seenBy) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 421b167edcfa6a698fcee92e94c33be72376e122..7d9a0027d73d37d4e89495f73ebd6b579e291efa 100644
+index c5c779180f3bda247b0568ed26e0ebed24fddc9b..98a3f328f2d005c8a85d07629b84db65b6347f95 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1941,6 +1941,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1951,6 +1951,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                  .callEvent();
          }
          // Paper end - Add BlockBreakProgressUpdateEvent
@@ -611,7 +611,7 @@ index 421b167edcfa6a698fcee92e94c33be72376e122..7d9a0027d73d37d4e89495f73ebd6b57
          for (final ServerPlayer player : this.moonrise$getNearbyPlayers().canvas$within(blockPos.getX(), blockPos.getY(), blockPos.getZ(), 32.0)) { // Canvas - optimize entity lookups
              if (player.level() == this && player.getId() != id) {
                  double xd = blockPos.getX() - player.getX();
-@@ -1952,7 +1959,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1962,7 +1969,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                          continue;
                      }
                      // CraftBukkit end
