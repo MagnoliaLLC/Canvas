@@ -145,7 +145,7 @@ public final class TickingChunks<C> {
             schedule.seen = tick; // counted by the schedule itself
             schedule.comparesSections = this.compared[index] <= tick;
             if (schedule.comparesSections) {
-                this.compared[index] = tick + MOST_TICKS_UNSEEN;
+                this.compared[index] = nextComparison(this.positions[index], tick);
             }
             ticker.accept((C) this.chunks[index]);
             schedule.comparesSections = true;
@@ -153,6 +153,11 @@ public final class TickingChunks<C> {
                 this.due[schedule.index] = Math.min(tick + 1L + Math.min(schedule.idleTicks(tickSpeed), MOST_TICKS_UNSEEN), this.compared[schedule.index]);
             }
         }
+    }
+
+    // most chunks are added along with those around them, so neighbors take turns
+    private static long nextComparison(final long position, final long tick) {
+        return tick + MOST_TICKS_UNSEEN - Math.floorMod(tick + (position ^ position >>> 32), MOST_TICKS_UNSEEN);
     }
 
     /**

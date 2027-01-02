@@ -93,6 +93,8 @@ public class TickingChunksTest {
         final TickingChunks<Chunk> chunks = new TickingChunks<>();
         final Chunk chunk = new Chunk(0L, 0);
         add(chunks, chunk);
+        this.tick(chunks, 0, 8); // at most this long until its first turn
+        chunk.looks = 0;
         this.tick(chunks, 0, 80);
         assertEquals(10, chunk.looks);
     }
@@ -102,6 +104,9 @@ public class TickingChunksTest {
         final TickingChunks<Chunk> chunks = new TickingChunks<>();
         final Chunk chunk = new Chunk(0L, BLOCKS);
         add(chunks, chunk);
+        this.tick(chunks, 3, 8);
+        chunk.looks = 0;
+        chunk.compared = 0;
         this.tick(chunks, 3, 80);
         assertEquals(80, chunk.looks);
         assertEquals(10, chunk.compared);
