@@ -1,11 +1,17 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
-@@ -746,6 +_,15 @@
+@@ -746,8 +_,22 @@
                  chunkStep.getAccumulatedRadiusOf(ChunkStatus.EMPTY)
          );
  
++        // Canvas start - look up neighbours once
++        final NewChunkHolder[] near = this.chunkHolderManager.canvas$getChunkHolders(chunkX, chunkZ, neighbourReadRadius);
++        near[near.length / 2] = chunkHolder;
++        final int side = 2 * neighbourReadRadius + 1;
++        // Canvas end - look up neighbours once
++
 +        // Canvas start - only create chunk holders that are needed
-+        if (neighbourReadRadius > 0 && this.canvas$isMissingNeighbour(chunkX, chunkZ, neighbourReadRadius)) {
++        if (neighbourReadRadius > 0 && canvas$isMissingNeighbour(near)) {
 +            allTasks.add(new io.canvasmc.canvas.world.chunk.ChunkNeighbourTask(
 +                this, this.world, chunkX, chunkZ, chunkHolder, toStatus
 +            ));
@@ -14,20 +20,55 @@
 +        // Canvas end - only create chunk holders that are needed
 +
          boolean unGeneratedNeighbours = false;
- 
+-
          if (neighbourReadRadius > 0) {
-@@ -791,6 +_,52 @@
+             final ChunkMap chunkMap = this.world.getChunkSource().chunkMap;
+             for (final long pos : ParallelSearchRadiusIteration.getSearchIteration(neighbourReadRadius)) {
+@@ -755,6 +_,13 @@
+                 final int z = CoordinateUtils.getChunkZ(pos);
+                 final int radius = Math.max(Math.abs(x), Math.abs(z));
+                 final ChunkStatus requiredNeighbourStatus = ((ChunkSystemChunkStep)(Object)chunkStep).moonrise$getRequiredStatusAtRadius(radius);
++                // Canvas start - look up neighbours once
++                final NewChunkHolder neighbour = near[(x + neighbourReadRadius) * side + z + neighbourReadRadius];
++                final ChunkStatus neighbourStatus = neighbour == null ? null : neighbour.getCurrentGenStatus();
++                if (neighbourStatus != null && neighbourStatus.isOrAfter(requiredNeighbourStatus)) {
++                    continue;
++                }
++                // Canvas end - look up neighbours once
+ 
+                 unGeneratedNeighbours |= this.checkNeighbour(
+                         chunkX + x, chunkZ + z, requiredNeighbourStatus, chunkHolder, allTasks, requestedPriority
+@@ -772,14 +_,13 @@
+ 
+         // need to gather neighbours
+ 
+-        final List<NewChunkHolder> chunkHolderNeighbours = new ArrayList<>((2 * neighbourReadRadius + 1) * (2 * neighbourReadRadius + 1));
++        // Canvas start - look up neighbours once
++        final List<NewChunkHolder> chunkHolderNeighbours = java.util.Arrays.asList(near);
++        final int firstX = chunkX - neighbourReadRadius;
++        final int firstZ = chunkZ - neighbourReadRadius;
+         final StaticCache2D<GenerationChunkHolder> neighbours = StaticCache2D
+-                .create(chunkX, chunkZ, neighbourReadRadius, (final int nx, final int nz) -> {
+-                    final NewChunkHolder holder = nx == chunkX && nz == chunkZ ? chunkHolder : this.chunkHolderManager.getChunkHolder(nx, nz);
+-                    chunkHolderNeighbours.add(holder);
+-
+-                    return holder.vanillaChunkHolder;
+-                });
++                .create(chunkX, chunkZ, neighbourReadRadius, (final int nx, final int nz) -> near[(nx - firstX) * side + nz - firstZ].vanillaChunkHolder);
++        // Canvas end - look up neighbours once
+ 
+         final ChunkProgressionTask task = this.createTask(
+                 chunkX, chunkZ, chunk, chunkHolder, neighbours, toStatus,
+@@ -791,6 +_,50 @@
  
          return task;
      }
 +
 +    // Canvas start - only create chunk holders that are needed
-+    private boolean canvas$isMissingNeighbour(final int chunkX, final int chunkZ, final int radius) {
-+        for (int z = chunkZ - radius; z <= chunkZ + radius; ++z) {
-+            for (int x = chunkX - radius; x <= chunkX + radius; ++x) {
-+                if (this.chunkHolderManager.getChunkHolder(x, z) == null) {
-+                    return true;
-+                }
++    private static boolean canvas$isMissingNeighbour(final NewChunkHolder[] near) {
++        for (final NewChunkHolder holder : near) {
++            if (holder == null) {
++                return true;
 +            }
 +        }
 +        return false;

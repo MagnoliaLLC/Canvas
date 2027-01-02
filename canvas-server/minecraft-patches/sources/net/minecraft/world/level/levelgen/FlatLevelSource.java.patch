@@ -1,0 +1,27 @@
+--- a/net/minecraft/world/level/levelgen/FlatLevelSource.java
++++ b/net/minecraft/world/level/levelgen/FlatLevelSource.java
+@@ -76,6 +_,24 @@
+         final Set<Holder<Biome>> possibleBiomes
+     ) {
+         List<BlockState> layers = this.settings.getLayers();
++        // Canvas start - fill flat worlds by layers
++        if (chunk.getClass() == net.minecraft.world.level.chunk.ProtoChunk.class && !chunk.getPersistedStatus().isOrAfter(net.minecraft.world.level.chunk.status.ChunkStatus.INITIALIZE_LIGHT)) {
++            boolean filled = false;
++            for (int layerIndex = 0; layerIndex < Math.min(chunk.getHeight(), layers.size()); layerIndex++) {
++                final BlockState blockState = layers.get(layerIndex);
++                final net.minecraft.world.level.chunk.LevelChunkSection section = chunk.getSection(layerIndex >> 4);
++                if (blockState != null && !(section.hasOnlyAir() && blockState.is(net.minecraft.world.level.block.Blocks.AIR))) {
++                    section.canvas$fillLayer(layerIndex & 15, blockState);
++                    filled = true;
++                }
++            }
++            // what setting them one by one leaves
++            if (filled) {
++                Heightmap.primeHeightmaps(chunk, chunk.getPersistedStatus().heightmapsAfter());
++            }
++            return CompletableFuture.completedFuture(chunk);
++        }
++        // Canvas end - fill flat worlds by layers
+         BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
+ 
+         for (int layerIndex = 0; layerIndex < Math.min(chunk.getHeight(), layers.size()); layerIndex++) {

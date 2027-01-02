@@ -1,5 +1,12 @@
 --- a/net/minecraft/world/level/levelgen/NoiseChunk.java
 +++ b/net/minecraft/world/level/levelgen/NoiseChunk.java
+@@ -1,6 +_,5 @@
+ package net.minecraft.world.level.levelgen;
+ 
+-import java.util.Arrays;
+ import net.minecraft.SharedConstants;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.context.ContextMap;
 @@ -20,7 +_,10 @@
      private final DensityBufferPool bufferPool;
      private final SamplerContext samplerContext;
@@ -37,7 +44,7 @@
                  }
              }
          }
-@@ -84,6 +_,41 @@
+@@ -84,6 +_,46 @@
          return -1;
      }
  
@@ -48,6 +55,11 @@
 +        final int airFrom = (int) Math.clamp((long) aquifer.canvas$airFrom() - volume.minBlockY(), 0, volume.sizeY());
 +        int y = Math.max(cells.emptyDownTo(x, volume.sizeY() - 1, z), airFrom) - 1;
 +        while (y >= 0 && canvas$substance(volume, x, y, z, cells, aquifer) == NoiseColumn.AIR) {
++            // Canvas start - fill stretches of fluid
++            if (cells.empty(cells.cellOf(x, y, z))) {
++                y = Math.max(cells.bottomOfCell(y), aquifer.canvas$airDownTo(volume.blockY(y)) - volume.minBlockY());
++            }
++            // Canvas end - fill stretches of fluid
 +            y--;
 +        }
 +
@@ -79,7 +91,21 @@
      public DensityVolume volume() {
          return this.volume;
      }
-@@ -113,9 +_,19 @@
+@@ -103,7 +_,12 @@
+     public NoiseColumn prepareColumn(final int x, final int z) {
+         int maxY = this.getColumnMaxY(x, z);
+         NoiseColumn column = this.mutableColumn;
+-        Arrays.fill(column.blocks, NoiseColumn.AIR);
++        // Canvas start - write only what changes from column to column
++        final @Nullable BlockState[] blocks = column.blocks;
++        for (int y = column.topIndexY; y > maxY; y--) {
++            blocks[y] = NoiseColumn.AIR;
++        }
++        // Canvas end - write only what changes from column to column
+         column.fluidUpdates.clear();
+         column.topIndexY = maxY;
+         column.surfaceGradientX = this.getColumnMaxY(Math.min(x + 1, this.volume.sizeX() - 1), z) - this.getColumnMaxY(Math.max(x - 1, 0), z); // Paper - diff on change - net.minecraft.world.level.levelgen.ChunkTerrainBuilder.noiseColumnProviderFor
+@@ -113,11 +_,39 @@
          int densityIndex = this.volume.indexUnchecked(x, 0, z);
  
          for (int y = 0; y <= maxY; y++) {
@@ -91,17 +117,38 @@
 +            if (this.canvas$cells == null) {
 +                noiseBlock = this.aquifer.computeSubstance(blockX, this.volume.blockY(y), blockZ, this.densityBuffer.get(densityIndex++));
 +            } else if (this.canvas$cells.solid(this.canvas$cells.cellOf(x, y, z))) {
++                // Canvas start - write only what changes from column to column
 +                final int top = this.canvas$cells.topOfCell(y);
-+                Arrays.fill(column.blocks, y, Math.min(top, maxY) + 1, NoiseColumn.SOLID);
++                for (int solidY = y; solidY <= Math.min(top, maxY); solidY++) {
++                    if (blocks[solidY] != NoiseColumn.SOLID) {
++                        blocks[solidY] = NoiseColumn.SOLID;
++                    }
++                }
++                // Canvas end - write only what changes from column to column
 +                y = top;
 +                continue;
 +            } else {
 +                noiseBlock = canvas$substance(this.volume, x, y, z, this.canvas$cells, this.aquifer);
 +            }
 +            // Canvas end - work out densities by cell
++            // Canvas start - fill stretches of fluid
++            if (this.canvas$cells != null && noiseBlock != NoiseColumn.SOLID && this.canvas$cells.empty(this.canvas$cells.cellOf(x, y, z))) {
++                final long sameUpTo = (long) this.aquifer.canvas$sameUpTo(this.volume.blockY(y)) - this.volume.minBlockY();
++                for (final int top = (int) Math.min(Math.min(this.canvas$cells.topOfCell(y), maxY), sameUpTo); y < top; y++) {
++                    blocks[y] = noiseBlock;
++                }
++            }
++            // Canvas end - fill stretches of fluid
++            // Canvas start - write only what changes from column to column
++            if (blocks[y] != noiseBlock) {
++                blocks[y] = noiseBlock;
++            }
              if (noiseBlock != NoiseColumn.AIR) {
-                 column.blocks[y] = noiseBlock;
+-                column.blocks[y] = noiseBlock;
++                // Canvas end - write only what changes from column to column
                  if (noiseBlock != NoiseColumn.SOLID && this.aquifer.shouldScheduleFluidUpdate()) { // Paper - diff on change - net.minecraft.world.level.levelgen.ChunkTerrainBuilder.noiseColumnProviderFor
+                     column.fluidUpdates.set(y);
+                 }
 @@ -152,7 +_,11 @@
  
      @Override

@@ -1,30 +1,143 @@
 --- a/net/minecraft/world/level/levelgen/Beardifier.java
 +++ b/net/minecraft/world/level/levelgen/Beardifier.java
-@@ -201,6 +_,28 @@
+@@ -201,6 +_,141 @@
      }
      // Paper end - optimise chunk generation
  
-+    // Canvas start - work out densities by cell
-+    public boolean canvas$reaches(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++    // Canvas start - bound what structures add to a cell
++    private static final float CANVAS$MOST_BEARD = 0.72F; // a bit above the root of a half, the most getBeardContribution gives for a kernel of one
++
++    private static int canvas$apart(final int min, final int max, final int boxMin, final int boxMax) {
++        return Math.max(0, Math.max(boxMin - max, min - boxMax));
++    }
++
++    // the most a beard can add or take anywhere in a box this far apart, lowestDy to highestDy being its heights
++    private static float canvas$mostBeard(final int dx, final int lowestDy, final int highestDy, final int dz) {
++        final int dy = lowestDy > 0 ? lowestDy : Math.min(highestDy, 0);
++        if (dx > BEARD_KERNEL_RADIUS || dz > BEARD_KERNEL_RADIUS || dy < -BEARD_KERNEL_RADIUS || dy >= BEARD_KERNEL_RADIUS) {
++            return 0.0F;
++        }
++
++        final int xi = Math.min(dx, BEARD_KERNEL_RADIUS - 1) + BEARD_KERNEL_RADIUS;
++        final int zi = Math.min(dz, BEARD_KERNEL_RADIUS - 1) + BEARD_KERNEL_RADIUS;
++        return BEARD_KERNEL[(zi * BEARD_KERNEL_SIZE + xi) * BEARD_KERNEL_SIZE + dy + BEARD_KERNEL_RADIUS] * CANVAS$MOST_BEARD;
++    }
++
++    /**
++     * Finds the least and the most this adds to any block of a box, which is added up in the order blocks do
++     */
++    public void canvas$bound(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ, final float[] bounds) {
++        float least = 0.0F;
++        float most = 0.0F;
 +        for (final Beardifier.Rigid rigid : this.piecesArray) {
 +            final BoundingBox box = rigid.box();
++            final int dx = canvas$apart(minX, maxX, box.minX(), box.maxX());
++            final int dz = canvas$apart(minZ, maxZ, box.minZ(), box.maxZ());
++            if (dx >= BEARD_KERNEL_RADIUS || dz >= BEARD_KERNEL_RADIUS) {
++                continue;
++            }
++
 +            final int groundY = box.minY() + rigid.groundLevelDelta();
-+            if (maxX >= box.minX() - 12 && minX <= box.maxX() + 12
-+                && maxZ >= box.minZ() - 12 && minZ <= box.maxZ() + 12
-+                && maxY >= Math.min(box.minY(), groundY) - 12 && minY <= Math.max(box.maxY(), groundY) + 12) {
-+                return true;
++            final float beard;
++            switch (rigid.terrainAdjustment()) {
++                case NONE -> beard = 0.0F;
++                case BURY -> {
++                    beard = 0.0F;
++                    most += getBuryContribution((float)dx, (float)canvas$apart(minY, maxY, groundY, groundY) / 2.0f, (float)dz);
++                }
++                case ENCAPSULATE -> {
++                    beard = 0.0F;
++                    final int dy = canvas$apart(minY, maxY, box.minY(), box.maxY());
++                    most += getBuryContribution((float)dx / 2.0f, (float)dy / 2.0f, (float)dz / 2.0f) * 0.8F;
++                }
++                case BEARD_THIN -> beard = canvas$mostBeard(dx, minY - groundY, maxY - groundY, dz) * 0.8F;
++                case BEARD_BOX -> {
++                    final int dy = canvas$apart(minY, maxY, groundY, box.maxY());
++                    beard = canvas$mostBeard(dx, dy, dy, dz) * 0.8F;
++                }
++                default -> throw new IllegalStateException();
++            }
++            least -= maxY >= groundY ? beard : 0.0F;
++            most += minY < groundY ? beard : 0.0F;
++        }
++        for (final JigsawJunction junction : this.junctionsArray) {
++            final int groundY = junction.getSourceGroundY();
++            final float beard = canvas$mostBeard(
++                canvas$apart(minX, maxX, junction.getSourceX(), junction.getSourceX()),
++                minY - groundY,
++                maxY - groundY,
++                canvas$apart(minZ, maxZ, junction.getSourceZ(), junction.getSourceZ())
++            ) * 0.4F;
++            least -= maxY >= groundY ? beard : 0.0F;
++            most += minY < groundY ? beard : 0.0F;
++        }
++        bounds[0] = least;
++        bounds[1] = most;
++    }
++
++    /**
++     * Does what {@link #sampleVolume} does, piece by piece and only with the pieces that are near, if all of the box is affected
++     */
++    public boolean canvas$sampleBox(final float[] out, final int minX, final int minY, final int minZ, final int sizeX, final int sizeY, final int sizeZ) {
++        final int maxX = minX + sizeX - 1;
++        final int maxZ = minZ + sizeZ - 1;
++        if (this.affectedBox == null || !this.affectedBox.isInside(minX, minY, minZ) || !this.affectedBox.isInside(maxX, minY + sizeY - 1, maxZ)) {
++            return false;
++        }
++
++        java.util.Arrays.fill(out, 0, sizeX * sizeY * sizeZ, 0.0F);
++        for (final Beardifier.Rigid rigid : this.piecesArray) {
++            final BoundingBox box = rigid.box();
++            final TerrainAdjustment adjustment = rigid.terrainAdjustment();
++            if (adjustment == TerrainAdjustment.NONE
++                || canvas$apart(minX, maxX, box.minX(), box.maxX()) >= BEARD_KERNEL_RADIUS
++                || canvas$apart(minZ, maxZ, box.minZ(), box.maxZ()) >= BEARD_KERNEL_RADIUS) {
++                continue;
++            }
++
++            final int groundY = box.minY() + rigid.groundLevelDelta();
++            for (int x = 0, index = 0; x < sizeX; x++) {
++                final int dx = canvas$apart(minX + x, minX + x, box.minX(), box.maxX());
++                for (int z = 0; z < sizeZ; z++) {
++                    final int dz = canvas$apart(minZ + z, minZ + z, box.minZ(), box.maxZ());
++                    for (int blockY = minY; blockY < minY + sizeY; blockY++) {
++                        out[index++] += canvas$contribution(adjustment, box, groundY, dx, blockY, dz);
++                    }
++                }
 +            }
 +        }
 +        for (final JigsawJunction junction : this.junctionsArray) {
-+            if (maxX >= junction.getSourceX() - 12 && minX <= junction.getSourceX() + 12
-+                && maxZ >= junction.getSourceZ() - 12 && minZ <= junction.getSourceZ() + 12
-+                && maxY >= junction.getSourceGroundY() - 12 && minY <= junction.getSourceGroundY() + 12) {
-+                return true;
++            if (canvas$apart(minX, maxX, junction.getSourceX(), junction.getSourceX()) > BEARD_KERNEL_RADIUS
++                || canvas$apart(minZ, maxZ, junction.getSourceZ(), junction.getSourceZ()) > BEARD_KERNEL_RADIUS) {
++                continue;
++            }
++
++            for (int x = 0, index = 0; x < sizeX; x++) {
++                for (int z = 0; z < sizeZ; z++) {
++                    for (int dy = minY - junction.getSourceGroundY(), above = dy + sizeY; dy < above; dy++) {
++                        out[index++] += getBeardContribution(minX + x - junction.getSourceX(), dy, minZ + z - junction.getSourceZ(), dy) * 0.4F;
++                    }
++                }
 +            }
 +        }
-+        return false;
++        return true;
 +    }
-+    // Canvas end - work out densities by cell
++
++    private static float canvas$contribution(
++        final TerrainAdjustment adjustment, final BoundingBox box, final int groundY, final int dx, final int blockY, final int dz
++    ) {
++        final int dyToGround = blockY - groundY;
++        return switch (adjustment) {
++            case NONE -> 0.0F;
++            case BURY -> getBuryContribution((float)dx, (float)dyToGround / 2.0f, (float)dz);
++            case BEARD_THIN -> getBeardContribution(dx, dyToGround, dz, dyToGround) * 0.8F;
++            case BEARD_BOX -> getBeardContribution(dx, canvas$apart(blockY, blockY, groundY, box.maxY()), dz, dyToGround) * 0.8F;
++            case ENCAPSULATE -> getBuryContribution(
++                (float)dx / 2.0f, (float)canvas$apart(blockY, blockY, box.minY(), box.maxY()) / 2.0f, (float)dz / 2.0f
++            ) * 0.8F;
++        };
++    }
++    // Canvas end - bound what structures add to a cell
 +
      private static float getBuryContribution(final float dx, final float dy, final float dz) {
          float distanceSq = Mth.lengthSquared(dx, dy, dz);

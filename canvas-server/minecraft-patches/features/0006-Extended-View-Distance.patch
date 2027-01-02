@@ -1801,7 +1801,7 @@ index 9a59f533df0020257254101067c6165b3c7c779c..4cf3c8c1cb76d7fb5996bf5de4c07bdc
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index 39aefa50d948104fd7f96c0a7c43da610de20683..35c89cf9f64dfa9517b3b972d32e4c3ea8640f6b 100644
+index 62310a73cc91ec82490fe2fb39261e687e4b914b..53aeadf1a8f1a48ab579ff2a4c5ea268f55dee7e 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
 @@ -67,6 +67,49 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_

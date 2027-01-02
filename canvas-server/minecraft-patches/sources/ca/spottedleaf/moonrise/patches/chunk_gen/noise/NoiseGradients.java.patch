@@ -1,0 +1,46 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_gen/noise/NoiseGradients.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_gen/noise/NoiseGradients.java
+@@ -22,22 +_,34 @@
+         public CoordCache() {}
+     }
+ 
+-    public static final ThreadLocal<CoordCache[]> COORD_CACHE_X = new ThreadLocal<>();
+-    public static final ThreadLocal<CoordCache[]> COORD_CACHE_Y = new ThreadLocal<>();
+-    public static final ThreadLocal<CoordCache[]> COORD_CACHE_Z = new ThreadLocal<>();
+-
+-    public static CoordCache[] getCoordCache(final ThreadLocal<CoordCache[]> cache, final int size) {
+-        final CoordCache[] ret = cache.get();
+-        if (ret != null && ret.length >= size) {
+-            return ret;
++    // Canvas start - look up the coordinates of all axes at once
++    public static final class AxisCaches {
++        public CoordCache[] x = new CoordCache[0];
++        public CoordCache[] y = new CoordCache[0];
++        public CoordCache[] z = new CoordCache[0];
++    }
++
++    private static final ThreadLocal<AxisCaches> AXIS_CACHES = ThreadLocal.withInitial(AxisCaches::new);
++
++    public static AxisCaches getAxisCaches(final int sizeX, final int sizeY, final int sizeZ) {
++        final AxisCaches caches = AXIS_CACHES.get();
++        caches.x = grow(caches.x, sizeX);
++        caches.y = grow(caches.y, sizeY);
++        caches.z = grow(caches.z, sizeZ);
++        return caches;
++    }
++
++    private static CoordCache[] grow(final CoordCache[] cache, final int size) {
++        if (cache.length >= size) {
++            return cache;
+         }
+         final CoordCache[] allocated = new CoordCache[size];
+         for (int i = 0; i < size; ++i) {
+             allocated[i] = new CoordCache();
+         }
+-        cache.set(allocated);
+         return allocated;
+     }
++    // Canvas end - look up the coordinates of all axes at once
+ 
+     public static final GradientF[] GRADIENTF = new GradientF[GradientNoise.GRADIENT.length];
+     public static final float[] GRADIENTF_FLAT = new float[GRADIENTF.length * 4];

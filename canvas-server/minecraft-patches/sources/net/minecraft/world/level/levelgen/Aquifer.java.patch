@@ -8,7 +8,7 @@
  import org.jspecify.annotations.Nullable;
  
  public interface Aquifer {
-@@ -36,6 +_,13 @@
+@@ -36,6 +_,20 @@
              public boolean shouldScheduleFluidUpdate() {
                  return false;
              }
@@ -19,10 +19,17 @@
 +                return fluidRule.canvas$airFrom();
 +            }
 +            // Canvas end - work out densities by cell
++
++            // Canvas start - fill stretches of fluid
++            @Override
++            public int canvas$sameUpTo(final int blockY) {
++                return blockY >= fluidRule.canvas$airFrom() ? Integer.MAX_VALUE : blockY;
++            }
++            // Canvas end - fill stretches of fluid
          };
      }
  
-@@ -43,6 +_,12 @@
+@@ -43,6 +_,24 @@
  
      boolean shouldScheduleFluidUpdate();
  
@@ -32,10 +39,22 @@
 +    }
 +    // Canvas end - work out densities by cell
 +
++    // Canvas start - fill stretches of fluid
++    // up to where what computeSubstance just gave for blockY goes on, without updates, as long as no density is above zero
++    default int canvas$sameUpTo(final int blockY) {
++        return blockY;
++    }
++
++    // the same downwards, for when that was air
++    default int canvas$airDownTo(final int blockY) {
++        return blockY;
++    }
++    // Canvas end - fill stretches of fluid
++
      record Config(
          DensityFunction barrierNoise,
          DensityFunction fluidLevelFloodednessNoise,
-@@ -86,6 +_,12 @@
+@@ -86,6 +_,18 @@
  
      interface FluidPicker {
          Aquifer.FluidStatus computeFluid(final int blockX, final int blockY, final int blockZ);
@@ -45,6 +64,12 @@
 +            return Integer.MAX_VALUE;
 +        }
 +        // Canvas end - work out densities by cell
++
++        // Canvas start - fill stretches of fluid
++        default int canvas$noLavaFrom() {
++            return Integer.MAX_VALUE;
++        }
++        // Canvas end - fill stretches of fluid
      }
  
      record FluidStatus(int fluidLevel, BlockState fluidType) {
@@ -57,7 +82,7 @@
      class NoiseBasedAquifer implements Aquifer {
          private static final int X_RANGE = 10;
          private static final int Y_RANGE = 9;
-@@ -124,6 +_,17 @@
+@@ -124,6 +_,19 @@
          private final PositionalRandomFactory positionalRandomFactory;
          private final Aquifer.@Nullable FluidStatus[] aquiferCache;
          private final long[] aquiferLocationCache;
@@ -70,6 +95,8 @@
 +        private final int[] canvas$cellHorizDistSqr = new int[12];
 +        private double canvas$barrierNoiseValue;
 +        private final byte[] canvas$sameFluid;
++        private int canvas$sameUpTo;
++        private int canvas$airDownTo;
 +        // Canvas end - optimize aquifer generation
 +        private final java.util.concurrent.atomic.@Nullable AtomicReferenceArray<Aquifer.CanvasLocatedFluid> canvas$sharedFluids; // Canvas - share fluids between chunks
          private final Aquifer.FluidPicker globalFluidPicker;
@@ -91,7 +118,30 @@
              Arrays.fill(this.aquiferLocationCache, Long.MAX_VALUE);
              int maxAdjustedSurfaceLevel = this.adjustSurfaceLevel(
                  this.maxSurfaceLevel(fromGridX(this.minGridX, 0), fromGridZ(this.minGridZ, 0), fromGridX(maxGridX, 9), fromGridZ(maxGridZ, 9))
-@@ -235,6 +_,52 @@
+@@ -216,6 +_,10 @@
+ 
+         @Override
+         public @Nullable BlockState computeSubstance(final int blockX, final int blockY, final int blockZ, final double density) {
++            // Canvas start - fill stretches of fluid
++            this.canvas$sameUpTo = blockY;
++            this.canvas$airDownTo = blockY;
++            // Canvas end - fill stretches of fluid
+             if (density > 0.0) {
+                 this.shouldScheduleFluidUpdate = false;
+                 return NoiseColumn.SOLID;
+@@ -224,6 +_,11 @@
+             Aquifer.FluidStatus globalFluid = this.globalFluidPicker.computeFluid(blockX, blockY, blockZ);
+             if (blockY > this.skipSamplingAboveY) {
+                 this.shouldScheduleFluidUpdate = false;
++                // Canvas start - fill stretches of fluid
++                if (blockY >= this.globalFluidPicker.canvas$airFrom()) {
++                    this.canvas$sameUpTo = Integer.MAX_VALUE;
++                }
++                // Canvas end - fill stretches of fluid
+                 return globalFluid.at(blockY);
+             }
+ 
+@@ -235,6 +_,61 @@
              int xAnchor = gridX(blockX + -5);
              int yAnchor = gridY(blockY + 1);
              int zAnchor = gridZ(blockZ + -5);
@@ -137,6 +187,15 @@
 +                final BlockState fluid = this.getAquiferStatus(cellIndex[0]).at(blockY);
 +                if (!fluid.is(Blocks.WATER) || !this.globalFluidPicker.computeFluid(blockX, blockY - 1, blockZ).at(blockY - 1).is(Blocks.LAVA)) {
 +                    this.shouldScheduleFluidUpdate = false;
++                    // Canvas start - fill stretches of fluid
++                    final int noLavaFrom = this.globalFluidPicker.canvas$noLavaFrom();
++                    if (blockY >= noLavaFrom) {
++                        final int level = this.getAquiferStatus(cellIndex[0]).fluidLevel();
++                        final int top = Math.min(fromGridY(yAnchor, 11) - 1, this.skipSamplingAboveY);
++                        this.canvas$sameUpTo = blockY < level ? Math.min(level - 1, top) : top;
++                        this.canvas$airDownTo = blockY < level ? blockY : Math.max(Math.max(level, noLavaFrom), fromGridY(yAnchor, 0) - 1);
++                    }
++                    // Canvas end - fill stretches of fluid
 +                    return SharedConstants.DEBUG_DISABLE_FLUID_GENERATION ? Blocks.AIR.defaultBlockState() : fluid;
 +                }
 +            }
@@ -270,7 +329,7 @@
  
                  boolean mayFlow12 = !closestStatus1.equals(closestStatus2);
                  boolean mayFlow23 = similarity23 >= FLOWING_UPDATE_SIMULARITY && !closestStatus2.equals(closestStatus3);
-@@ -368,6 +_,33 @@
+@@ -368,6 +_,45 @@
              return this.shouldScheduleFluidUpdate;
          }
  
@@ -279,6 +338,18 @@
 +        public int canvas$airFrom() {
 +            return Math.max(this.globalFluidPicker.canvas$airFrom(), this.skipSamplingAboveY + 1);
 +        }
++
++        // Canvas start - fill stretches of fluid
++        @Override
++        public int canvas$sameUpTo(final int blockY) {
++            return this.canvas$sameUpTo;
++        }
++
++        @Override
++        public int canvas$airDownTo(final int blockY) {
++            return this.canvas$airDownTo;
++        }
++        // Canvas end - fill stretches of fluid
 +
 +        private boolean canvas$sameFluidAround(final int xAnchor, final int yAnchor, final int zAnchor) {
 +            final int anchor = this.getIndex(xAnchor, yAnchor, zAnchor);

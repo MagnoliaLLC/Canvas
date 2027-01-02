@@ -13,6 +13,9 @@ public final class GenerationBuffers {
     private int[] columnMaxY = new int[0];
     private double[] biomeFiddle = new double[0];
     private final double[] biomeCorners = new double[3 * 4 * 8];
+    private final BlockRows blockRows = new BlockRows();
+    private final int[] heights = new int[4 * 16 * 16];
+    private final long[] openColumns = new long[16];
 
     private GenerationBuffers() {}
 
@@ -92,5 +95,32 @@ public final class GenerationBuffers {
      */
     public double[] biomeCorners() {
         return this.biomeCorners;
+    }
+
+    /**
+     * Gets what reads the blocks of a section in rows
+     *
+     * @return the reader
+     */
+    public BlockRows blockRows() {
+        return this.blockRows;
+    }
+
+    /**
+     * Gets the array for the heights of up to four heightmaps
+     *
+     * @return the array
+     */
+    public int[] heights() {
+        return this.heights;
+    }
+
+    /**
+     * Gets the array for which columns of a chunk have no height yet
+     *
+     * @return the array, with a value for each row of columns
+     */
+    public long[] openColumns() {
+        return this.openColumns;
     }
 }

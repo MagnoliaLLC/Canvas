@@ -74,7 +74,7 @@
              final short position = (short)(x | (z << 4) | (y << (4+4)));
  
              if (oldTicking) {
-@@ -165,10 +_,53 @@
+@@ -165,10 +_,83 @@
          }
  
          this.updateBlockCallback(sectionX, sectionY, sectionZ, state, previous); // Paper - block counting
@@ -124,6 +124,36 @@
 +        }
 +    }
 +    // Canvas end - apply surface rules to stretches of stone
++
++    // Canvas start - fill flat worlds by layers
++    public void canvas$fillLayer(final int y, final BlockState state) {
++        final boolean one = state.isRandomlyTicking() || this.canvas$shapes != null || ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.isSpecialCollidingBlock(state);
++        final int id = one ? 0 : this.states.canvas$idForFill(state);
++        final net.minecraft.util.BitStorage storage = this.states.data.storage();
++        final Palette<BlockState> palette = this.states.data.palette();
++        int filled = 0;
++
++        for (int column = 0; column < 256; column++) {
++            final int index = y << 8 | column;
++            if (one || !palette.valueFor(storage.get(index)).isAir()) {
++                this.setBlockState(column & 15, y, column >> 4, state, false);
++            } else {
++                storage.set(index, id);
++                filled++;
++            }
++        }
++
++        if (!state.isAir()) {
++            this.nonEmptyBlockCount += (short)filled;
++            if (!state.getFluidState().isEmpty()) {
++                this.fluidCount += (short)filled;
++                if (state.getFluidState().isRandomlyTicking()) {
++                    this.tickingFluidCount += (short)filled;
++                }
++            }
++        }
++    }
++    // Canvas end - fill flat worlds by layers
 +
      public boolean hasOnlyAir() {
          return this.nonEmptyBlockCount == 0;

@@ -1,5 +1,28 @@
 --- a/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
 +++ b/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
+@@ -114,10 +_,19 @@
+ 
+             return (quartX, quartY, quartZ) -> latestChunk.getBiome(QuartPos.toBlock(quartX), QuartPos.toBlock(quartY), QuartPos.toBlock(quartZ));
+         });
+-        return (quartX, quartY, quartZ) -> {
+-            NoiseBiomeResolver chunkNoiseBiomeResolver = unpackedChunkNoiseBiomeResolvers.get(QuartPos.toSection(quartX), QuartPos.toSection(quartZ));
+-            return chunkNoiseBiomeResolver.getNoiseBiome(quartX, quartY, quartZ);
++        // Canvas start - read biomes by columns
++        return new NoiseBiomeResolver() {
++            @Override
++            public Holder<Biome> getNoiseBiome(final int quartX, final int quartY, final int quartZ) {
++                return unpackedChunkNoiseBiomeResolvers.get(QuartPos.toSection(quartX), QuartPos.toSection(quartZ)).getNoiseBiome(quartX, quartY, quartZ);
++            }
++
++            @Override
++            public void canvas$readColumn(final int quartX, final int minQuartY, final int quartZ, final Holder<Biome>[] biomes, final int from, final int count) {
++                unpackedChunkNoiseBiomeResolvers.get(QuartPos.toSection(quartX), QuartPos.toSection(quartZ)).canvas$readColumn(quartX, minQuartY, quartZ, biomes, from, count);
++            }
+         };
++        // Canvas end - read biomes by columns
+     }
+ 
+     public static CompletableFuture<ChunkAccess> buildTerrain(
 @@ -162,6 +_,7 @@
          }
  

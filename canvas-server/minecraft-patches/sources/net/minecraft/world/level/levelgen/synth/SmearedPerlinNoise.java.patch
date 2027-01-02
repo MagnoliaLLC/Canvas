@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/level/levelgen/synth/SmearedPerlinNoise.java
++++ b/net/minecraft/world/level/levelgen/synth/SmearedPerlinNoise.java
+@@ -92,9 +_,12 @@
+         final int sY = volume.sizeY();
+         final int sZ = volume.sizeZ();
+ 
+-        final NoiseGradients.CoordCache[] cacheX = NoiseGradients.getCoordCache(NoiseGradients.COORD_CACHE_X, sX);
+-        final NoiseGradients.CoordCache[] cacheY = NoiseGradients.getCoordCache(NoiseGradients.COORD_CACHE_Y, sY);
+-        final NoiseGradients.CoordCache[] cacheZ = NoiseGradients.getCoordCache(NoiseGradients.COORD_CACHE_Z, sZ);
++        // Canvas start - look up the coordinates of all axes at once
++        final NoiseGradients.AxisCaches caches = NoiseGradients.getAxisCaches(sX, sY, sZ);
++        final NoiseGradients.CoordCache[] cacheX = caches.x;
++        final NoiseGradients.CoordCache[] cacheY = caches.y;
++        final NoiseGradients.CoordCache[] cacheZ = caches.z;
++        // Canvas end - look up the coordinates of all axes at once
+ 
+         // only compute coordinate ONCE
+         // note: we do not need the floating point value of the coordinate, all we need is floor, alpha, and relative

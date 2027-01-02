@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/biome/NoiseBiomeResolver.java
++++ b/net/minecraft/world/level/biome/NoiseBiomeResolver.java
+@@ -9,6 +_,14 @@
+ public interface NoiseBiomeResolver {
+     Holder<Biome> getNoiseBiome(final int quartX, final int quartY, final int quartZ);
+ 
++    // Canvas start - read biomes by columns
++    default void canvas$readColumn(final int quartX, final int minQuartY, final int quartZ, final Holder<Biome>[] biomes, final int from, final int count) {
++        for (int y = 0; y < count; y++) {
++            biomes[from + y] = this.getNoiseBiome(quartX, minQuartY + y, quartZ);
++        }
++    }
++    // Canvas end - read biomes by columns
++
+     default Set<Holder<Biome>> getBiomesWithin(final int x, final int y, final int z, final int radius) {
+         int x0 = QuartPos.fromBlock(x - radius);
+         int y0 = QuartPos.fromBlock(y - radius);

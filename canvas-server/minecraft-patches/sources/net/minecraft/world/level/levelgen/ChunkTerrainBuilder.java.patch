@@ -1,5 +1,24 @@
 --- a/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
 +++ b/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
+@@ -182,6 +_,18 @@
+                 }
+ 
+                 if (inReplaceableRange) {
++                    // Canvas start - fill stretches of fluid
++                    if (!carvedTopBlock && !column.scheduleFluidUpdateForIndex(y)) {
++                        final int lowestY = Math.max(0, minGenerationY - column.minBlockY());
++                        int bottom = y;
++                        while (bottom > lowestY && column.getBlockForIndex(bottom - 1) == noiseBlock && !column.scheduleFluidUpdateForIndex(bottom - 1)) {
++                            bottom--;
++                        }
++                        canvas$fillBlocks(chunk, localX, column.blockY(bottom), blockY, localZ, noiseBlock);
++                        y = bottom;
++                        continue;
++                    }
++                    // Canvas end - fill stretches of fluid
+                     setBlock(chunk, localX, blockY, localZ, noiseBlock);
+                     if (column.scheduleFluidUpdateForIndex(y)) {
+                         chunk.markPosForPostProcessing(mutablePos);
 @@ -216,6 +_,27 @@
                          }
                      }

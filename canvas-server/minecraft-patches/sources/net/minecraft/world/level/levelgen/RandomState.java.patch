@@ -1,10 +1,11 @@
 --- a/net/minecraft/world/level/levelgen/RandomState.java
 +++ b/net/minecraft/world/level/levelgen/RandomState.java
-@@ -41,6 +_,7 @@
+@@ -41,6 +_,8 @@
      private final DensityFunctionCompiler densityFunctionCompiler;
      private final ReentrantLock densityBufferPoolLock = new ReentrantLock();
      private final List<DensityBufferPool> densityBufferPools = new ArrayList<>(16);
 +    private final java.util.concurrent.atomic.AtomicReferenceArray<Aquifer.CanvasLocatedFluid> canvas$sharedFluids = new java.util.concurrent.atomic.AtomicReferenceArray<>(1 << 13); // Canvas - share fluids between chunks
++    private final java.util.concurrent.atomic.AtomicReferenceArray<io.canvasmc.canvas.world.levelgen.CaveWalks> canvas$caveWalks = new java.util.concurrent.atomic.AtomicReferenceArray<>(io.canvasmc.canvas.world.levelgen.CaveWalks.KEPT); // Canvas - follow caves once for all chunks they reach
  
      @VisibleForTesting
      public static RandomState createForTesting(final HolderGetter<NormalNoise> noises, final long seed, final NoiseGeneratorSettings generatorSettings) {
@@ -32,7 +33,7 @@
          };
      }
  
-@@ -138,10 +_,22 @@
+@@ -138,12 +_,40 @@
      }
  
      public Noise getOrCreateNoise(final ResourceKey<NormalNoise> noise) {
@@ -54,4 +55,22 @@
 +        // Canvas end - look up noises without a lock
          return this.positionalRandoms.computeIfAbsent(name, key -> this.random.fromHashOf(name).forkPositional());
      }
++
++    // Canvas start - follow caves once for all chunks they reach
++    public io.canvasmc.canvas.world.levelgen.CaveWalks canvas$caveWalks(
++        final net.minecraft.world.level.ChunkPos source, final net.minecraft.world.level.biome.BiomeGenerationSettings biome, final VerticalAnchor.Context context
++    ) {
++        final int slot = io.canvasmc.canvas.world.levelgen.CaveWalks.slot(source.x(), source.z());
++        final io.canvasmc.canvas.world.levelgen.CaveWalks known = this.canvas$caveWalks.getAcquire(slot);
++        if (known != null && known.are(source.x(), source.z(), biome, context)) {
++            return known;
++        }
++
++        final io.canvasmc.canvas.world.levelgen.CaveWalks walks = io.canvasmc.canvas.world.levelgen.CaveWalks.follow(this.seed, source, biome, context);
++        this.canvas$caveWalks.setRelease(slot, walks);
++        return walks;
++    }
++    // Canvas end - follow caves once for all chunks they reach
  
+     public MaterialSystem materialSystem() {
+         return this.materialSystem;

@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
 +++ b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
-@@ -65,13 +_,23 @@
+@@ -65,13 +_,30 @@
          int seaLevel = settings.seaLevel();
          Aquifer.FluidStatus seaStatus = new Aquifer.FluidStatus(seaLevel, settings.defaultFluid());
          Aquifer.FluidStatus emptyStatus = new Aquifer.FluidStatus(DimensionType.MIN_Y * 2, Blocks.AIR.defaultBlockState());
@@ -9,6 +9,7 @@
 -                return emptyStatus;
 -            } else {
 -                return y < Math.min(-54, seaLevel) ? lavaStatus : seaStatus;
+-            }
 +        // Canvas start - work out densities by cell
 +        return new Aquifer.FluidPicker() {
 +            @Override
@@ -23,9 +24,46 @@
 +            @Override
 +            public int canvas$airFrom() {
 +                return seaLevel;
-             }
++            }
++
++            // Canvas start - fill stretches of fluid
++            @Override
++            public int canvas$noLavaFrom() {
++                return seaStatus.fluidType().is(Blocks.LAVA) ? seaLevel : Math.min(-54, seaLevel);
++            }
++            // Canvas end - fill stretches of fluid
          };
 +        // Canvas end - work out densities by cell
      }
  
      @Override
+@@ -173,8 +_,7 @@
+             return null;
+         }
+ 
+-        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(RandomSupport.generateUniqueSeed()));
+-        int range = 8;
++        int range = 8; // Canvas - follow caves once for all chunks they reach
+         ChunkPos pos = chunk.getPos();
+         int protectedBlocksOnTop = chunk.isUpgrading() ? 0 : 7;
+         int minY = Math.max(verticalAnchorContext.minY(), heightAccessor.getMinY()) + 1;
+@@ -192,18 +_,7 @@
+                     sourceBiomeGenerationSettings = this.getBiomeGenerationSettingsForCarver(noiseBiomeResolver, sourcePos);
+                 }
+ 
+-                Iterable<Holder<WorldCarver>> carvers = sourceBiomeGenerationSettings.getCarvers();
+-                int index = 0;
+-
+-                for (Holder<WorldCarver> carverHolder : carvers) {
+-                    WorldCarver carver = carverHolder.value();
+-                    random.setLargeFeatureSeed(randomState.seed() + index, sourcePos.x(), sourcePos.z());
+-                    if (carver.isStartChunk(random)) {
+-                        carver.carve(verticalAnchorContext, random, chunk.getPos(), sourcePos, mask);
+-                    }
+-
+-                    index++;
+-                }
++                randomState.canvas$caveWalks(sourcePos, sourceBiomeGenerationSettings, verticalAnchorContext).carve(randomState.seed(), pos, mask); // Canvas - follow caves once for all chunks they reach
+             }
+         }
+ 

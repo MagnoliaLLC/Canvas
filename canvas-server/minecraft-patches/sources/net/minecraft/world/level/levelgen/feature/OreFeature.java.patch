@@ -29,3 +29,69 @@
          int touchedMinX = sizeXZ;
          int touchedMaxX = -1;
          int touchedMinZ = sizeXZ;
+@@ -179,6 +_,11 @@
+             Function<BlockPos, BlockState> getBlockState = sectionGetter::getBlockState;
+             SectionPos activeSection = null;
+             LevelChunkSection section = null;
++            // Canvas start - test a run of the same block once
++            final boolean byState = this.canvas$testsOnlyState();
++            BlockState lastState = null;
++            BlockReplacement lastTarget = null;
++            // Canvas end - test a run of the same block once
+ 
+             for (int gridX = touchedMinX; gridX <= touchedMaxX; gridX++) {
+                 int x = xStart + gridX;
+@@ -213,15 +_,16 @@
+                                     int sectionRelativeY = SectionPos.sectionRelative(y);
+                                     BlockState blockState = section.getBlockState(sectionRelativeX, sectionRelativeY, sectionRelativeZ);
+ 
+-                                    for (BlockReplacement targetState : this.targetStates) {
+-                                        if (targetState.target().test(blockState, orePos, random)) {
+-                                            if (this.checkAirExposure(getBlockState, random, orePos)) {
+-                                                section.setBlockState(sectionRelativeX, sectionRelativeY, sectionRelativeZ, targetState.state(), false);
+-                                                placed++;
+-                                            }
+-                                            break;
+-                                        }
+-                                    }
++                                    // Canvas start - test a run of the same block once
++                                    if (!byState || blockState != lastState) {
++                                        lastTarget = this.canvas$findTarget(blockState, orePos, random);
++                                        lastState = blockState;
++                                    }
++                                    if (lastTarget != null && this.checkAirExposure(getBlockState, random, orePos)) {
++                                        section.setBlockState(sectionRelativeX, sectionRelativeY, sectionRelativeZ, lastTarget.state(), false);
++                                        placed++;
++                                    }
++                                    // Canvas end - test a run of the same block once
+                                 }
+                             }
+                         }
+@@ -232,4 +_,27 @@
+ 
+         return placed > 0;
+     }
++
++    // Canvas start - test a run of the same block once
++    private boolean canvas$testsOnlyState() {
++        for (final BlockReplacement target : this.targetStates) {
++            final net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest test = target.target();
++            if (!(test instanceof net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest)
++                && test.getClass() != net.minecraft.world.level.levelgen.structure.templatesystem.BlockMatchTest.class
++                && test.getClass() != net.minecraft.world.level.levelgen.structure.templatesystem.BlockStateMatchTest.class) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    private @org.jspecify.annotations.Nullable BlockReplacement canvas$findTarget(final BlockState state, final BlockPos pos, final RandomSource random) {
++        for (final BlockReplacement target : this.targetStates) {
++            if (target.target().test(state, pos, random)) {
++                return target;
++            }
++        }
++        return null;
++    }
++    // Canvas end - test a run of the same block once
+ }

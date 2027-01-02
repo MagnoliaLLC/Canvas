@@ -281,6 +281,23 @@
      }
  
      public NewChunkHolder getChunkHolder(final int chunkX, final int chunkZ) {
+@@ -1058,6 +_,16 @@
+         return this.chunkHolders.get(position);
+     }
+ 
++    // Canvas start - look up neighbours once
++    // the chunk holders up to a radius away, by x and then z
++    NewChunkHolder[] canvas$getChunkHolders(final int chunkX, final int chunkZ, final int radius) {
++        final int side = 2 * radius + 1;
++        final NewChunkHolder[] holders = new NewChunkHolder[side * side];
++        this.chunkHolders.read(chunkX - radius, chunkZ - radius, side, holders);
++        return holders;
++    }
++    // Canvas end - look up neighbours once
++
+     public void raisePriority(final int x, final int z, final Priority priority) {
+         final NewChunkHolder chunkHolder = this.getChunkHolder(x, z);
+         if (chunkHolder != null) {
 @@ -1348,6 +_,7 @@
      // note: never call while inside the chunk system, this will absolutely break everything
      public void processUnloads() {

@@ -1,5 +1,20 @@
 --- a/net/minecraft/server/level/WorldGenRegion.java
 +++ b/net/minecraft/server/level/WorldGenRegion.java
+@@ -65,7 +_,13 @@
+ public class WorldGenRegion implements WorldGenLevel {
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private static final Identifier WORLDGEN_REGION_RANDOM = Identifier.withDefaultNamespace("worldgen_region_random");
+-    private final StaticCache2D<@Nullable ChunkAccess> cache;
++    // Canvas start - look up chunks once they are read
++    private final StaticCache2D<GenerationChunkHolder> cache;
++    private final @Nullable ChunkAccess[] canvas$chunks; // those read so far
++    private final int canvas$firstX;
++    private final int canvas$firstZ;
++    private final int canvas$side;
++    // Canvas end - look up chunks once they are read
+     private final ChunkAccess center;
+     private final ServerLevel level;
+     private final long seed;
 @@ -77,7 +_,7 @@
      private final ChunkStep generatingStep;
      private @Nullable Supplier<String> currentlyGenerating;
@@ -9,7 +24,27 @@
      private final int centerChunkX;
      private final int centerChunkZ;
      private final int writeRadius;
-@@ -137,7 +_,6 @@
+@@ -121,11 +_,14 @@
+ 
+     public WorldGenRegion(final ServerLevel level, final StaticCache2D<GenerationChunkHolder> cache, final ChunkStep generatingStep, final ChunkAccess center) {
+         this.generatingStep = generatingStep;
+-        this.cache = cache.map((holder, x, z) -> {
+-            int distance = center.getPos().getChessboardDistance(x, z);
+-            ChunkStatus maxAllowedStatus = distance >= generatingStep.directDependencies().size() ? null : generatingStep.directDependencies().get(distance);
+-            return maxAllowedStatus == null ? null : holder.getChunkIfPresentUnchecked(maxAllowedStatus);
+-        });
++        // Canvas start - look up chunks once they are read
++        this.cache = cache;
++        final int radius = generatingStep.directDependencies().size() - 1;
++        this.canvas$side = 2 * radius + 1;
++        this.canvas$chunks = new ChunkAccess[this.canvas$side * this.canvas$side];
++        this.canvas$firstX = center.getPos().x() - radius;
++        this.canvas$firstZ = center.getPos().z() - radius;
++        // Canvas end - look up chunks once they are read
+         this.center = center;
+         this.level = level;
+         this.seed = level.getSeed();
+@@ -137,10 +_,28 @@
          this.centerChunkX = centerPos.x();
          this.centerChunkZ = centerPos.z();
          this.writeRadius = generatingStep.blockStateWriteRadius();
@@ -17,6 +52,46 @@
          this.structureManager = level.structureManager().forWorldGenRegion(this); // Folia - region threading
      }
  
++    // Canvas start - look up chunks once they are read
++    private @Nullable ChunkAccess canvas$chunk(final int chunkX, final int chunkZ) {
++        final int x = chunkX - this.canvas$firstX;
++        final int z = chunkZ - this.canvas$firstZ;
++        if (x < 0 || x >= this.canvas$side || z < 0 || z >= this.canvas$side) {
++            this.cache.get(chunkX, chunkZ); // throws if even further away
++            return null;
++        }
++
++        final int index = x * this.canvas$side + z;
++        final ChunkAccess known = this.canvas$chunks[index];
++        if (known != null) {
++            return known;
++        }
++        final ChunkStatus status = this.generatingStep.directDependencies().get(this.center.getPos().getChessboardDistance(chunkX, chunkZ));
++        return this.canvas$chunks[index] = this.cache.get(chunkX, chunkZ).getChunkIfPresentUnchecked(status);
++    }
++    // Canvas end - look up chunks once they are read
++
+     public boolean isOldChunkAround(final ChunkPos pos, final int range) {
+         return this.level.getChunkSource().chunkMap.isOldChunkAround(pos, range);
+     }
+@@ -174,7 +_,7 @@
+     public ChunkAccess getChunk(final int chunkX, final int chunkZ) {
+         // Paper start - optimise chunk generation
+         // We can skip the status checking logic, as it will never fail when status = EMPTY
+-        final ChunkAccess ret = this.cache.get(chunkX, chunkZ);
++        final ChunkAccess ret = this.canvas$chunk(chunkX, chunkZ); // Canvas - look up chunks once they are read
+         if (ret != null) {
+             return ret;
+         }
+@@ -191,7 +_,7 @@
+             : this.generatingStep.directDependencies().get(distance);
+         ChunkAccess chunk;
+         if (maxAllowedStatus != null) {
+-            chunk = this.cache.get(chunkX, chunkZ);
++            chunk = this.canvas$chunk(chunkX, chunkZ); // Canvas - look up chunks once they are read
+             if (chunk != null && targetStatus.isOrBefore(maxAllowedStatus)) {
+                 return chunk;
+             }
 @@ -656,6 +_,13 @@
  
      @Override

@@ -129,6 +129,79 @@
      }
  
      public static void copyHeightmap(final ChunkAccess chunk, final Heightmap.Types fromType, final Heightmap.Types toType) {
+@@ -61,6 +_,12 @@
+                 allHeightmaps.add(chunk.getOrCreateHeightmapUnprimed(type));
+             }
+ 
++            // Canvas start - find heights by rows
++            if (size <= 4 && chunk.getClass() == net.minecraft.world.level.chunk.ProtoChunk.class && canvas$primeByRows(chunk, allHeightmaps)) {
++                return;
++            }
++            // Canvas end - find heights by rows
++
+             List<Heightmap> remainingHeightmaps = new ObjectArrayList<>(size);
+             int highestSectionPosition = chunk.getHighestSectionPosition() + 16;
+             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+@@ -93,6 +_,59 @@
+         }
+     }
+ 
++    // Canvas start - find heights by rows
++    private static boolean canvas$primeByRows(final ChunkAccess chunk, final List<Heightmap> heightmaps) {
++        final io.canvasmc.canvas.world.chunk.GenerationBuffers buffers = io.canvasmc.canvas.world.chunk.GenerationBuffers.local();
++        final io.canvasmc.canvas.world.chunk.BlockRows rows = buffers.blockRows();
++        final java.util.function.ToLongFunction<BlockState> taken = state -> {
++            long types = 0L;
++            for (int i = 0; i < heightmaps.size() && !state.is(Blocks.AIR); i++) {
++                types |= heightmaps.get(i).isOpaque.test(state) ? 1L << (i << 4) : 0L;
++            }
++            return types;
++        };
++
++        final int[] found = buffers.heights(); // by type and column, 0 if nothing is there
++        java.util.Arrays.fill(found, 0);
++        final long[] open = buffers.openColumns(); // by z, 16 bits for each type
++        java.util.Arrays.fill(open, -1L >>> (4 - heightmaps.size() << 4));
++        long left = -1L;
++
++        for (int sectionIndex = chunk.getSectionIndex(chunk.getHighestSectionPosition()); sectionIndex >= 0 && left != 0L; sectionIndex--) {
++            final net.minecraft.world.level.chunk.LevelChunkSection section = chunk.getSection(sectionIndex);
++            if (section.hasOnlyAir()) {
++                continue;
++            }
++            if (!rows.read(section.getStates(), taken)) {
++                return false;
++            }
++
++            for (int y = 15; y >= 0 && left != 0L; y--) {
++                left = 0L;
++                for (int z = 0; z < 16; z++) {
++                    final long hit = open[z] == 0L ? 0L : open[z] & rows.row(y << 4 | z);
++                    for (long rest = hit; rest != 0L; rest &= rest - 1L) {
++                        final int bit = Long.numberOfTrailingZeros(rest);
++                        found[(bit >> 4) << 8 | z << 4 | bit & 15] = (sectionIndex << 4 | y) + 1;
++                    }
++                    left |= open[z] &= ~hit;
++                }
++            }
++        }
++
++        final int[] all = TEMP_ARRAY.get();
++        for (int i = 0; i < heightmaps.size(); i++) {
++            final Heightmap heightmap = heightmaps.get(i);
++            for (int column = 0; column < all.length; column++) {
++                final int height = found[i << 8 | column];
++                all[column] = height == 0 ? canvas$get(heightmap.canvas$heights, column) : height;
++            }
++            heightmap.canvas$setAll(all, false);
++        }
++        return true;
++    }
++    // Canvas end - find heights by rows
++
+     public boolean update(final int localX, final int localY, final int localZ, final BlockState state) {
+         int firstAvailable = this.getFirstAvailable(localX, localZ);
+         if (localY <= firstAvailable - 2) {
 @@ -131,37 +_,43 @@
      }
  

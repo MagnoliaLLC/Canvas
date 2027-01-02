@@ -114,6 +114,7 @@ public final class CellDensity {
         private float[] densities;
         private int used;
 
+        private final float[] structureBounds = new float[2];
         private final float[] min;
         private final float[] max;
         private final int[] bounded;
@@ -178,6 +179,18 @@ public final class CellDensity {
          */
         public int topOfCell(final int y) {
             return y | this.density.sizeY - 1;
+        }
+
+        /**
+         * Gets the lowest block of the cell a block is in
+         *
+         * @param y
+         *     how far the block is from the bottom of the volume
+         *
+         * @return how far the lowest block is from it
+         */
+        public int bottomOfCell(final int y) {
+            return y & -this.density.sizeY;
         }
 
         /**
@@ -650,16 +663,27 @@ public final class CellDensity {
             final int minX = cells.minBlockX();
             final int minY = cells.minBlockY();
             final int minZ = cells.minBlockZ();
-            final boolean near = structures != null && structures.canvas$reaches(
-                minX, minY, minZ, minX + cells.density.sizeX - 1, minY + cells.density.sizeY - 1, minZ + cells.density.sizeZ - 1
+            if (structures == null) {
+                this.bounds(cells, 0.0F, 0.0F);
+                return;
+            }
+
+            final float[] bounds = cells.structureBounds;
+            structures.canvas$bound(
+                minX, minY, minZ, minX + cells.density.sizeX - 1, minY + cells.density.sizeY - 1, minZ + cells.density.sizeZ - 1, bounds
             );
-            this.bounds(cells, near ? Float.NEGATIVE_INFINITY : 0.0F, near ? Float.POSITIVE_INFINITY : 0.0F);
+            this.bounds(cells, bounds[0], bounds[1]);
         }
 
         @Override
         float[] find(final Cells cells) {
             final float[] out = cells.buffer(this.id);
-            this.sampler.sampleVolume(cells.context, cells.buffers[this.id], cells.cellVolume());
+            final Beardifier structures = cells.context.getField(Beardifier.CONTEXT_KEY);
+            if (structures == null || !structures.canvas$sampleBox(
+                out, cells.minBlockX(), cells.minBlockY(), cells.minBlockZ(), cells.density.sizeX, cells.density.sizeY, cells.density.sizeZ
+            )) {
+                this.sampler.sampleVolume(cells.context, cells.buffers[this.id], cells.cellVolume());
+            }
             return out;
         }
     }

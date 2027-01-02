@@ -1,5 +1,19 @@
 --- a/net/minecraft/world/level/chunk/CarvingMask.java
 +++ b/net/minecraft/world/level/chunk/CarvingMask.java
+@@ -38,6 +_,13 @@
+         this.mask.set(this.getIndex(x, y, z));
+     }
+ 
++    // Canvas start - follow caves once for all chunks they reach
++    public void canvas$carve(final int x, final int minY, final int maxY, final int z) {
++        final int column = this.getIndexXz(x, z) - this.minY;
++        this.mask.set(column + minY, column + maxY + 1);
++    }
++    // Canvas end - follow caves once for all chunks they reach
++
+     public void applyFilter(final CarvingMask.Filter filter) {
+         if (!this.mask.isEmpty()) {
+             int index = 0;
 @@ -79,6 +_,14 @@
              int indexY = y - CarvingMask.this.minY;
              return indexY >= 0 && indexY < CarvingMask.this.height && CarvingMask.this.mask.get(this.baseIndex + indexY);

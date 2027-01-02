@@ -1,0 +1,80 @@
+--- a/net/minecraft/world/level/levelgen/carver/CaveWorldCarver.java
++++ b/net/minecraft/world/level/levelgen/carver/CaveWorldCarver.java
+@@ -71,6 +_,11 @@
+             double startVerticalRadiusMultiplier = this.startVerticalRadiusMultiplier.sample(random);
+             double floorLevel = this.floorLevel.sample(random);
+             WorldCarver.CarveSkipChecker skipChecker = (xd, yd, zd, worldY) -> shouldSkip(xd, yd, zd, floorLevel);
++            // Canvas start - follow caves once for all chunks they reach
++            if (output instanceof final io.canvasmc.canvas.world.levelgen.CaveWalks walks) {
++                walks.floor(floorLevel);
++            }
++            // Canvas end - follow caves once for all chunks they reach
+             int tunnels = 1;
+             if (random.nextInt(4) == 0) {
+                 double yScale = this.roomVerticalRadiusMultiplier.sample(random);
+@@ -129,6 +_,12 @@
+     ) {
+         double horizontalRadius = 1.5 + Mth.sin((float) (Math.PI / 2)) * thickness;
+         double verticalRadius = horizontalRadius * yScale;
++        // Canvas start - follow caves once for all chunks they reach
++        if (output instanceof final io.canvasmc.canvas.world.levelgen.CaveWalks walks) {
++            walks.room(x + 1.0, y, z, horizontalRadius, verticalRadius);
++            return;
++        }
++        // Canvas end - follow caves once for all chunks they reach
+         WorldCarver.carveEllipsoid(chunkPos, x + 1.0, y, z, horizontalRadius, verticalRadius, output, skipChecker);
+     }
+ 
+@@ -154,6 +_,10 @@
+         boolean steep = random.nextInt(6) == 0;
+         float yRota = 0.0F;
+         float xRota = 0.0F;
++        // Canvas start - follow caves once for all chunks they reach
++        final io.canvasmc.canvas.world.levelgen.@org.jspecify.annotations.Nullable CaveWalks walks = output instanceof final io.canvasmc.canvas.world.levelgen.CaveWalks all ? all : null;
++        final int walk = walks == null ? 0 : walks.begin(thickness, dist, yScale, horizontalRadiusMultiplier, verticalRadiusMultiplier);
++        // Canvas end - follow caves once for all chunks they reach
+ 
+         for (int currentStep = step; currentStep < dist; currentStep++) {
+             double horizontalRadius = 1.5 + Mth.sin(Mth.PI * currentStep / dist) * thickness;
+@@ -204,10 +_,21 @@
+                     output,
+                     skipChecker
+                 );
++                // Canvas start - follow caves once for all chunks they reach
++                if (walks != null) {
++                    walks.end(walk);
++                }
++                // Canvas end - follow caves once for all chunks they reach
+                 return;
+             }
+ 
+             if (random.nextInt(4) != 0) {
++                // Canvas start - follow caves once for all chunks they reach
++                if (walks != null) {
++                    walks.step(x, y, z, currentStep);
++                    continue;
++                }
++                // Canvas end - follow caves once for all chunks they reach
+                 if (!WorldCarver.canReach(chunkPos, x, z, currentStep, dist, thickness)) {
+                     return;
+                 }
+@@ -217,7 +_,18 @@
+                 );
+             }
+         }
+-    }
++        // Canvas start - follow caves once for all chunks they reach
++        if (walks != null) {
++            walks.end(walk);
++        }
++        // Canvas end - follow caves once for all chunks they reach
++    }
++
++    // Canvas start - follow caves once for all chunks they reach
++    public static boolean canvas$shouldSkip(final double xd, final double yd, final double zd, final double floorLevel) {
++        return shouldSkip(xd, yd, zd, floorLevel);
++    }
++    // Canvas end - follow caves once for all chunks they reach
+ 
+     private static boolean shouldSkip(final double xd, final double yd, final double zd, final double floorLevel) {
+         return yd <= floorLevel || xd * xd + yd * yd + zd * zd >= 1.0;
