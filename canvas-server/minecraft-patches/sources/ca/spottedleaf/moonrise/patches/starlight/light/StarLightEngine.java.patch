@@ -1,26 +1,167 @@
 --- a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightEngine.java
 +++ b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightEngine.java
-@@ -276,11 +_,22 @@
+@@ -276,12 +_,75 @@
              final int chunkZ = ((index / 5) % 5) - this.chunkOffsetZ;
              final int ySections = this.maxSection - this.minSection + 1;
              final int chunkY = ((index / (5*5)) % (ySections + 2 + 2)) - this.chunkOffsetY;
 -            if ((nibble != null && nibble.updateVisible()) || this.notifyUpdateCache[index]) {
 +            // Canvas start - skip saving unchanged chunks - lighting a neighbour gives a section without sky light one for the
 +            // length of the update only, the chunk itself never sees it
-+            if (((nibble != null && nibble.updateVisible()) && this.canvas$isStored(nibble, chunkX, chunkY, chunkZ)) || this.notifyUpdateCache[index]) {
++            if (((nibble != null && nibble.updateVisible()) && this.canvas$store(index, nibble, chunkX, chunkY, chunkZ)) || this.notifyUpdateCache[index]) { // Canvas - reduce chunk memory
 +            // Canvas end - skip saving unchanged chunks
                  lightAccess.onLightUpdate(this.skylightPropagator ? LightLayer.SKY : LightLayer.BLOCK, SectionPos.of(chunkX, chunkY, chunkZ));
              }
          }
      }
-+
+ 
 +    // Canvas start - skip saving unchanged chunks
-+    private boolean canvas$isStored(final SWMRNibbleArray nibble, final int chunkX, final int chunkY, final int chunkZ) {
++    private static final java.lang.invoke.VarHandle CANVAS$NIBBLES = java.lang.invoke.MethodHandles.arrayElementVarHandle(SWMRNibbleArray[].class); // Canvas - reduce chunk memory
++
++    private boolean canvas$store(final int index, final SWMRNibbleArray nibble, final int chunkX, final int chunkY, final int chunkZ) {
 +        final ChunkAccess chunk = this.getChunkInCache(chunkX, chunkZ);
 +        final SWMRNibbleArray[] stored = chunk == null ? null : this.getNibblesOnChunk(chunk);
-+        return stored == null || stored[chunkY - this.minLightSection] == nibble;
++        // Canvas start - reduce chunk memory
++        if (stored == null) {
++            return true;
++        }
++
++        final int section = chunkY - this.minLightSection;
++        if (!nibble.canvas$isReplacing() && stored[section] != nibble) {
++            return false;
++        }
++
++        final SWMRNibbleArray kept = nibble.canvas$stored();
++        if (stored[section] != kept) {
++            CANVAS$NIBBLES.setRelease(stored, section, kept);
++        }
++        this.nibbleCache[index] = kept;
++        return true;
++        // Canvas end - reduce chunk memory
 +    }
 +    // Canvas end - skip saving unchanged chunks
- 
++    // Canvas start - reduce chunk memory
++    // what has to be written to in place of a nibble of the cache, as others may have the same one
++    protected final SWMRNibbleArray canvas$own(final int index, final SWMRNibbleArray nibble) {
++        if (!nibble.canvas$isShared()) {
++            return nibble;
++        }
++        final SWMRNibbleArray replacement = nibble.canvas$replacement();
++        this.nibbleCache[index] = replacement;
++        return replacement;
++    }
++
++    protected final SWMRNibbleArray canvas$own(final int chunkX, final int chunkY, final int chunkZ, final SWMRNibbleArray nibble) {
++        return this.canvas$own(chunkX + 5*chunkZ + (5 * 5) * chunkY + this.chunkSectionIndexOffset, nibble);
++    }
++
++    // takes a nibble out of the cache
++    protected final void canvas$removeNibble(final int index, final SWMRNibbleArray nibble) {
++        if (nibble.updateVisible()) {
++            final int chunkX = (index % 5) - this.chunkOffsetX;
++            final int chunkZ = ((index / 5) % 5) - this.chunkOffsetZ;
++            final int chunkY = (index / (5*5)) - this.chunkOffsetY;
++            this.canvas$store(index, nibble, chunkX, chunkY, chunkZ);
++        }
++        this.nibbleCache[index] = null;
++    }
++
++    private static SWMRNibbleArray[] canvas$stored(final SWMRNibbleArray[] nibbles) {
++        final SWMRNibbleArray[] stored = new SWMRNibbleArray[nibbles.length];
++        for (int i = 0; i < nibbles.length; ++i) {
++            stored[i] = nibbles[i].canvas$stored();
++        }
++        return stored;
++    }
++    // Canvas end - reduce chunk memory
++
      protected final void destroyCaches() {
          Arrays.fill(this.sectionCache, null);
+         Arrays.fill(this.nibbleCache, null);
+@@ -329,7 +_,7 @@
+         final SWMRNibbleArray nibble = this.nibbleCache[sectionIndex];
+ 
+         if (nibble != null) {
+-            nibble.set((worldX & 15) | ((worldZ & 15) << 4) | ((worldY & 15) << 8), level);
++            this.canvas$own(sectionIndex, nibble).set((worldX & 15) | ((worldZ & 15) << 4) | ((worldY & 15) << 8), level); // Canvas - reduce chunk memory
+             if (this.isClientSide) {
+                 int cx1 = (worldX - 1) >> 4;
+                 int cx2 = (worldX + 1) >> 4;
+@@ -370,7 +_,7 @@
+         final SWMRNibbleArray nibble = this.nibbleCache[sectionIndex];
+ 
+         if (nibble != null) {
+-            nibble.set(localIndex, level);
++            this.canvas$own(sectionIndex, nibble).set(localIndex, level); // Canvas - reduce chunk memory
+             if (this.isClientSide) {
+                 int cx1 = (worldX - 1) >> 4;
+                 int cx2 = (worldX + 1) >> 4;
+@@ -404,9 +_,7 @@
+     private static SWMRNibbleArray[] getFilledEmptyLight(final int totalLightSections) {
+         final SWMRNibbleArray[] ret = new SWMRNibbleArray[totalLightSections];
+ 
+-        for (int i = 0, len = ret.length; i < len; ++i) {
+-            ret[i] = new SWMRNibbleArray(null, true);
+-        }
++        Arrays.fill(ret, SWMRNibbleArray.canvas$sharedNull()); // Canvas - reduce chunk memory
+ 
+         return ret;
+     }
+@@ -1002,7 +_,12 @@
+                     final long key = CoordinateUtils.getChunkKey(neighbourX, neighbourZ);
+ 
+                     // now insert the neighbour chunk and light it
+-                    final SWMRNibbleArray[] nibbles = getFilledEmptyLight(this.world);
++                    // Canvas start - reduce chunk memory - lighting others goes on writing to these
++                    final SWMRNibbleArray[] nibbles = new SWMRNibbleArray[WorldUtil.getTotalLightSections(this.world)];
++                    for (int section = 0; section < nibbles.length; ++section) {
++                        nibbles[section] = new SWMRNibbleArray(null, true);
++                    }
++                    // Canvas end - reduce chunk memory
+                     nibblesByChunk.put(key, nibbles);
+ 
+                     this.setChunkInCache(neighbourX, neighbourZ, neighbour);
+@@ -1029,7 +_,7 @@
+                 nibble.updateVisible();
+             }
+ 
+-            this.setNibbles(chunk, nibbles);
++            this.setNibbles(chunk, canvas$stored(nibbles)); // Canvas - reduce chunk memory
+ 
+             for (int y = this.minLightSection; y <= this.maxLightSection; ++y) {
+                 lightAccess.onLightUpdate(this.skylightPropagator ? LightLayer.SKY : LightLayer.BLOCK, SectionPos.of(chunkX, y, chunkZ));
+@@ -1181,7 +_,7 @@
+                         continue;
+                     }
+ 
+-                    currentNibble.set(localIndex, targetLevel);
++                    this.canvas$own(sectionIndex, currentNibble).set(localIndex, targetLevel); // Canvas - reduce chunk memory
+                     this.postLightUpdate(offX, offY, offZ);
+ 
+                     if (targetLevel > 1) {
+@@ -1240,7 +_,7 @@
+                         continue;
+                     }
+ 
+-                    currentNibble.set(localIndex, targetLevel);
++                    this.canvas$own(sectionIndex, currentNibble).set(localIndex, targetLevel); // Canvas - reduce chunk memory
+                     this.postLightUpdate(offX, offY, offZ);
+ 
+                     if (targetLevel > 1) {
+@@ -1341,7 +_,7 @@
+                                         | (flags | FLAG_WRITE_LEVEL);
+                     }
+ 
+-                    currentNibble.set(localIndex, 0);
++                    this.canvas$own(sectionIndex, currentNibble).set(localIndex, 0); // Canvas - reduce chunk memory
+                     this.postLightUpdate(offX, offY, offZ);
+ 
+                     if (targetLevel > 0) {
+@@ -1412,7 +_,7 @@
+                                         | (flags | FLAG_WRITE_LEVEL);
+                     }
+ 
+-                    currentNibble.set(localIndex, 0);
++                    this.canvas$own(sectionIndex, currentNibble).set(localIndex, 0); // Canvas - reduce chunk memory
+                     this.postLightUpdate(offX, offY, offZ);
+ 
+                     if (targetLevel > 0) { // we actually need to propagate 0 just in case we find a neighbour...

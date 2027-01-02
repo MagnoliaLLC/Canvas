@@ -1,11 +1,63 @@
 --- a/net/minecraft/world/ticks/ProtoChunkTicks.java
 +++ b/net/minecraft/world/ticks/ProtoChunkTicks.java
-@@ -8,7 +_,7 @@
+@@ -7,8 +_,16 @@
+ import net.minecraft.core.BlockPos;
  
  public class ProtoChunkTicks<T> implements TickContainerAccess<T>, SerializableTickContainer<T> {
-     private final List<SavedTick<T>> ticks = new ArrayList<>();
+-    private final List<SavedTick<T>> ticks = new ArrayList<>();
 -    private final Set<SavedTick<?>> ticksPerPosition = new ObjectOpenCustomHashSet<>(SavedTick.UNIQUE_TICK_HASH);
-+    private final Set<SavedTick<?>> ticksPerPosition = new ObjectOpenCustomHashSet<>(0, SavedTick.UNIQUE_TICK_HASH); // Canvas - reduce chunk memory
++    // Canvas start - reduce chunk memory - packed, and with a set only if one of them can't be
++    private List<SavedTick<T>> ticks = List.of();
++    private Set<SavedTick<?>> ticksPerPosition = Set.of();
++
++    public void canvas$trim() {
++        if (this.ticks instanceof io.canvasmc.canvas.world.ticks.PackedTicks<T> packed) {
++            packed.trim();
++        }
++    }
++    // Canvas end - reduce chunk memory
  
      @Override
      public void schedule(final ScheduledTick<T> tick) {
+@@ -17,6 +_,18 @@
+     }
+ 
+     private void schedule(final SavedTick<T> newTick) {
++        // Canvas start - reduce chunk memory
++        if (this.ticks.isEmpty()) {
++            this.ticks = new io.canvasmc.canvas.world.ticks.PackedTicks<>(newTick.pos(), 4);
++        }
++        if (this.ticks instanceof io.canvasmc.canvas.world.ticks.PackedTicks<T> packed) {
++            if (packed.has(newTick.type(), newTick.pos()) || packed.offer(newTick)) {
++                return;
++            }
++            this.ticks = new ArrayList<>(packed);
++            this.ticksPerPosition = new ObjectOpenCustomHashSet<>(packed, SavedTick.UNIQUE_TICK_HASH);
++        }
++        // Canvas end - reduce chunk memory
+         if (this.ticksPerPosition.add(newTick)) {
+             this.ticks.add(newTick);
+         }
+@@ -24,7 +_,12 @@
+ 
+     @Override
+     public boolean hasScheduledTick(final BlockPos pos, final T type) {
+-        return this.ticksPerPosition.contains(SavedTick.probe(type, pos));
++        // Canvas start - reduce chunk memory
++        if (this.ticks instanceof io.canvasmc.canvas.world.ticks.PackedTicks<T> packed) {
++            return packed.has(type, pos);
++        }
++        return !this.ticks.isEmpty() && this.ticksPerPosition.contains(SavedTick.probe(type, pos));
++        // Canvas end - reduce chunk memory
+     }
+ 
+     @Override
+@@ -38,7 +_,7 @@
+     }
+ 
+     public List<SavedTick<T>> scheduledTicks() {
+-        return List.copyOf(this.ticks);
++        return this.ticks instanceof io.canvasmc.canvas.world.ticks.PackedTicks<T> packed ? packed.copy() : List.copyOf(this.ticks); // Canvas - reduce chunk memory
+     }
+ 
+     public static <T> ProtoChunkTicks<T> load(final List<SavedTick<T>> ticks) {

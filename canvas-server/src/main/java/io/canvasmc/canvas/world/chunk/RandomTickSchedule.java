@@ -29,7 +29,7 @@ public final class RandomTickSchedule {
     }
 
     private final short[] ticking;
-    private final long[] nextLandings;
+    private long @Nullable [] nextLandings; // made with the first tick, most chunks are too far from players for one
     private long picks;
     private long nextPrecipitation = STALE;
     private long nextEvent = STALE;
@@ -49,8 +49,6 @@ public final class RandomTickSchedule {
 
     public RandomTickSchedule(final int sections) {
         this.ticking = new short[sections];
-        this.nextLandings = new long[sections];
-        Arrays.fill(this.nextLandings, STALE);
     }
 
     public static int section(final int landing) {
@@ -77,7 +75,9 @@ public final class RandomTickSchedule {
 
     private void land(final int section, final int ticking) {
         this.ticking[section] = (short) ticking;
-        this.nextLandings[section] = STALE;
+        if (this.nextLandings != null) {
+            this.nextLandings[section] = STALE;
+        }
         this.nextEvent = STALE;
 
         final TickingChunks<?> chunks = this.chunks;
@@ -270,6 +270,11 @@ public final class RandomTickSchedule {
      * once it has none left.
      */
     public int nextLanding(final RandomSource random) {
+        if (this.nextLandings == null) {
+            this.nextLandings = new long[this.ticking.length];
+            Arrays.fill(this.nextLandings, STALE);
+        }
+
         final long[] nextLandings = this.nextLandings;
 
         if (this.landedSection >= 0) {

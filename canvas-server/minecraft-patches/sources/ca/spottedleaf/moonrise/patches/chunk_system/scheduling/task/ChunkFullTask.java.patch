@@ -1,5 +1,14 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/task/ChunkFullTask.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/task/ChunkFullTask.java
+@@ -101,7 +_,7 @@
+                 chunk = new LevelChunk(this.world, protoChunk, (final LevelChunk unused) -> {
+                     PlatformHooks.get().postLoadProtoChunk(world, protoChunk);
+                 });
+-                this.chunkHolder.replaceProtoChunk(new ImposterProtoChunk(chunk));
++                this.chunkHolder.canvas$replaceProtoChunk(chunk); // Canvas - reduce chunk memory
+             }
+ 
+             ((ChunkSystemLevelChunk)chunk).moonrise$setChunkHolder(this.chunkHolder);
 @@ -109,6 +_,10 @@
              final NewChunkHolder chunkHolder = this.chunkHolder;
  

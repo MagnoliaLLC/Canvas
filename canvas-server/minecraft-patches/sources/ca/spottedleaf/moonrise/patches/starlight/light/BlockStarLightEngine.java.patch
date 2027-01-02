@@ -1,0 +1,28 @@
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/BlockStarLightEngine.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/BlockStarLightEngine.java
+@@ -60,7 +_,11 @@
+             // the data section, or do edge checks on ALL axis (x, y, z). however I do not want edge checks running
+             // for clients at all, as they are expensive. so we don't remove the section, but to maintain the appearence
+             // of vanilla data management we "hide" them.
+-            nibble.setHidden();
++            // Canvas start - reduce chunk memory
++            if (!(nibble.canvas$isShared() && nibble.isNullNibbleUpdating())) {
++                this.canvas$own(chunkX, chunkY, chunkZ, nibble).setHidden();
++            }
++            // Canvas end - reduce chunk memory
+         }
+     }
+ 
+@@ -78,7 +_,11 @@
+                 this.setNibbleInCache(chunkX, chunkY, chunkZ, new SWMRNibbleArray());
+             }
+         } else {
+-            nibble.setNonNull();
++            // Canvas start - reduce chunk memory
++            if (!nibble.canvas$isShared() || nibble.isNullNibbleUpdating()) {
++                this.canvas$own(chunkX, chunkY, chunkZ, nibble).setNonNull();
++            }
++            // Canvas end - reduce chunk memory
+         }
+     }
+ 

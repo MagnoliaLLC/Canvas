@@ -1,5 +1,62 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
+@@ -464,12 +_,11 @@
+     private ChunkStatus currentGenStatus;
+ 
+     // This allows lockless access to the chunk and last gen status
+-    private static final ChunkStatus[] ALL_STATUSES = ChunkStatus.getStatusList().toArray(new ChunkStatus[0]);
+-
+     public static final record ChunkCompletion(ChunkAccess chunk, ChunkStatus genStatus) {};
+-    private static final VarHandle CHUNK_COMPLETION_ARRAY_HANDLE = ConcurrentUtil.getArrayHandle(ChunkCompletion[].class);
+-    private final ChunkCompletion[] chunkCompletions = new ChunkCompletion[ALL_STATUSES.length];
+-
++    // Canvas start - reduce chunk memory
++    // statuses are only ever reached one after the other, so the last one tells all before it
++    private volatile net.minecraft.world.level.chunk.@org.jspecify.annotations.Nullable LevelChunk canvas$finishing;
++    // Canvas end - reduce chunk memory
+     private volatile ChunkCompletion lastChunkCompletion;
+ 
+     public ChunkCompletion getLastChunkCompletion() {
+@@ -477,8 +_,21 @@
+     }
+ 
+     public ChunkAccess getChunkIfPresentUnchecked(final ChunkStatus status) {
+-        final ChunkCompletion completion = (ChunkCompletion)CHUNK_COMPLETION_ARRAY_HANDLE.getVolatile(this.chunkCompletions, status.getIndex());
+-        return completion == null ? null : completion.chunk;
++        // Canvas start - reduce chunk memory
++        final ChunkCompletion last = this.lastChunkCompletion;
++        if (last == null || !last.genStatus.isOrAfter(status)) {
++            return null;
++        }
++        if (status == ChunkStatus.FULL) {
++            return last.chunk;
++        }
++
++        if (last.chunk instanceof net.minecraft.world.level.chunk.LevelChunk finished) {
++            return finished.canvas$generationView();
++        }
++        final net.minecraft.world.level.chunk.LevelChunk finishing = this.canvas$finishing;
++        return finishing == null ? last.chunk : finishing.canvas$generationView();
++        // Canvas end - reduce chunk memory
+     }
+ 
+     public ChunkAccess getChunkIfPresent(final ChunkStatus status) {
+@@ -491,11 +_,11 @@
+         return this.getChunkIfPresentUnchecked(status);
+     }
+ 
+-    public void replaceProtoChunk(final ImposterProtoChunk imposterProtoChunk) {
+-        for (int i = 0, max = ChunkStatus.FULL.getIndex(); i < max; ++i) {
+-            CHUNK_COMPLETION_ARRAY_HANDLE.setVolatile(this.chunkCompletions, i, new ChunkCompletion(imposterProtoChunk, ALL_STATUSES[i]));
+-        }
++    // Canvas start - reduce chunk memory
++    public void canvas$replaceProtoChunk(final net.minecraft.world.level.chunk.LevelChunk finishing) {
++        this.canvas$finishing = finishing;
+     }
++    // Canvas end - reduce chunk memory
+ 
+     /**
+      * The target final chunk status the chunk system will bring the chunk to.
 @@ -508,19 +_,25 @@
      /**
       * contains the neighbours that this chunk generation is blocking on
@@ -28,6 +85,30 @@
          this.neighboursWaitingForUs.put(neighbour, requiredStatus);
          if (wasEmpty) {
              this.checkUnload();
+@@ -843,10 +_,8 @@
+         // chunk state
+         this.currentChunk = null;
+         this.currentGenStatus = null;
+-        for (int i = 0; i < this.chunkCompletions.length; ++i) {
+-            CHUNK_COMPLETION_ARRAY_HANDLE.setRelease(this.chunkCompletions, i, (ChunkCompletion)null);
+-        }
+         this.lastChunkCompletion = null;
++        this.canvas$finishing = null; // Canvas - reduce chunk memory
+         // entity chunk state
+         this.entityChunk = null;
+         this.pendingEntityChunk = null;
+@@ -888,6 +_,11 @@
+ 
+             final Completable<CompoundTag>[] chunkWrite = new Completable[1];
+             if (!shouldLevelChunkNotSave) {
++                // Canvas start - save the time a chunk was inhabited
++                if (chunk instanceof LevelChunk levelChunk) {
++                    levelChunk.canvas$leave();
++                }
++                // Canvas end - save the time a chunk was inhabited
+                 this.saveChunk(chunk, true, chunkWrite);
+             }
+ 
 @@ -958,10 +_,11 @@
                          throw new IllegalStateException("Corrupt state");
                      }
@@ -141,6 +222,14 @@
              }
              // reset priority, we have nothing left to generate to
              this.setPriority(null);
+@@ -1473,7 +_,6 @@
+         this.currentChunk = newChunk;
+         this.currentGenStatus = newStatus;
+         final ChunkCompletion completion = new ChunkCompletion(newChunk, newStatus);
+-        CHUNK_COMPLETION_ARRAY_HANDLE.setVolatile(this.chunkCompletions, newStatus.getIndex(), completion);
+         this.lastChunkCompletion = completion;
+ 
+         final ChunkStatus requestedGenStatus = this.requestedGenStatus;
 @@ -1522,6 +_,7 @@
              // remove last; access to entry will throw if removed
              iterator.remove();
@@ -149,3 +238,15 @@
  
          if (newStatus == ChunkStatus.FULL) {
              this.lockPriority();
+@@ -1688,6 +_,11 @@
+         }
+ 
+         final boolean forceNoSaveChunk = PlatformHooks.get().forceNoSave(chunk);
++        // Canvas start - save the time a chunk was inhabited
++        if (shutdown && chunk instanceof LevelChunk levelChunk) {
++            levelChunk.canvas$leave();
++        }
++        // Canvas end - save the time a chunk was inhabited
+ 
+         // can only synchronously save worldgen chunks during shutdown
+         boolean canSaveChunk = !forceNoSaveChunk && (chunk != null && ((shutdown || chunk instanceof LevelChunk) && chunk.isUnsaved()));

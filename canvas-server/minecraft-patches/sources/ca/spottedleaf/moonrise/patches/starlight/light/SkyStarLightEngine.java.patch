@@ -1,0 +1,38 @@
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/SkyStarLightEngine.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/SkyStarLightEngine.java
+@@ -86,16 +_,21 @@
+     @Override
+     protected void setNibbleNull(final int chunkX, final int chunkY, final int chunkZ) {
+         final SWMRNibbleArray nibble = this.getNibbleFromCache(chunkX, chunkY, chunkZ);
+-        if (nibble != null) {
+-            nibble.setNull();
++        // Canvas start - reduce chunk memory
++        if (nibble != null && !(nibble.canvas$isShared() && nibble.isNullNibbleUpdating())) {
++            this.canvas$own(chunkX, chunkY, chunkZ, nibble).setNull();
+         }
++        // Canvas end - reduce chunk memory
+     }
+ 
+-    protected final void initNibble(final SWMRNibbleArray currNibble, final int chunkX, final int chunkY, final int chunkZ, final boolean extrude) {
+-        if (!currNibble.isNullNibbleUpdating()) {
++    // Canvas start - reduce chunk memory
++    protected final void initNibble(final SWMRNibbleArray presentNibble, final int chunkX, final int chunkY, final int chunkZ, final boolean extrude) {
++        if (!presentNibble.isNullNibbleUpdating()) {
+             // already initialised
+             return;
+         }
++        final SWMRNibbleArray currNibble = this.canvas$own(chunkX, chunkY, chunkZ, presentNibble);
++        // Canvas end - reduce chunk memory
+ 
+         final boolean[] emptinessMap = this.getEmptinessMap(chunkX, chunkZ);
+ 
+@@ -148,8 +_,7 @@
+             final SWMRNibbleArray nibble = this.nibbleCache[index];
+             if (nibble != null && nibble.isNullNibbleUpdating()) {
+                 // stop propagation in these areas
+-                this.nibbleCache[index] = null;
+-                nibble.updateVisible();
++                this.canvas$removeNibble(index, nibble); // Canvas - reduce chunk memory
+             }
+         }
+     }

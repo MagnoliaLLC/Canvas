@@ -29,7 +29,7 @@
 +    @Override
 +    public LevelChunkSection[] getSections() {
 +        if (this.canvas$missingSections != null) {
-+            synchronized (this.sections) {
++            synchronized (this) {
 +                final PalettedContainerFactory containerFactory = this.canvas$missingSections;
 +                if (containerFactory != null) {
 +                    this.canvas$createSections(containerFactory);
@@ -79,6 +79,36 @@
      }
  
      public void addEntity(final CompoundTag tag) {
+@@ -281,6 +_,13 @@
+     public void setPersistedStatus(final ChunkStatus status) {
+         this.status = status;
+         this.markUnsaved();
++        // Canvas start - reduce chunk memory
++        for (final Heightmap heightmap : this.heightmaps.values()) {
++            heightmap.canvas$compact();
++        }
++        this.blockTicks.canvas$trim();
++        this.fluidTicks.canvas$trim();
++        // Canvas end - reduce chunk memory
+     }
+ 
+     public ChunkStatus updateRetroGenStatus(final ChunkStatus status) {
+@@ -326,13 +_,13 @@
+     @Override
+     public void markPosForPostProcessing(final BlockPos blockPos) {
+         if (this.isInsideBuildHeight(blockPos)) {
+-            ChunkAccess.getOrCreateOffsetList(this.postProcessing, this.getSectionIndex(blockPos.getY())).add(packOffsetCoordinates(blockPos));
++            ChunkAccess.getOrCreateOffsetList(this.canvas$ownPostProcessing(), this.getSectionIndex(blockPos.getY())).add(packOffsetCoordinates(blockPos));
+         }
+     }
+ 
+     @Override
+     public void addPackedPostProcess(final ShortList packedOffsets, final int sectionIndex) {
+-        ChunkAccess.getOrCreateOffsetList(this.postProcessing, sectionIndex).addAll(packedOffsets);
++        ChunkAccess.getOrCreateOffsetList(this.canvas$ownPostProcessing(), sectionIndex).addAll(packedOffsets);
+     }
+ 
+     public Map<BlockPos, CompoundTag> getBlockEntityNbts() {
 @@ -347,7 +_,7 @@
  
      @Override

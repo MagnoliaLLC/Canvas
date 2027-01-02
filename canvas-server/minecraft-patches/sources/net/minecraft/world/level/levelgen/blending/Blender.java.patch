@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/levelgen/blending/Blender.java
++++ b/net/minecraft/world/level/levelgen/blending/Blender.java
+@@ -72,7 +_,7 @@
+     }
+ 
+     public static Blender of(final @Nullable WorldGenRegion region) {
+-        if (!SharedConstants.DEBUG_DISABLE_BLENDING && region != null) {
++        if (!SharedConstants.DEBUG_DISABLE_BLENDING && region != null && ChunkAccess.canvas$anyBlending) { // Canvas - look for old chunks only once there are any
+             ChunkPos centerPos = region.getCenter();
+             if (!region.isOldChunkAround(centerPos, HEIGHT_BLENDING_RANGE_CHUNKS)) {
+                 return EMPTY;

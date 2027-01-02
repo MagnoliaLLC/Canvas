@@ -1,0 +1,38 @@
+--- a/net/minecraft/world/level/biome/NoiseBiomeChunk.java
++++ b/net/minecraft/world/level/biome/NoiseBiomeChunk.java
+@@ -25,7 +_,7 @@
+ 
+     private static PalettedContainerRO<Holder<Biome>>[] makeEmptySections(final PalettedContainerFactory containerFactory, final int sectionsCount) {
+         PalettedContainer<Holder<Biome>>[] result = new PalettedContainer[sectionsCount];
+-        Arrays.fill(result, containerFactory.createForNoiseBiomes());
++        Arrays.fill(result, containerFactory.createForNoiseBiomes().canvas$shared()); // Canvas - reduce chunk memory
+         return result;
+     }
+ 
+@@ -46,7 +_,7 @@
+             int minQuartYInSection = this.minQuartY + i * 4;
+             this.noiseBiomeSections[i] = containerFactory.createForNoiseBiomes(
+                 (quartX, quartY, quartZ) -> noiseBiomeResolver.getNoiseBiome(this.minQuartX + quartX, minQuartYInSection + quartY, this.minQuartZ + quartZ)
+-            );
++            ).canvas$shared(); // Canvas - reduce chunk memory
+         }
+     }
+ 
+@@ -75,7 +_,7 @@
+         }
+ 
+         public NoiseBiomeChunk.Builder addSection(final int sectionY, final PalettedContainerRO<Holder<Biome>> biomes) {
+-            this.noiseBiomeSections[sectionY - this.levelHeight.getMinSectionY()] = biomes;
++            this.noiseBiomeSections[sectionY - this.levelHeight.getMinSectionY()] = biomes instanceof PalettedContainer<Holder<Biome>> container ? container.canvas$shared() : biomes; // Canvas - reduce chunk memory
+             this.hasSections = true;
+             return this;
+         }
+@@ -87,7 +_,7 @@
+ 
+             for (int i = 0; i < this.noiseBiomeSections.length; i++) {
+                 if (this.noiseBiomeSections[i] == null) {
+-                    this.noiseBiomeSections[i] = containerFactory.createForNoiseBiomes();
++                    this.noiseBiomeSections[i] = containerFactory.createForNoiseBiomes().canvas$shared(); // Canvas - reduce chunk memory
+                 }
+             }
+ 

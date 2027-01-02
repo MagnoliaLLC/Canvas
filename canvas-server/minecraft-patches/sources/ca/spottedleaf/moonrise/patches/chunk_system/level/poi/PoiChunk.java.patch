@@ -1,5 +1,40 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/poi/PoiChunk.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/poi/PoiChunk.java
+@@ -26,13 +_,32 @@
+     public final int minSection;
+     public final int maxSection;
+ 
+-    private final PoiSection[] sections;
++    // Canvas start - reduce chunk memory - the shared ones are never written to
++    private PoiSection[] sections;
++    private static final PoiSection[][] CANVAS$NO_SECTIONS = new PoiSection[65][];
++    static {
++        for (int i = 0; i < CANVAS$NO_SECTIONS.length; i++) {
++            CANVAS$NO_SECTIONS[i] = new PoiSection[i];
++        }
++    }
++
++    private static PoiSection[] canvas$noSections(final int count) {
++        return count < CANVAS$NO_SECTIONS.length ? CANVAS$NO_SECTIONS[count] : new PoiSection[count];
++    }
++
++    private PoiSection[] canvas$ownSections() {
++        if (this.sections == canvas$noSections(this.sections.length)) {
++            this.sections = new PoiSection[this.sections.length];
++        }
++        return this.sections;
++    }
++    // Canvas end - reduce chunk memory
+ 
+     private boolean isDirty;
+     private boolean loaded;
+ 
+     public PoiChunk(final ServerLevel world, final int chunkX, final int chunkZ, final int minSection, final int maxSection) {
+-        this(world, chunkX, chunkZ, minSection, maxSection, new PoiSection[maxSection - minSection + 1]);
++        this(world, chunkX, chunkZ, minSection, maxSection, canvas$noSections(maxSection - minSection + 1)); // Canvas - reduce chunk memory
+     }
+ 
+     public PoiChunk(final ServerLevel world, final int chunkX, final int chunkZ, final int minSection, final int maxSection, final PoiSection[] sections) {
 @@ -45,7 +_,45 @@
          if (this.sections.length != (maxSection - minSection + 1)) {
              throw new IllegalStateException("Incorrect length used, expected " + (maxSection - minSection + 1) + ", got " + this.sections.length);
@@ -55,17 +90,19 @@
 -                poiManager.setDirty(key);
 -            });
 +            // Canvas start - optimize poi searches
-+            final PoiSection created = this.sections[idx] = new PoiSection(() -> poiManager.setDirty(key));
++            final PoiSection created = this.canvas$ownSections()[idx] = new PoiSection(() -> poiManager.setDirty(key));
 +            created.canvas$setColumn(this);
 +            return created;
 +            // Canvas end - optimize poi searches
          }
          throw new IllegalArgumentException("chunkY is out of bounds, chunkY: " + chunkY + " outside [" + this.minSection + "," + this.maxSection + "]");
      }
-@@ -195,6 +_,7 @@
+@@ -194,7 +_,8 @@
+             }
  
              readAnything = true;
-             ret.sections[sectionY - ret.minSection] = deserialized;
+-            ret.sections[sectionY - ret.minSection] = deserialized;
++            ret.canvas$ownSections()[sectionY - ret.minSection] = deserialized; // Canvas - reduce chunk memory
 +            deserialized.canvas$setColumn(ret); // Canvas - optimize poi searches
          }
  

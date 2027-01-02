@@ -1801,13 +1801,35 @@ index 9a59f533df0020257254101067c6165b3c7c779c..4cf3c8c1cb76d7fb5996bf5de4c07bdc
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index 99e60182965222cef4a348c589d910b772980022..590458ca80bf3d719e54e6741720c2a9dd846259 100644
+index 39aefa50d948104fd7f96c0a7c43da610de20683..35c89cf9f64dfa9517b3b972d32e4c3ea8640f6b 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -63,6 +63,27 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
-         }
+@@ -67,6 +67,49 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         return this.canvas$randomTickSchedule == schedule && (this.canvas$sectionIndex & 0xFF) == sectionIndex;
      }
      // Canvas end - optimize random tick
++    // Canvas start - reduce chunk memory
++    // what nobody may write to, as others may have the same one
++    public final PalettedContainer<Holder<Biome>> canvas$biomes() {
++        return this.biomes;
++    }
++
++    private PalettedContainer<Holder<Biome>> canvas$ownBiomes() {
++        final PalettedContainer<Holder<Biome>> biomes = this.biomes;
++        if (!biomes.canvas$isShared()) {
++            return biomes;
++        }
++
++        synchronized (this) {
++            if (this.biomes.canvas$isShared()) {
++                final PalettedContainer<Holder<Biome>> own = this.biomes.copy();
++                java.lang.invoke.VarHandle.releaseFence();
++                this.biomes = own;
++            }
++            return this.biomes;
++        }
++    }
++    // Canvas end - reduce chunk memory
 +    // Canvas start - optimize collisions - tell the shapes of blocks without reading them
 +    private io.canvasmc.canvas.world.chunk.@org.jspecify.annotations.Nullable SectionShapes canvas$shapes;
 +    private int canvas$moves;
@@ -1832,7 +1854,7 @@ index 99e60182965222cef4a348c589d910b772980022..590458ca80bf3d719e54e6741720c2a9
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
-@@ -85,8 +106,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -89,8 +132,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
      }
  
      public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write
@@ -1854,7 +1876,7 @@ index 99e60182965222cef4a348c589d910b772980022..590458ca80bf3d719e54e6741720c2a9
      }
  
 diff --git a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
-index 429a8db74bd416e004c053064fab195b0c17a637..2315a55ec83264b6acef85be0ba8e5930115bb20 100644
+index 4e17e721eced89ea46df237ea7dba70e66fa12b5..f07709e815b4158a75ea9c5b96f4cb49fe1e10d1 100644
 --- a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 +++ b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 @@ -229,6 +229,14 @@ public record SerializableChunkData(
@@ -1877,7 +1899,7 @@ index 429a8db74bd416e004c053064fab195b0c17a637..2315a55ec83264b6acef85be0ba8e593
                          )
                          .ifPresent(noiseBiomes -> noiseBiomeChunkBuilder.addSection(y, (PalettedContainerRO<Holder<Biome>>)noiseBiomes));
 -                    section = new LevelChunkSection(blocks, biomes);
-+                    section = new LevelChunkSection(blocks, biomes, packetOnly); // Canvas - extended view distance
++                    section = new LevelChunkSection(blocks, biomes.canvas$shared(), packetOnly); // Canvas - extended view distance // Canvas - reduce chunk memory
                  } else {
                      section = null;
                  }

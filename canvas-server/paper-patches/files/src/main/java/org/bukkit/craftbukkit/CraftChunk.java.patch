@@ -57,6 +57,15 @@
      }
  
      @Override
+@@ -258,7 +_,7 @@
+         ChunkAccess chunk = this.getHandle(ChunkStatus.BIOMES);
+         Predicate<Holder<net.minecraft.world.level.biome.Biome>> filter = Predicates.equalTo(CraftBiome.bukkitToMinecraftHolder(biome));
+         for (LevelChunkSection section : chunk.getSections()) {
+-            if (section != null && section.getBiomes().maybeHas(filter)) {
++            if (section != null && section.canvas$biomes().maybeHas(filter)) { // Canvas - reduce chunk memory
+                 return true;
+             }
+         }
 @@ -272,12 +_,15 @@
  
          LevelChunkSection[] cs = chunk.getSections();
@@ -76,7 +85,7 @@
  
              // Paper start - Fix ChunkSnapshot#isSectionEmpty(int); and remove codec usage
              sectionEmpty[i] = cs[i].hasOnlyAir(); // fix sectionEmpty array not being filled
-@@ -289,22 +_,19 @@
+@@ -289,26 +_,23 @@
              // Paper end - Fix ChunkSnapshot#isSectionEmpty(int)
  
              if (includeLightData) {
@@ -109,6 +118,11 @@
              }
  
              if (biome != null) {
+-                biome[i] = cs[i].getBiomes().copy(); // Paper - Perf: use copy instead of round tripping with codecs
++                biome[i] = cs[i].canvas$biomes().copy(); // Paper - Perf: use copy instead of round tripping with codecs // Canvas - reduce chunk memory
+             }
+         }
+ 
 @@ -378,8 +_,10 @@
          /* Fill with empty data */
          int hSection = actual.getSectionsCount();
@@ -122,6 +136,15 @@
          boolean[] empty = new boolean[hSection];
          PalettedContainer<Holder<net.minecraft.world.level.biome.Biome>>[] biome = (includeBiome || includeBiomeTempRain) ? new PalettedContainer[hSection] : null;
          Codec<PalettedContainerRO<Holder<net.minecraft.world.level.biome.Biome>>> biomeCodec = world.getHandle().palettedContainerFactory().biomeContainerCodec();
+@@ -391,7 +_,7 @@
+             empty[i] = true;
+ 
+             if (biome != null) {
+-                biome[i] = actual.getSection(i).getBiomes().copy();
++                biome[i] = actual.getSection(i).canvas$biomes().copy(); // Canvas - reduce chunk memory
+             }
+         }
+ 
 @@ -402,9 +_,5 @@
          Preconditions.checkArgument(0 <= x && x <= 15, "x out of range (expected 0-15, got %s)", x);
          Preconditions.checkArgument(minY <= y && y <= maxY, "y out of range (expected %s-%s, got %s)", minY, maxY, y);

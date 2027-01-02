@@ -10609,7 +10609,7 @@ index 0000000000000000000000000000000000000000..5a6731b888e24bc702c545160d130990
 +}
 diff --git a/io/papermc/paper/threadedregions/TickRegionScheduler.java b/io/papermc/paper/threadedregions/TickRegionScheduler.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..09e165a66a7d4d9e7fe9e48251019c4364323235
+index 0000000000000000000000000000000000000000..49ebae0653188260dc39fcc605a226e0aedbb8de
 --- /dev/null
 +++ b/io/papermc/paper/threadedregions/TickRegionScheduler.java
 @@ -0,0 +1,693 @@
@@ -11259,31 +11259,31 @@ index 0000000000000000000000000000000000000000..09e165a66a7d4d9e7fe9e48251019c43
 +
 +        public final TickData.TickReportData getTickReport5s(final long currTime) {
 +            synchronized (this) {
-+                return this.tickTimes5s.generateTickReport(this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
++                return this.canvas$tickHistory.report(TimeUnit.SECONDS.toNanos(5L), this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
 +            }
 +        }
 +
 +        public final TickData.TickReportData getTickReport15s(final long currTime) {
 +            synchronized (this) {
-+                return this.tickTimes15s.generateTickReport(this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
++                return this.canvas$tickHistory.report(TimeUnit.SECONDS.toNanos(15L), this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
 +            }
 +        }
 +
 +        public final TickData.TickReportData getTickReport1m(final long currTime) {
 +            synchronized (this) {
-+                return this.tickTimes1m.generateTickReport(this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
++                return this.canvas$tickHistory.report(TimeUnit.MINUTES.toNanos(1L), this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
 +            }
 +        }
 +
 +        public final TickData.TickReportData getTickReport5m(final long currTime) {
 +            synchronized (this) {
-+                return this.tickTimes5m.generateTickReport(this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
++                return this.canvas$tickHistory.report(TimeUnit.MINUTES.toNanos(5L), this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
 +            }
 +        }
 +
 +        public final TickData.TickReportData getTickReport15m(final long currTime) {
 +            synchronized (this) {
-+                return this.tickTimes15m.generateTickReport(this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
++                return this.canvas$tickHistory.report(TimeUnit.MINUTES.toNanos(15L), this.adjustCurrentTickData(currTime), currTime, getTimeBetweenTicks()); // Canvas - region threading
 +            }
 +        }
 +
@@ -36238,7 +36238,7 @@ index 25dff45d0ee231fc525b50b7b4efa3cd1afc3936..293b5aad12fd30a689e830922bdf2cdc
      }
  
 diff --git a/net/minecraft/world/level/levelgen/PatrolSpawner.java b/net/minecraft/world/level/levelgen/PatrolSpawner.java
-index 002b721958e2b990d6bd902a562338e55ceb2f54..0bd2d0004d5ab0119a8918d9bdfd9f202a285fae 100644
+index 002b721958e2b990d6bd902a562338e55ceb2f54..2c8f26ffe450bca7f6bf9c342f385bd966c8e3b2 100644
 --- a/net/minecraft/world/level/levelgen/PatrolSpawner.java
 +++ b/net/minecraft/world/level/levelgen/PatrolSpawner.java
 @@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
@@ -36259,7 +36259,7 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..0bd2d0004d5ab0119a8918d9bdfd9f20
                  // Paper start - Pillager patrol spawn settings and per player options
 -                int playerCount = level.players().size();
 +                // Canvas start - region threading
-+                // the list is only ever replaced as a whole, so it is read without a copy
++                // the list is an array that is replaced as a whole: one iterator sees one of them, without a copy of everyone per region and tick
 +                final java.util.List<net.minecraft.server.level.ServerPlayer> players = level.players();
 +                int playerCount = players.size();
                  if (playerCount < 1) {

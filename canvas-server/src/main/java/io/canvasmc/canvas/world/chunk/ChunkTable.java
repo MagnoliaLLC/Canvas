@@ -66,6 +66,37 @@ public final class ChunkTable<V> {
     }
 
     /**
+     * Gets what is known for the chunks of a square area
+     *
+     * @param firstX
+     *     the least x of the chunks
+     * @param firstZ
+     *     the least z of the chunks
+     * @param side
+     *     how many chunks the area is wide
+     * @param into
+     *     where the values go, by x and then z, {@code null} for none
+     */
+    public void read(final int firstX, final int firstZ, final int side, final @Nullable Object[] into) {
+        final Square[] squares = this.squares;
+        final int endX = firstX + side;
+        final int endZ = firstZ + side;
+        for (int z = firstZ; z < endZ; z = (z | SIDE_MASK) + 1) {
+            for (int x = firstX; x < endX; x = (x | SIDE_MASK) + 1) {
+                final Square square = find(squares, squareKey((long) z << Integer.SIZE | x & 0xFFFFFFFFL));
+                final int lastX = Math.min(x | SIDE_MASK, endX - 1);
+                final int lastZ = Math.min(z | SIDE_MASK, endZ - 1);
+                for (int atX = x; atX <= lastX; atX++) {
+                    int place = (atX - firstX) * side + z - firstZ;
+                    for (int atZ = z; atZ <= lastZ; atZ++) {
+                        into[place++] = square == null ? null : VALUES.getAcquire(square.values, (atZ & SIDE_MASK) << SIDE_SHIFT | atX & SIDE_MASK);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Gets the number of chunks with a value
      *
      * @return the number

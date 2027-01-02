@@ -1,0 +1,90 @@
+--- a/src/main/java/org/bukkit/craftbukkit/persistence/CraftPersistentDataContainer.java
++++ b/src/main/java/org/bukkit/craftbukkit/persistence/CraftPersistentDataContainer.java
+@@ -19,11 +_,20 @@
+ 
+ public class CraftPersistentDataContainer extends io.papermc.paper.persistence.PaperPersistentDataContainerView implements PersistentDataContainer { // Paper - split up view and mutable
+ 
+-    private final Map<String, Tag> customDataTags = new HashMap<>();
++    // Canvas start - reduce chunk memory - most have nothing in them
++    private Map<String, Tag> customDataTags = java.util.Collections.emptyMap();
++
++    private Map<String, Tag> canvas$ownTags() {
++        if (this.customDataTags == java.util.Collections.<String, Tag>emptyMap()) {
++            this.customDataTags = new HashMap<>();
++        }
++        return this.customDataTags;
++    }
++    // Canvas end - reduce chunk memory
+ 
+     public CraftPersistentDataContainer(Map<String, Tag> customTags, CraftPersistentDataTypeRegistry registry) {
+         this(registry);
+-        this.customDataTags.putAll(customTags);
++        this.canvas$ownTags().putAll(customTags); // Canvas - reduce chunk memory
+     }
+ 
+     public CraftPersistentDataContainer(CraftPersistentDataTypeRegistry registry) {
+@@ -41,7 +_,7 @@
+         Preconditions.checkArgument(type != null, "The provided type cannot be null");
+         Preconditions.checkArgument(value != null, "The provided value cannot be null");
+ 
+-        this.customDataTags.put(key.toString(), this.registry.wrap(type, type.toPrimitive(value, this.adapterContext)));
++        this.canvas$ownTags().put(key.toString(), this.registry.wrap(type, type.toPrimitive(value, this.adapterContext))); // Canvas - reduce chunk memory
+     }
+ 
+     @NotNull
+@@ -63,7 +_,7 @@
+     public void remove(@NotNull NamespacedKey key) {
+         Preconditions.checkArgument(key != null, "The NamespacedKey key cannot be null");
+ 
+-        this.customDataTags.remove(key.toString());
++        this.canvas$ownTags().remove(key.toString()); // Canvas - reduce chunk memory
+     }
+ 
+     @Override
+@@ -78,9 +_,9 @@
+ 
+         CraftPersistentDataContainer target = (CraftPersistentDataContainer) other;
+         if (replace) {
+-            target.customDataTags.putAll(this.customDataTags);
++            target.canvas$ownTags().putAll(this.customDataTags); // Canvas - reduce chunk memory
+         } else {
+-            this.customDataTags.forEach(target.customDataTags::putIfAbsent);
++            this.customDataTags.forEach(target.canvas$ownTags()::putIfAbsent); // Canvas - reduce chunk memory
+         }
+     }
+ 
+@@ -110,21 +_,21 @@
+     }
+ 
+     public void put(String key, Tag base) {
+-        this.customDataTags.put(key, base);
++        this.canvas$ownTags().put(key, base); // Canvas - reduce chunk memory
+     }
+ 
+     public void putAll(Map<String, Tag> map) {
+-        this.customDataTags.putAll(map);
++        this.canvas$ownTags().putAll(map); // Canvas - reduce chunk memory
+     }
+ 
+     public void putAll(CompoundTag compound) {
+         for (String key : compound.keySet()) {
+-            this.customDataTags.put(key, compound.get(key));
++            this.canvas$ownTags().put(key, compound.get(key)); // Canvas - reduce chunk memory
+         }
+     }
+ 
+     public Map<String, Tag> getRaw() {
+-        return this.customDataTags;
++        return this.canvas$ownTags(); // Canvas - reduce chunk memory - changed by some who get it
+     }
+ 
+     public CraftPersistentDataTypeRegistry getDataTagTypeRegistry() {
+@@ -143,7 +_,7 @@
+     }
+ 
+     public void clear() {
+-        this.customDataTags.clear();
++        this.customDataTags = java.util.Collections.emptyMap(); // Canvas - reduce chunk memory
+     }
+ 
+     @Override

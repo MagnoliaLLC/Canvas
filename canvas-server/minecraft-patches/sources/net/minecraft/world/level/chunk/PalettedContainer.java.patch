@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/PalettedContainer.java
 +++ b/net/minecraft/world/level/chunk/PalettedContainer.java
-@@ -27,6 +_,25 @@
+@@ -27,6 +_,98 @@
      public volatile PalettedContainer.Data<T> data; // Paper - optimise collisions - public
      public final Strategy<T> strategy; // Paper - optimise chunk generation - public
      private final T @Nullable [] presetValues; // Paper - Anti-Xray - Add preset values
@@ -15,6 +15,79 @@
 +        ++this.canvas$changes; // its chunk came or went, which whoever rests on it has to notice
 +        changes.count(index);
 +    }
++
++    // Canvas start - reduce chunk memory
++    private static final int CANVAS$SHARED = -1;
++
++    // one for everybody in place of this one if it holds a single value, which nobody may write to
++    public PalettedContainer<T> canvas$shared() {
++        final PalettedContainer.Data<T> data = this.data;
++        return this.presetValues == null && this.canvas$counted == null && data.canvas$mask == 0 && data.palette.getSize() == 1
++            ? this.strategy.canvas$sharedContainer(data.palette.valueFor(0)) : this;
++    }
++
++    // the value of all if the palette has no other
++    public @Nullable T canvas$only() {
++        final PalettedContainer.Data<T> data = this.data;
++        return data.canvas$mask == 0 && data.palette.getSize() == 1 ? data.palette.valueFor(0) : null;
++    }
++
++    public boolean canvas$isShared() {
++        return this.canvas$countedAt == CANVAS$SHARED;
++    }
++
++    static <T> PalettedContainer<T> canvas$createShared(final T value, final Strategy<T> strategy) {
++        final PalettedContainer<T> shared = new PalettedContainer<>(value, strategy, null);
++        shared.canvas$countedAt = CANVAS$SHARED;
++        return shared;
++    }
++
++    // leaves out what nothing here is anymore, as saving does, if that needs fewer bits. Only while nobody else writes to it,
++    // who reads goes on with what was there before
++    public synchronized void canvas$compact() {
++        final PalettedContainer.Data<T> data = this.data;
++        final BitStorage storage = data.storage;
++        final int bits = storage.getBits();
++        if (bits == 0 || this.presetValues != null || this.canvas$isShared()) {
++            return;
++        }
++        if (bits == this.strategy.getConfigurationForBitCount(1).bitsInMemory() && !canvas$isUniform(storage.getRaw(), bits)) {
++            return;
++        }
++
++        final ca.spottedleaf.moonrise.patches.bitstorage.PaletteReadoutCache readout = READOUT_CACHE.get();
++        if (!readout.readout(storage, data.palette)) {
++            return;
++        }
++
++        final List<T> values = new java.util.ArrayList<>(readout.newPaletteCount);
++        for (int i = 0; i < readout.newPaletteCount; ++i) {
++            values.add((T)readout.newPalette[i]);
++            readout.newPalette[i] = null;
++        }
++        final Configuration configuration = this.strategy.getConfigurationForPaletteSize(values.size());
++        if (configuration.bitsInMemory() == 0) {
++            this.data = this.strategy.canvas$uniformData(values.getFirst());
++        } else if (configuration.bitsInMemory() < bits) {
++            this.data = new PalettedContainer.Data<>(configuration, readout.repack(configuration.bitsInMemory(), storage.getSize()), configuration.createPalette(this.strategy, values));
++        }
++    }
++
++    // whether all are the same, as far as the first ones of each long tell
++    private static boolean canvas$isUniform(final long[] raw, final int bits) {
++        final long first = raw[0];
++        final int unused = Long.SIZE % bits;
++        if (((first ^ first >>> bits) << bits + unused) != 0L) {
++            return false;
++        }
++        for (int i = 1; i < raw.length - 1; ++i) {
++            if (raw[i] != first) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // Canvas end - reduce chunk memory
 +
 +    private void canvas$countChange() {
 +        ++this.canvas$changes;
@@ -56,7 +129,7 @@
          // Paper start - optimise palette reads
          final int paletteIdx = this.data.palette.idFor(value, this);
          final PalettedContainer.Data<T> data = this.data;
-@@ -256,11 +_,20 @@
+@@ -256,11 +_,26 @@
      }
  
      public void set(final int index, final T value) { // Paper - optimise chunk generation - public
@@ -71,6 +144,12 @@
 +        return this.data.palette.idFor(value, this);
 +    }
 +    // Canvas end - apply surface rules to stretches of stone
++
++    // Canvas start - look up a biome once per cell
++    public void canvas$setId(final PalettedContainer.Data<T> data, final int x, final int y, final int z, final int id) {
++        data.storage.set(this.strategy.getIndex(x, y, z), id);
++    }
++    // Canvas end - look up a biome once per cell
 +
      public void fillUnchecked(final int fromX, final int fromY, final int fromZ, final int toX, final int toY, final int toZ, final T value) {
 +        this.canvas$countChange(); // Canvas - only read blocks at rest again once they changed
@@ -102,7 +181,29 @@
              newData.palette.read(buffer, this.strategy.globalMap());
              buffer.readFixedSizeLongArray(newData.storage.getRaw());
              this.data = newData;
-@@ -395,8 +_,11 @@
+@@ -314,8 +_,20 @@
+         this.write(buffer, null, 0);
+     }
+     @Override
+-    public synchronized void write(final FriendlyByteBuf buffer, final io.papermc.paper.antixray.@Nullable ChunkPacketInfo<T> chunkPacketInfo,
++    public void write(final FriendlyByteBuf buffer, final io.papermc.paper.antixray.@Nullable ChunkPacketInfo<T> chunkPacketInfo,
+                                    final int chunkSectionIndex) { // Paper - synchronize
++        // Canvas start - reduce chunk memory - nobody writes to a shared one, so nobody has to wait for others reading it
++        if (this.canvas$isShared()) {
++            this.canvas$write(buffer, chunkPacketInfo, chunkSectionIndex);
++            return;
++        }
++        synchronized (this) {
++            this.canvas$write(buffer, chunkPacketInfo, chunkSectionIndex);
++        }
++    }
++
++    private void canvas$write(final FriendlyByteBuf buffer, final io.papermc.paper.antixray.@Nullable ChunkPacketInfo<T> chunkPacketInfo, final int chunkSectionIndex) {
++        // Canvas end - reduce chunk memory
+         // Paper end - Anti-Xray - add parameters
+         this.acquire();
+ 
+@@ -395,8 +_,22 @@
      }
      // Paper end - optimise PalettedContainer packing
  
@@ -112,7 +213,18 @@
 +    public record CanvasPacked<T>(List<T> paletteEntries, long @Nullable [] storage, int bitsPerEntry) {
 +    }
 +
-+    public synchronized PalettedContainer.CanvasPacked<T> canvas$packDirect(final Strategy<T> strategy) {
++    public PalettedContainer.CanvasPacked<T> canvas$packDirect(final Strategy<T> strategy) {
++        // Canvas start - reduce chunk memory
++        if (this.canvas$isShared()) {
++            return this.canvas$packNow(strategy);
++        }
++        synchronized (this) {
++            return this.canvas$packNow(strategy);
++        }
++    }
++
++    private PalettedContainer.CanvasPacked<T> canvas$packNow(final Strategy<T> strategy) {
++        // Canvas end - reduce chunk memory
          // Paper start - optimise PalettedContainer packing
          this.acquire();
  

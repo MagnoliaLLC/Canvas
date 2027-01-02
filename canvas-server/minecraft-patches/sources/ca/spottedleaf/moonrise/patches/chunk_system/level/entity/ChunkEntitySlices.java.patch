@@ -266,6 +266,44 @@
              }
  
              storage[size] = null;
+@@ -477,7 +_,15 @@
+     private static final class EntityCollectionBySection {
+ 
+         private final ChunkEntitySlices slices;
+-        private final BasicEntityList<Entity>[] entitiesBySection;
++        // Canvas start - reduce chunk memory - the shared ones are never written to, most chunks hold no entities
++        private BasicEntityList<Entity>[] entitiesBySection;
++        private static final BasicEntityList<?>[][] CANVAS$NO_LISTS = new BasicEntityList[65][];
++        static {
++            for (int i = 0; i < CANVAS$NO_LISTS.length; i++) {
++                CANVAS$NO_LISTS[i] = new BasicEntityList[i];
++            }
++        }
++        // Canvas end - reduce chunk memory
+         private int count;
+ 
+         public EntityCollectionBySection(final ChunkEntitySlices slices) {
+@@ -485,7 +_,7 @@
+ 
+             final int sectionCount = slices.maxSection - slices.minSection + 1;
+ 
+-            this.entitiesBySection = new BasicEntityList[sectionCount];
++            this.entitiesBySection = sectionCount < CANVAS$NO_LISTS.length ? (BasicEntityList<Entity>[])CANVAS$NO_LISTS[sectionCount] : new BasicEntityList[sectionCount]; // Canvas - reduce chunk memory
+         }
+ 
+         public void addEntity(final Entity entity, final int sectionIndex) {
+@@ -496,6 +_,11 @@
+             }
+ 
+             if (list == null) {
++                // Canvas start - reduce chunk memory
++                if (this.entitiesBySection.length < CANVAS$NO_LISTS.length && this.entitiesBySection == CANVAS$NO_LISTS[this.entitiesBySection.length]) {
++                    this.entitiesBySection = new BasicEntityList[this.entitiesBySection.length];
++                }
++                // Canvas end - reduce chunk memory
+                 this.entitiesBySection[sectionIndex] = list = new BasicEntityList<>();
+             }
+ 
 @@ -517,6 +_,142 @@
              }
          }

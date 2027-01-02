@@ -1,16 +1,82 @@
 --- a/net/minecraft/world/level/chunk/ChunkAccess.java
 +++ b/net/minecraft/world/level/chunk/ChunkAccess.java
-@@ -71,10 +_,288 @@
+@@ -60,7 +_,7 @@
+     public static final int NO_FILLED_SECTION = -1;
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private static final LongSet EMPTY_REFERENCE_SET = new LongOpenHashSet();
+-    protected final @Nullable ShortList[] postProcessing;
++    protected @Nullable ShortList[] postProcessing; // Canvas - reduce chunk memory
+     private volatile boolean unsaved;
+     private volatile boolean isLightCorrect;
+     protected final ChunkPos chunkPos; public final long coordinateKey; public final int locX; public final int locZ; // Paper - cache coordinate key
+@@ -69,14 +_,346 @@
+     private @Nullable BiomeGenerationSettings carverBiomeSettings;
+     protected final UpgradeData upgradeData;
      protected final @Nullable BlendingData blendingData;
-     public final Map<Heightmap.Types, Heightmap> heightmaps = new EnumMap<>(Heightmap.Types.class);
+-    public final Map<Heightmap.Types, Heightmap> heightmaps = new EnumMap<>(Heightmap.Types.class);
++    public static volatile boolean canvas$anyBlending; // Canvas - look for old chunks only once there are any
++    public Map<Heightmap.Types, Heightmap> heightmaps = Collections.emptyMap(); // Canvas - reduce chunk memory
      // Paper - rewrite chunk system
 -    private final Map<Structure, StructureStart> structureStarts = new HashMap<>();
 -    private final Map<Structure, LongSet> structureReferences = new HashMap<>();
 -    protected final Map<BlockPos, CompoundTag> pendingBlockEntities = new HashMap<>();
 -    public final Map<BlockPos, BlockEntity> blockEntities = new Object2ObjectOpenHashMap<>();
-+    private final Map<Structure, StructureStart> structureStarts = new it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap<>(); // Canvas - optimized collection
-+    private final Map<Structure, LongSet> structureReferences = new it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap<>(); // Canvas - optimized collection
-+    protected final Map<BlockPos, CompoundTag> pendingBlockEntities = new Object2ObjectOpenHashMap<>(0); // Canvas - optimized collection
++    // Canvas start - reduce chunk memory
++    // the empty ones are shared and never added to, see the canvas$own methods
++    private Map<Structure, StructureStart> structureStarts = Collections.emptyMap();
++    private Map<Structure, LongSet> structureReferences = Collections.emptyMap();
++    protected Map<BlockPos, CompoundTag> pendingBlockEntities = Collections.emptyMap();
++
++    private static final ShortList[][] CANVAS$NO_POST_PROCESSING = new ShortList[65][];
++    static {
++        for (int i = 0; i < CANVAS$NO_POST_PROCESSING.length; i++) {
++            CANVAS$NO_POST_PROCESSING[i] = new ShortList[i];
++        }
++    }
++
++    private static ShortList[] canvas$noPostProcessing(final int sections) {
++        return sections < CANVAS$NO_POST_PROCESSING.length ? CANVAS$NO_POST_PROCESSING[sections] : new ShortList[sections];
++    }
++
++    protected final @Nullable ShortList[] canvas$ownPostProcessing() {
++        if (this.postProcessing == canvas$noPostProcessing(this.postProcessing.length)) {
++            this.postProcessing = new ShortList[this.postProcessing.length];
++        }
++        return this.postProcessing;
++    }
++
++    protected final void canvas$forgetPostProcessing() {
++        this.postProcessing = canvas$noPostProcessing(this.postProcessing.length);
++    }
++
++    protected final Map<Heightmap.Types, Heightmap> canvas$ownHeightmaps() {
++        if (this.heightmaps == Collections.<Heightmap.Types, Heightmap>emptyMap()) {
++            this.heightmaps = new EnumMap<>(Heightmap.Types.class);
++        }
++        return this.heightmaps;
++    }
++
++    private Map<Structure, StructureStart> canvas$ownStructureStarts() {
++        if (this.structureStarts == Collections.<Structure, StructureStart>emptyMap()) {
++            this.structureStarts = new it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap<>();
++        }
++        return this.structureStarts;
++    }
++
++    private Map<Structure, LongSet> canvas$ownStructureReferences() {
++        if (this.structureReferences == Collections.<Structure, LongSet>emptyMap()) {
++            this.structureReferences = new it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap<>();
++        }
++        return this.structureReferences;
++    }
++
++    protected final Map<BlockPos, CompoundTag> canvas$ownPendingBlockEntities() {
++        if (this.pendingBlockEntities == Collections.<BlockPos, CompoundTag>emptyMap()) {
++            this.pendingBlockEntities = new Object2ObjectOpenHashMap<>(0);
++        }
++        return this.pendingBlockEntities;
++    }
++    // Canvas end - reduce chunk memory
 +    // Canvas start - optimize block entity fetching
 +    /*
 +      When the chunk has a lot of block entities, this is much faster
@@ -291,8 +357,11 @@
 +    }
 +    // Canvas end - optimize block entity fetching
      protected final LevelHeightAccessor levelHeightAccessor;
-     protected final LevelChunkSection[] sections;
+-    protected final LevelChunkSection[] sections;
++    protected LevelChunkSection[] sections; // Canvas - reduce chunk memory - null while a proto chunk has none of its own
      // CraftBukkit start - SPIGOT-6814: move to ChunkAccess to account for 1.17 to 1.18 chunk upgrading.
+     private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
+     public org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer persistentDataContainer = new org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer(ChunkAccess.DATA_TYPE_REGISTRY);
 @@ -90,7 +_,10 @@
  
      @Override
@@ -317,7 +386,7 @@
      }
  
      @Override
-@@ -128,6 +_,34 @@
+@@ -128,6 +_,36 @@
          this.blockEmptinessMap = emptinessMap;
      }
      // Paper end - rewrite chunk system
@@ -346,22 +415,30 @@
 +    }
 +
 +    protected final void canvas$createSections(final PalettedContainerFactory containerFactory) {
-+        this.replaceMissingSections(containerFactory, this.sections);
++        final LevelChunkSection[] created = new LevelChunkSection[this.levelHeightAccessor.getSectionsCount()];
++        this.replaceMissingSections(containerFactory, created);
++        this.sections = created;
 +    }
 +    // Canvas end - reduce chunk memory
      // Paper start - get block chunk optimisation
      private final int minSection;
      private final int maxSection;
-@@ -162,12 +_,13 @@
+@@ -162,12 +_,18 @@
          this.chunkPos = chunkPos; this.coordinateKey = ChunkPos.pack(this.locX, this.locZ); // Paper - cache long key
          this.upgradeData = upgradeData;
          this.levelHeightAccessor = levelHeightAccessor;
 -        this.sections = new LevelChunkSection[levelHeightAccessor.getSectionsCount()];
 +        final boolean wrapping = (Object)this instanceof ImposterProtoChunk; // Canvas - reduce chunk memory
-+        this.sections = wrapping ? sections : new LevelChunkSection[levelHeightAccessor.getSectionsCount()]; // Canvas - reduce chunk memory
++        this.sections = wrapping ? sections : sections == null && (Object)this instanceof ProtoChunk ? null : new LevelChunkSection[levelHeightAccessor.getSectionsCount()]; // Canvas - reduce chunk memory
          this.inhabitedTime = inhabitedTime;
-         this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
+-        this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
++        this.postProcessing = canvas$noPostProcessing(levelHeightAccessor.getSectionsCount()); // Canvas - reduce chunk memory
          this.blendingData = blendingData;
++        // Canvas start - look for old chunks only once there are any
++        if (blendingData != null) {
++            canvas$anyBlending = true;
++        }
++        // Canvas end - look for old chunks only once there are any
          // Paper - rewrite chunk system
 -        if (sections != null) {
 +        if (sections != null && !wrapping) { // Canvas - reduce chunk memory
@@ -417,7 +494,22 @@
          return result;
      }
  
-@@ -296,7 +_,7 @@
+@@ -254,7 +_,7 @@
+     }
+ 
+     public Heightmap getOrCreateHeightmapUnprimed(final Heightmap.Types type) {
+-        return this.heightmaps.computeIfAbsent(type, k -> new Heightmap(this, k));
++        return this.canvas$ownHeightmaps().computeIfAbsent(type, k -> new Heightmap(this, k)); // Canvas - reduce chunk memory
+     }
+ 
+     public boolean hasPrimedHeightmap(final Heightmap.Types type) {
+@@ -291,17 +_,21 @@
+ 
+     @Override
+     public void setStartForStructure(final Structure structure, final StructureStart structureStart) {
+-        this.structureStarts.put(structure, structureStart);
++        this.canvas$ownStructureStarts().put(structure, structureStart); // Canvas - reduce chunk memory
+         this.markUnsaved();
      }
  
      public Map<Structure, StructureStart> getAllStarts() {
@@ -426,7 +518,25 @@
      }
  
      public void setAllStarts(final Map<Structure, StructureStart> starts) {
-@@ -318,7 +_,7 @@
+-        this.structureStarts.clear();
+-        this.structureStarts.putAll(starts);
++        // Canvas start - reduce chunk memory
++        this.structureStarts = Collections.emptyMap();
++        if (!starts.isEmpty()) {
++            this.canvas$ownStructureStarts().putAll(starts);
++        }
++        // Canvas end - reduce chunk memory
+         this.markUnsaved();
+     }
+ 
+@@ -312,19 +_,23 @@
+ 
+     @Override
+     public void addReferenceForStructure(final Structure structure, final long reference) {
+-        this.structureReferences.computeIfAbsent(structure, k -> new LongOpenHashSet()).add(reference);
++        this.canvas$ownStructureReferences().computeIfAbsent(structure, k -> new LongOpenHashSet()).add(reference);
+         this.markUnsaved();
+     }
  
      @Override
      public Map<Structure, LongSet> getAllReferences() {
@@ -435,6 +545,18 @@
      }
  
      @Override
+     public void setAllReferences(final Map<Structure, LongSet> data) {
+-        this.structureReferences.clear();
+-        this.structureReferences.putAll(data);
++        // Canvas start - reduce chunk memory
++        this.structureReferences = Collections.emptyMap();
++        if (!data.isEmpty()) {
++            this.canvas$ownStructureReferences().putAll(data);
++        }
++        // Canvas end - reduce chunk memory
+         this.markUnsaved();
+     }
+ 
 @@ -364,6 +_,16 @@
          return this.unsaved || this.persistentDataContainer.dirty(); // CraftBukkit - SPIGOT-6814: chunk is unsaved if pdc was mutated
      }
@@ -452,24 +574,34 @@
      public abstract ChunkStatus getPersistedStatus();
  
      public ChunkStatus getHighestGeneratedStatus() {
-@@ -393,7 +_,7 @@
+@@ -388,13 +_,13 @@
+     }
+ 
+     public void addPackedPostProcess(final ShortList packedOffsets, final int sectionIndex) {
+-        getOrCreateOffsetList(this.getPostProcessing(), sectionIndex).addAll(packedOffsets);
++        getOrCreateOffsetList(this.canvas$ownPostProcessing(), sectionIndex).addAll(packedOffsets); // Canvas - reduce chunk memory
+     }
  
      public void setBlockEntityNbt(final CompoundTag entityTag) {
          BlockPos posFromTag = BlockEntity.getPosFromTag(this.chunkPos, entityTag);
 -        if (!this.blockEntities.containsKey(posFromTag)) {
+-            this.pendingBlockEntities.put(posFromTag, entityTag);
 +        if (!this.canvas$containsPos(posFromTag)) { // Canvas - optimize block entities
-             this.pendingBlockEntities.put(posFromTag, entityTag);
++            this.canvas$ownPendingBlockEntities().put(posFromTag, entityTag); // Canvas - reduce chunk memory
          }
      }
-@@ -430,7 +_,7 @@
+ 
+@@ -430,8 +_,8 @@
      public abstract TickContainerAccess<Fluid> getFluidTicks();
  
      public Set<Holder<Biome>> collectBiomesInPalette(final Set<Holder<Biome>> output) {
 -        for (LevelChunkSection section : this.sections) {
+-            section.getBiomes().forEachInPalette(output::add);
 +        for (LevelChunkSection section : this.getSections()) { // Canvas - reduce chunk memory
-             section.getBiomes().forEachInPalette(output::add);
++            section.canvas$biomes().forEachInPalette(output::add); // Canvas - reduce chunk memory
          }
  
+         return output;
 @@ -461,6 +_,7 @@
  
      public void incrementInhabitedTime() {

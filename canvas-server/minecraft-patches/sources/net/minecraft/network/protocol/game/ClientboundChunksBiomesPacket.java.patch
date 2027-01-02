@@ -1,0 +1,20 @@
+--- a/net/minecraft/network/protocol/game/ClientboundChunksBiomesPacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundChunksBiomesPacket.java
+@@ -52,7 +_,7 @@
+             int total = 0;
+ 
+             for (LevelChunkSection section : chunk.getSections()) {
+-                total += section.getBiomes().getSerializedSize();
++                total += section.canvas$biomes().getSerializedSize(); // Canvas - reduce chunk memory
+             }
+ 
+             return total;
+@@ -71,7 +_,7 @@
+         public static void extractChunkData(final FriendlyByteBuf buffer, final LevelChunk chunk) {
+             int chunkSectionIndex = 0; // Paper - Anti-Xray
+             for (LevelChunkSection section : chunk.getSections()) {
+-                section.getBiomes().write(buffer, null, chunkSectionIndex); // Paper - Anti-Xray
++                section.canvas$biomes().write(buffer, null, chunkSectionIndex); // Paper - Anti-Xray // Canvas - reduce chunk memory
+                 chunkSectionIndex++; // Paper - Anti-Xray
+             }
+ 

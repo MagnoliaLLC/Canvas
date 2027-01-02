@@ -28,24 +28,95 @@
      public static SWMRNibbleArray fromVanilla(final DataLayer nibble) {
          if (nibble == null) {
              return new SWMRNibbleArray(null, true);
-@@ -72,7 +_,7 @@
+@@ -52,8 +_,52 @@
+         }
+     }
+ 
+-    private int stateUpdating;
+-    private volatile int stateVisible;
++    // Canvas start - reduce chunk memory
++    // what most sections of a chunk have, which the light engine replaces before it writes to one
++    private static final SWMRNibbleArray CANVAS$NULL = canvas$createShared(null, INIT_STATE_NULL);
++    private static final SWMRNibbleArray CANVAS$UNINIT = canvas$createShared(null, INIT_STATE_UNINIT);
++    private static final SWMRNibbleArray CANVAS$FULL = canvas$createShared(FULL_LIGHT, INIT_STATE_INIT);
++    private boolean canvas$shared;
++    private boolean canvas$replacing; // one that is shared, and not on the chunk yet
++
++    private static SWMRNibbleArray canvas$createShared(final byte[] bytes, final int state) {
++        final SWMRNibbleArray shared = new SWMRNibbleArray(bytes, state);
++        shared.canvas$shared = true;
++        return shared;
++    }
++
++    public static SWMRNibbleArray canvas$sharedNull() {
++        return CANVAS$NULL;
++    }
++
++    public boolean canvas$isShared() {
++        return this.canvas$shared;
++    }
++
++    public SWMRNibbleArray canvas$replacement() {
++        final SWMRNibbleArray replacement = new SWMRNibbleArray(this.storageVisible, this.stateVisible);
++        replacement.canvas$replacing = true;
++        return replacement;
++    }
++
++    public boolean canvas$isReplacing() {
++        return this.canvas$replacing;
++    }
++
++    // the shared one if there is one like this, only once what was updated is visible
++    public SWMRNibbleArray canvas$stored() {
++        this.canvas$replacing = false;
++        return switch (this.stateVisible) {
++            case INIT_STATE_NULL -> CANVAS$NULL;
++            case INIT_STATE_UNINIT -> CANVAS$UNINIT;
++            case INIT_STATE_INIT -> this.storageVisible == FULL_LIGHT ? CANVAS$FULL : this;
++            default -> this;
++        };
++    }
++
++    private byte stateUpdating;
++    private volatile byte stateVisible;
++    // Canvas end - reduce chunk memory
+ 
+     private byte[] storageUpdating;
+     private boolean updatingDirty; // only returns whether storageUpdating is dirty
+@@ -71,8 +_,8 @@
+         if (bytes != null && bytes.length != ARRAY_SIZE) {
              throw new IllegalArgumentException("Data of wrong length: " + bytes.length);
          }
-         this.stateVisible = this.stateUpdating = bytes == null ? (isNullNibble ? INIT_STATE_NULL : INIT_STATE_UNINIT) : INIT_STATE_INIT;
+-        this.stateVisible = this.stateUpdating = bytes == null ? (isNullNibble ? INIT_STATE_NULL : INIT_STATE_UNINIT) : INIT_STATE_INIT;
 -        this.storageUpdating = this.storageVisible = bytes;
++        this.stateVisible = this.stateUpdating = (byte)(bytes == null ? (isNullNibble ? INIT_STATE_NULL : INIT_STATE_UNINIT) : INIT_STATE_INIT); // Canvas - reduce chunk memory
 +        this.storageUpdating = this.storageVisible = canvas$share(bytes); // Canvas - share full light
      }
  
      public SWMRNibbleArray(final byte[] bytes, final int state) {
-@@ -83,7 +_,7 @@
+@@ -82,8 +_,8 @@
+         if (bytes == null && (state == INIT_STATE_INIT || state == INIT_STATE_HIDDEN)) {
              throw new IllegalArgumentException("Data cannot be null and have state be initialised");
          }
-         this.stateUpdating = this.stateVisible = state;
+-        this.stateUpdating = this.stateVisible = state;
 -        this.storageUpdating = this.storageVisible = bytes;
++        this.stateUpdating = this.stateVisible = (byte)state; // Canvas - reduce chunk memory
 +        this.storageUpdating = this.storageVisible = canvas$share(bytes); // Canvas - share full light
      }
  
      @Override
+@@ -136,6 +_,11 @@
+     }
+ 
+     public SaveState getSaveState(final boolean copy) {
++        // Canvas start - reduce chunk memory - a shared one never changes
++        if (this.canvas$shared) {
++            return this.stateVisible == INIT_STATE_NULL ? null : new SaveState(copy && this.storageVisible != null ? this.storageVisible.clone() : this.storageVisible, this.stateVisible);
++        }
++        // Canvas end - reduce chunk memory
+         synchronized (this) {
+             final int state = this.stateVisible;
+             final byte[] data = this.storageVisible;
 @@ -339,7 +_,12 @@
              if (this.stateUpdating == INIT_STATE_NULL || this.stateUpdating == INIT_STATE_UNINIT) {
                  this.storageVisible = null;
@@ -60,13 +131,36 @@
                      this.storageVisible = this.storageUpdating.clone();
                  } else {
                      if (this.storageUpdating != this.storageVisible) {
-@@ -375,6 +_,22 @@
+@@ -361,6 +_,11 @@
+ 
+     // operation type: visible
+     public DataLayer toVanillaNibble() {
++        // Canvas start - reduce chunk memory - a shared one never changes
++        if (this.canvas$shared) {
++            return this.stateVisible == INIT_STATE_NULL ? null : this.storageVisible == null ? new DataLayer() : new DataLayer(this.storageVisible.clone());
++        }
++        // Canvas end - reduce chunk memory
+         synchronized (this) {
+             switch (this.stateVisible) {
+                 case INIT_STATE_HIDDEN:
+@@ -375,6 +_,33 @@
              }
          }
      }
 +
 +    // Canvas start - optimize light updates
 +    public void canvas$fillLightUpdate(final int sectionIndex, final java.util.BitSet mask, final java.util.BitSet emptyMask, final java.util.List<byte[]> updates) {
++        // Canvas start - reduce chunk memory - a shared one never changes
++        if (this.canvas$shared) {
++            if (this.stateVisible == INIT_STATE_UNINIT) {
++                emptyMask.set(sectionIndex);
++            } else if (this.stateVisible == INIT_STATE_INIT) {
++                mask.set(sectionIndex);
++                updates.add(this.storageVisible.clone());
++            }
++            return;
++        }
++        // Canvas end - reduce chunk memory
 +        synchronized (this) {
 +            switch (this.stateVisible) {
 +                case INIT_STATE_HIDDEN, INIT_STATE_NULL -> {}

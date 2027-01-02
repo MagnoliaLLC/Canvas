@@ -9,7 +9,117 @@
      public final Predicate<BlockState> isOpaque;
      private final ChunkAccess chunk;
      // Paper start - optimise heightmap access
-@@ -43,8 +_,7 @@
+@@ -37,14 +_,116 @@
+     //       this will fit inside char
+     //       additionally, for normal worlds (height = 384 or 256) the number of
+     //       bytes used in the storage is 296 compared to this (512)
+-    private final char[] heightmapRaw = new char[16*16];
++    // Canvas start - reduce chunk memory
++    // in two bytes each only if they are too far apart, else one for what each is above the lowest, which are the last two
++    // bytes, and only those, in an array for everybody, if all are the same
++    private byte[] canvas$heights = canvas$uniform(0);
++    private static final int CANVAS$NARROW = 16 * 16 + Character.BYTES;
++    private static final int CANVAS$WIDE = 16 * 16 * Character.BYTES;
++    private static final byte[][] CANVAS$UNIFORM = new byte[4096 + 1][];
++    private static final java.lang.invoke.VarHandle CANVAS$CHARS = java.lang.invoke.MethodHandles.byteArrayViewVarHandle(char[].class, java.nio.ByteOrder.nativeOrder());
++
++    private static byte[] canvas$uniform(final int height) {
++        final byte[] present = height < CANVAS$UNIFORM.length ? CANVAS$UNIFORM[height] : null;
++        if (present != null) {
++            return present;
++        }
++
++        final byte[] created = new byte[Character.BYTES];
++        CANVAS$CHARS.set(created, 0, (char)height);
++        java.lang.invoke.VarHandle.releaseFence();
++        if (height < CANVAS$UNIFORM.length) {
++            CANVAS$UNIFORM[height] = created;
++        }
++        return created;
++    }
++
++    private static int canvas$lowest(final byte[] heights) {
++        return (char)CANVAS$CHARS.get(heights, heights.length - Character.BYTES);
++    }
++
++    private static int canvas$get(final byte[] heights, final int index) {
++        if (heights.length == CANVAS$WIDE) {
++            return (char)CANVAS$CHARS.get(heights, index * Character.BYTES);
++        }
++        return heights.length == CANVAS$NARROW ? canvas$lowest(heights) + (heights[index] & 0xFF) : canvas$lowest(heights);
++    }
++
++    private void canvas$set(final int index, final int height) {
++        final byte[] heights = this.canvas$heights;
++        if (heights.length == CANVAS$WIDE) {
++            CANVAS$CHARS.set(heights, index * Character.BYTES, (char)height);
++            return;
++        }
++
++        final int above = height - canvas$lowest(heights);
++        if (heights.length == CANVAS$NARROW && (above & ~0xFF) == 0) {
++            heights[index] = (byte)above;
++        } else if (heights.length == CANVAS$NARROW || above != 0) {
++            final int[] all = TEMP_ARRAY.get();
++            for (int i = 0; i < all.length; i++) {
++                all[i] = canvas$get(heights, i);
++            }
++            all[index] = (char)height;
++            this.canvas$setAll(all, false);
++        }
++    }
++
++    private void canvas$setAll(final int[] all, final boolean complete) {
++        int lowest = Character.MAX_VALUE;
++        int highest = 0;
++        for (final int height : all) {
++            lowest = Math.min(lowest, height);
++            highest = Math.max(highest, height);
++        }
++
++        final byte[] heights;
++        if (lowest == highest) {
++            heights = canvas$uniform(lowest);
++        } else if (highest - lowest <= 0xFF) {
++            // in the middle of what fits while more may come
++            final int from = complete ? lowest : Math.max(0, Math.max(highest - 0xFF, Math.min(lowest, (lowest + highest - 0xFF) >> 1)));
++            heights = new byte[CANVAS$NARROW];
++            CANVAS$CHARS.set(heights, 16 * 16, (char)from);
++            for (int i = 0; i < all.length; i++) {
++                heights[i] = (byte)(all[i] - from);
++            }
++        } else {
++            heights = new byte[CANVAS$WIDE];
++            for (int i = 0; i < all.length; i++) {
++                CANVAS$CHARS.set(heights, i * Character.BYTES, (char)all[i]);
++            }
++        }
++        java.lang.invoke.VarHandle.releaseFence(); // others may read it at any time
++        this.canvas$heights = heights;
++    }
++
++    // for when it was written to one by one and no more is to come for a while
++    public void canvas$compact() {
++        final byte[] heights = this.canvas$heights;
++        if (heights.length == Character.BYTES) {
++            return;
++        }
++
++        final int[] all = TEMP_ARRAY.get();
++        int lowest = Character.MAX_VALUE;
++        int highest = 0;
++        for (int i = 0; i < all.length; i++) {
++            all[i] = canvas$get(heights, i);
++            lowest = Math.min(lowest, all[i]);
++            highest = Math.max(highest, all[i]);
++        }
++        if (highest - lowest <= (heights.length == CANVAS$WIDE ? 0xFF : 0)) {
++            this.canvas$setAll(all, false);
++        }
++    }
++    // Canvas end - reduce chunk memory
+     // Paper end - optimise heightmap access
+ 
      public Heightmap(final ChunkAccess chunk, final Heightmap.Types heightmapType) {
          this.isOpaque = heightmapType.isOpaque();
          this.chunk = chunk;
@@ -19,12 +129,21 @@
      }
  
      public static void copyHeightmap(final ChunkAccess chunk, final Heightmap.Types fromType, final Heightmap.Types toType) {
-@@ -138,30 +_,37 @@
+@@ -131,37 +_,43 @@
+     }
+ 
+     private int getFirstAvailable(final int index) {
+-        return (int)this.heightmapRaw[index] + this.chunk.getMinY(); // Paper - optimise heightmap access
++        return canvas$get(this.canvas$heights, index) + this.chunk.getMinY(); // Paper - optimise heightmap access // Canvas - reduce chunk memory
+     }
+ 
+     public void setHeight(final int x, final int z, final int height) {
          // Paper start - optimise heightmap access
          final int index = getIndex(x, z);
          final int value = height - this.chunk.getMinY();
 -        this.data.set(index, value);
-         this.heightmapRaw[index] = (char)value;
+-        this.heightmapRaw[index] = (char)value;
++        this.canvas$set(index, (char)value); // Canvas - reduce chunk memory
          // Paper end - optimise heightmap access
      }
  
@@ -40,10 +159,11 @@
              // Paper start - optimise heightmap access
              final int[] tmp = TEMP_ARRAY.get();
 -            this.data.unpack(tmp);
+-            for (int i = 0, len = tmp.length; i < len; ++i) {
+-                this.heightmapRaw[i] = (char)tmp[i];
+-            }
 +            new SimpleBitStorage(this.canvas$heightBits, 256, data).unpack(tmp); // Canvas - reduce chunk memory
-             for (int i = 0, len = tmp.length; i < len; ++i) {
-                 this.heightmapRaw[i] = (char)tmp[i];
-             }
++            this.canvas$setAll(tmp, true); // Canvas - reduce chunk memory
              // Paper end - optimise heightmap access
          } else {
 -            LOGGER.warn("Ignoring heightmap data for chunk {}, size does not match; expected: {}, got: {}", chunk.getPos(), rawData.length, data.length);
@@ -56,8 +176,9 @@
 -        return this.data.getRaw();
 +        // Canvas start - reduce chunk memory
 +        final int[] heights = TEMP_ARRAY.get();
++        final byte[] stored = this.canvas$heights;
 +        for (int i = 0; i < heights.length; i++) {
-+            heights[i] = this.heightmapRaw[i];
++            heights[i] = canvas$get(stored, i);
 +        }
 +        return new SimpleBitStorage(this.canvas$heightBits, 256, heights).getRaw();
 +        // Canvas end - reduce chunk memory

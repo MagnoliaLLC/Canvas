@@ -164,3 +164,41 @@
  
          public TickThreadRunner(final ThreadGroup group, final Runnable run, final String name) {
              super(group, run, name);
+@@ -385,11 +_,7 @@
+         protected long currentTick;
+         protected long lastTickStart;
+ 
+-        public final TickData tickTimes5s;
+-        public final TickData tickTimes15s;
+-        public final TickData tickTimes1m;
+-        public final TickData tickTimes5m;
+-        public final TickData tickTimes15m;
++        private final io.canvasmc.canvas.threadedregions.TickHistory canvas$tickHistory = new io.canvasmc.canvas.threadedregions.TickHistory(TimeUnit.MINUTES.toNanos(15L)); // Canvas - reduce chunk memory
+         public TickTime currentTickData;
+         protected long intermediateTaskTime = 0L;
+         protected long intermediateTaskTimeCPU = 0L;
+@@ -412,11 +_,6 @@
+         public RegionScheduleHandle(final TickRegions.TickRegionData region, final long firstStart) {
+             this.currentTick = 0L;
+             this.lastTickStart = TimeUtil.DEADLINE_NOT_SET;
+-            this.tickTimes5s = new TickData(TimeUnit.SECONDS.toNanos(5L));
+-            this.tickTimes15s = new TickData(TimeUnit.SECONDS.toNanos(15L));
+-            this.tickTimes1m = new TickData(TimeUnit.MINUTES.toNanos(1L));
+-            this.tickTimes5m = new TickData(TimeUnit.MINUTES.toNanos(5L));
+-            this.tickTimes15m = new TickData(TimeUnit.MINUTES.toNanos(15L));
+             this.region = region;
+ 
+             this.setScheduledStart(firstStart);
+@@ -650,11 +_,7 @@
+             synchronized (this) {
+                 this.currentTickData = null;
+                 this.currentTickingThread = null;
+-                this.tickTimes5s.addDataFrom(time);
+-                this.tickTimes15s.addDataFrom(time);
+-                this.tickTimes1m.addDataFrom(time);
+-                this.tickTimes5m.addDataFrom(time);
+-                this.tickTimes15m.addDataFrom(time);
++                this.canvas$tickHistory.add(time); // Canvas - reduce chunk memory
+             }
+         }
+ 

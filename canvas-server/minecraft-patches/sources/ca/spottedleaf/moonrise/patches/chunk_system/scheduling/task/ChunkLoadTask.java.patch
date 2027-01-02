@@ -8,7 +8,7 @@
                  // run converters
                  final CompoundTag converted = this.world.getChunkSource().chunkMap.upgradeChunkTag(data);
  
-@@ -357,12 +_,37 @@
+@@ -357,12 +_,28 @@
                      new ChunkPos(this.chunkX, this.chunkZ)
                  );
  
@@ -28,19 +28,10 @@
 +
 +        // Canvas start - skip saving unchanged chunks
 +        private static boolean readUnchanged(final int storedVersion, final SerializableChunkData chunkData, final net.minecraft.world.level.chunk.ImposterProtoChunk chunk) {
-+            if (storedVersion != net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version() || !chunkData.lightCorrect()
-+                || !chunk.getWrapped().getUpgradeData().isEmpty() || chunk.getWrapped().getBlendingData() != null
-+                || !chunkData.heightmaps().keySet().containsAll(net.minecraft.world.level.chunk.status.ChunkStatus.FULL.heightmapsAfter())) {
-+                return false;
-+            }
-+
-+            for (final it.unimi.dsi.fastutil.shorts.ShortList positions : chunkData.postProcessingSections()) {
-+                if (positions != null && !positions.isEmpty()) {
-+                    return false;
-+                }
-+            }
-+
-+            return true;
++            // blocks still to process are no reason: processing them marks the chunk unsaved
++            return storedVersion == net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version() && chunkData.lightCorrect()
++                && chunk.getWrapped().getUpgradeData().isEmpty() && chunk.getWrapped().getBlendingData() == null
++                && chunkData.heightmaps().keySet().containsAll(net.minecraft.world.level.chunk.status.ChunkStatus.FULL.heightmapsAfter());
 +        }
 +        // Canvas end - skip saving unchanged chunks
  

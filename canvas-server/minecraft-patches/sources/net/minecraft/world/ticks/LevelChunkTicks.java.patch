@@ -1,18 +1,21 @@
 --- a/net/minecraft/world/ticks/LevelChunkTicks.java
 +++ b/net/minecraft/world/ticks/LevelChunkTicks.java
-@@ -16,9 +_,13 @@
+@@ -16,9 +_,16 @@
  
  public class LevelChunkTicks<T> implements TickContainerAccess<T>, SerializableTickContainer<T>, ca.spottedleaf.moonrise.patches.chunk_system.ticks.ChunkSystemLevelChunkTicks { // Paper - rewrite chunk system
      private static final Comparator<ScheduledTick<?>> SUB_TICK_ORDERING = Comparator.comparingLong(ScheduledTick::subTickOrder);
 -    private final Queue<ScheduledTick<T>> tickQueue = new PriorityQueue<>(ScheduledTick.DRAIN_ORDER);
 +    // Canvas start - optimize tick scheduler
-+    private final it.unimi.dsi.fastutil.longs.Long2ReferenceAVLTreeMap<io.canvasmc.canvas.world.ticks.OrderedTickQueue<T>> tickQueuesByTimeAndPriority = new it.unimi.dsi.fastutil.longs.Long2ReferenceAVLTreeMap<>();
++    // Canvas start - reduce chunk memory - both are made with the first tick, the shared ones stay empty
++    private static final it.unimi.dsi.fastutil.longs.Long2ReferenceSortedMap<?> CANVAS$NO_QUEUES = it.unimi.dsi.fastutil.longs.Long2ReferenceSortedMaps.EMPTY_MAP;
++    private it.unimi.dsi.fastutil.longs.Long2ReferenceSortedMap<io.canvasmc.canvas.world.ticks.OrderedTickQueue<T>> tickQueuesByTimeAndPriority = (it.unimi.dsi.fastutil.longs.Long2ReferenceSortedMap<io.canvasmc.canvas.world.ticks.OrderedTickQueue<T>>)CANVAS$NO_QUEUES;
++    // Canvas end - reduce chunk memory
 +    private io.canvasmc.canvas.world.ticks.@Nullable OrderedTickQueue<T> nextTickQueue;
 +    private int queuedTicks;
 +    // Canvas end - optimize tick scheduler
      private @Nullable List<SavedTick<T>> pendingTicks;
 -    private final Set<ScheduledTick<?>> ticksPerPosition = new ObjectOpenCustomHashSet<>(ScheduledTick.UNIQUE_TICK_HASH);
-+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet ticksPerPosition = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(0); // Canvas - optimize tick scheduler // Canvas - reduce chunk memory
++    private it.unimi.dsi.fastutil.longs.@Nullable LongOpenHashSet ticksPerPosition; // Canvas - optimize tick scheduler // Canvas - reduce chunk memory
      private @Nullable BiConsumer<LevelChunkTicks<T>, ScheduledTick<T>> onTickAdded;
  
      // Paper start - rewrite chunk system
@@ -46,15 +49,19 @@
          }
      }
      // Folia end - region threading
-@@ -67,7 +_,7 @@
-         this.pendingTicks = pendingTicks;
- 
-         for (SavedTick<T> pendingTick : pendingTicks) {
--            this.ticksPerPosition.add(ScheduledTick.probe(pendingTick.type(), pendingTick.pos()));
-+            this.ticksPerPosition.add(canvas$key(pendingTick.pos(), pendingTick.type())); // Canvas - optimize tick scheduler
-         }
+@@ -64,11 +_,7 @@
      }
  
+     public LevelChunkTicks(final List<SavedTick<T>> pendingTicks) {
+-        this.pendingTicks = pendingTicks;
+-
+-        for (SavedTick<T> pendingTick : pendingTicks) {
+-            this.ticksPerPosition.add(ScheduledTick.probe(pendingTick.type(), pendingTick.pos()));
+-        }
++        this.pendingTicks = io.canvasmc.canvas.world.ticks.PackedTicks.of(pendingTicks); // Canvas - reduce chunk memory
+     }
+ 
+     public void setOnTickAdded(final @Nullable BiConsumer<LevelChunkTicks<T>, ScheduledTick<T>> onTickAdded) {
 @@ -76,13 +_,21 @@
      }
  
@@ -80,12 +87,12 @@
          }
  
          return result;
-@@ -90,53 +_,108 @@
+@@ -90,53 +_,130 @@
  
      @Override
      public void schedule(final ScheduledTick<T> tick) {
 -        if (this.ticksPerPosition.add(tick)) {
-+        if (this.ticksPerPosition.add(canvas$key(tick.pos(), tick.type()))) { // Canvas - optimize tick scheduler
++        if (this.canvas$ownTicksPerPosition().add(canvas$key(tick.pos(), tick.type()))) { // Canvas - optimize tick scheduler
              this.scheduleUnchecked(tick); this.dirty = true; // Paper - rewrite chunk system
          }
      }
@@ -106,7 +113,23 @@
 +        return ((long)typeId << 20) | ((pos.getX() & 15) << 16) | ((pos.getY() & 4095) << 4) | (pos.getZ() & 15);
 +    }
 +
++    private it.unimi.dsi.fastutil.longs.LongOpenHashSet canvas$ownTicksPerPosition() {
++        if (this.ticksPerPosition == null) {
++            // Canvas start - reduce chunk memory - the pending ones are only looked at once somebody asks
++            final List<SavedTick<T>> pending = this.pendingTicks == null ? List.of() : this.pendingTicks;
++            this.ticksPerPosition = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(pending.size());
++            for (final SavedTick<T> pendingTick : pending) {
++                this.ticksPerPosition.add(canvas$key(pendingTick.pos(), pendingTick.type()));
++            }
++            // Canvas end - reduce chunk memory
++        }
++        return this.ticksPerPosition;
++    }
++
 +    private void canvas$queueTick(final ScheduledTick<T> tick) {
++        if (this.tickQueuesByTimeAndPriority == CANVAS$NO_QUEUES) {
++            this.tickQueuesByTimeAndPriority = new it.unimi.dsi.fastutil.longs.Long2ReferenceAVLTreeMap<>();
++        }
 +        final long bucket = (tick.triggerTick() << 4) | tick.priority().ordinal();
 +        io.canvasmc.canvas.world.ticks.OrderedTickQueue<T> queue = this.tickQueuesByTimeAndPriority.get(bucket);
 +        final boolean created = queue == null;
@@ -125,7 +148,7 @@
 +    }
 +
 +    private void canvas$clearQueues() {
-+        this.tickQueuesByTimeAndPriority.clear();
++        this.tickQueuesByTimeAndPriority = (it.unimi.dsi.fastutil.longs.Long2ReferenceSortedMap<io.canvasmc.canvas.world.ticks.OrderedTickQueue<T>>)CANVAS$NO_QUEUES; // Canvas - reduce chunk memory
 +        this.nextTickQueue = null;
 +        this.queuedTicks = 0;
 +    }
@@ -134,7 +157,12 @@
      @Override
      public boolean hasScheduledTick(final BlockPos pos, final T type) {
 -        return this.ticksPerPosition.contains(ScheduledTick.probe(type, pos));
-+        return this.ticksPerPosition.contains(canvas$key(pos, type)); // Canvas - optimize tick scheduler
++        // Canvas start - reduce chunk memory
++        if (this.ticksPerPosition == null && (this.pendingTicks == null || this.pendingTicks.isEmpty())) {
++            return false;
++        }
++        // Canvas end - reduce chunk memory
++        return this.canvas$ownTicksPerPosition().contains(canvas$key(pos, type)); // Canvas - optimize tick scheduler
      }
  
      public void removeIf(final Predicate<ScheduledTick<T>> test) {
@@ -193,6 +221,7 @@
      public List<SavedTick<T>> pack(final long currentTick) {
          this.lastSaved = currentTick; // Paper - rewrite chunk system
 -        List<SavedTick<T>> ticks = new ArrayList<>(this.tickQueue.size());
++        if (this.queuedTicks == 0 && this.pendingTicks != null) return this.pendingTicks; // Canvas - reduce chunk memory - never changed
 +        List<SavedTick<T>> ticks = new ArrayList<>(this.queuedTicks); // Canvas - optimize tick scheduler
          if (this.pendingTicks != null) {
              ticks.addAll(this.pendingTicks);
@@ -204,3 +233,11 @@
          sortedTicks.sort(SUB_TICK_ORDERING);
  
          for (ScheduledTick<T> tick : sortedTicks) {
+@@ -149,6 +_,7 @@
+     public void unpack(final long currentTick) {
+         if (this.pendingTicks != null) {
+             this.lastSaved = currentTick; // Paper - rewrite chunk system
++            if (!this.pendingTicks.isEmpty()) this.canvas$ownTicksPerPosition(); // Canvas - reduce chunk memory
+             int subTickBase = -this.pendingTicks.size();
+ 
+             for (SavedTick<T> pendingTick : this.pendingTicks) {

@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -28,7 +_,41 @@
+@@ -28,7 +_,45 @@
      private boolean isClient;
      private static final short CLIENT_FORCED_SPECIAL_COLLIDING_BLOCKS = (short)9999;
      private short specialCollidingBlocks;
@@ -18,31 +18,53 @@
 +    // Canvas end - reduce chunk memory
 +    // Canvas start - optimize random tick
 +    private io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$randomTickSchedule;
-+    private int canvas$sectionIndex;
++    private byte canvas$sectionIndex; // Canvas - reduce chunk memory - there are never more than 256
 +
 +    public final void canvas$attachRandomTickSchedule(final io.canvasmc.canvas.world.chunk.RandomTickSchedule schedule, final int sectionIndex) {
 +        this.canvas$randomTickSchedule = schedule;
-+        this.canvas$sectionIndex = sectionIndex;
++        this.canvas$sectionIndex = (byte)sectionIndex; // Canvas - reduce chunk memory
 +        this.canvas$recountTickingBlocks();
 +    }
 +
 +    // all of them tick again until it is known which ones could do something
 +    private void canvas$recountTickingBlocks() {
 +        if (this.canvas$randomTickSchedule != null) {
-+            this.canvas$randomTickSchedule.wake(this.canvas$sectionIndex);
++            this.canvas$randomTickSchedule.wake(this.canvas$sectionIndex & 0xFF);
 +        }
 +        this.canvas$updateTickingBlockCount();
 +    }
 +
 +    private void canvas$updateTickingBlockCount() {
 +        if (this.canvas$randomTickSchedule != null) {
-+            this.canvas$randomTickSchedule.count(this.canvas$sectionIndex, this.tickingBlockCount > 0 ? this.tickingBlocks.size() : 0);
++            this.canvas$randomTickSchedule.count(this.canvas$sectionIndex & 0xFF, this.tickingBlockCount > 0 ? this.tickingBlocks.size() : 0);
 +        }
++    }
++
++    public final boolean canvas$isAttachedTo(final io.canvasmc.canvas.world.chunk.RandomTickSchedule schedule, final int sectionIndex) {
++        return this.canvas$randomTickSchedule == schedule && (this.canvas$sectionIndex & 0xFF) == sectionIndex;
 +    }
 +    // Canvas end - optimize random tick
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
+@@ -47,7 +_,7 @@
+         this.tickingBlockCount = source.tickingBlockCount;
+         this.tickingFluidCount = source.tickingFluidCount;
+         this.states = source.states.copy();
+-        this.biomes = source.biomes.copy();
++        this.biomes = source.biomes.canvas$isShared() ? source.biomes : source.biomes.copy(); // Canvas - reduce chunk memory
+     }
+ 
+     public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write
+@@ -64,7 +_,7 @@
+     public LevelChunkSection(final PalettedContainerFactory containerFactory, final net.minecraft.world.level.Level level, final net.minecraft.world.level.ChunkPos chunkPos, final int chunkSectionY) {
+         this.states = containerFactory.createForBlockStates(level, chunkPos, chunkSectionY);
+         // Paper end - Anti-Xray - Add parameters
+-        this.biomes = containerFactory.createForBiomes();
++        this.biomes = containerFactory.createForBiomes().canvas$shared(); // Canvas - reduce chunk memory
+     }
+ 
+     public BlockState getBlockState(final int sectionX, final int sectionY, final int sectionZ) {
 @@ -114,7 +_,7 @@
          final boolean oldTicking = oldState.isRandomlyTicking();
          final boolean newTicking = newState.isRandomlyTicking();
@@ -141,3 +163,27 @@
          // Paper end - block counting
      }
  
+@@ -260,7 +_,7 @@
+     }
+ 
+     public PalettedContainerRO<Holder<Biome>> getBiomes() {
+-        return this.biomes;
++        return this.canvas$ownBiomes(); // Canvas - reduce chunk memory - plugins write to it
+     }
+ 
+     public void read(final FriendlyByteBuf buffer) {
+@@ -308,12 +_,12 @@
+ 
+     // CraftBukkit start
+     public void setBiome(final int x, final int y, final int z, final Holder<Biome> biome) {
+-        this.biomes.set(x, y, z, biome);
++        this.canvas$ownBiomes().set(x, y, z, biome); // Canvas - reduce chunk memory
+     }
+     // CraftBukkit end
+ 
+     public void fillBiome(final BiomeResolver biomeResolver, final int minX, final int minY, final int minZ) {
+-        this.biomes = biomeResolver.fillSection(this.biomes, minX, minY, minZ);
++        this.biomes = biomeResolver.fillSection(this.biomes, minX, minY, minZ).canvas$shared(); // Canvas - reduce chunk memory
+     }
+ 
+     public LevelChunkSection copy() {

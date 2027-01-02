@@ -1,0 +1,33 @@
+--- a/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
++++ b/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
+@@ -162,6 +_,7 @@
+         }
+ 
+         Blender.generateBorderTicks(region, chunk);
++        canvas$compact(chunk); // Canvas - reduce chunk memory
+         return CompletableFuture.completedFuture(chunk);
+     }
+ 
+@@ -172,6 +_,14 @@
+         return CompletableFuture.completedFuture(chunk);
+     }
+ 
++    // Canvas start - reduce chunk memory
++    private static void canvas$compact(final ChunkAccess chunk) {
++        for (final net.minecraft.world.level.chunk.LevelChunkSection section : chunk.getSections()) {
++            section.getStates().canvas$compact();
++        }
++    }
++    // Canvas end - reduce chunk memory
++
+     private static void dropNoiseBiomes(final ChunkAccess chunk) {
+         if (chunk instanceof ProtoChunk protoChunk) {
+             protoChunk.setNoiseBiomeChunk(null);
+@@ -201,6 +_,7 @@
+         if (!chunk.isUpgrading()) {
+             context.generator().spawnOriginalMobs(new WorldGenRegion(context.level(), chunks, step, chunk));
+         }
++        canvas$compact(chunk); // Canvas - reduce chunk memory - the chunks around can't place anything in it anymore
+ 
+         return CompletableFuture.completedFuture(chunk);
+     }

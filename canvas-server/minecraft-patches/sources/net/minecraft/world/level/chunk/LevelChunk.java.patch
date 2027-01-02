@@ -1,11 +1,11 @@
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -88,12 +_,32 @@
+@@ -88,12 +_,48 @@
              return "<null>";
          }
      };
 -    private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = new HashMap<>();
-+    private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>(0); // Canvas - optimized collection
++    private Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = Map.of(); // Canvas - reduce chunk memory - made with the first one
      private boolean loaded;
      private final ServerLevel level; // CraftBukkit - type
      private @Nullable Supplier<FullChunkStatus> fullStatus;
@@ -22,14 +22,30 @@
 +    }
 +    // Canvas end - optimize chunk status
 +    public volatile boolean canvas$fullChunk; // Canvas - reduce chunk lookups
++    // Canvas start - reduce chunk memory
++    // what generation sees of a finished chunk, which most never need again
++    private static final java.lang.invoke.VarHandle CANVAS$GENERATION_VIEW = ca.spottedleaf.concurrentutil.util.ConcurrentUtil.getVarHandle(LevelChunk.class, "canvas$generationView", ImposterProtoChunk.class);
++    private volatile @Nullable ImposterProtoChunk canvas$generationView;
++
++    public ImposterProtoChunk canvas$generationView() {
++        final ImposterProtoChunk view = this.canvas$generationView;
++        if (view != null) {
++            return view;
++        }
++
++        final ImposterProtoChunk created = new ImposterProtoChunk(this);
++        final ImposterProtoChunk present = (ImposterProtoChunk)CANVAS$GENERATION_VIEW.compareAndExchange(this, null, created);
++        return present == null ? created : present;
++    }
++    // Canvas end - reduce chunk memory
 +    // Canvas start - optimize random tick
 +    private final io.canvasmc.canvas.world.chunk.RandomTickSchedule canvas$randomTickSchedule = new io.canvasmc.canvas.world.chunk.RandomTickSchedule(this.sections.length);
-+    private final LevelChunkSection[] canvas$scheduledSections = this.sections.clone();
++    private LevelChunkSection @Nullable [] canvas$scheduledSections; // as of the last tick, all are attached before the first
 +    // Canvas end - optimize random tick
      private LevelChunk.@Nullable PostLoadProcessor postLoad;
 -    private final Int2ObjectMap<GameEventListenerRegistry> gameEventListenerRegistrySections;
 +    // Canvas start - optimize game events
-+    private final GameEventListenerRegistry[] gameEventListenerRegistrySections;
++    private GameEventListenerRegistry @Nullable [] gameEventListenerRegistrySections; // Canvas - reduce chunk memory - made with the first one
 +    private @Nullable Int2ObjectMap<GameEventListenerRegistry> gameEventListenerRegistrySectionsOutside;
 +    // Canvas end - optimize game events
      private final LevelChunkTicks<Block> blockTicks;
@@ -54,7 +70,7 @@
  
      @Override
      public final BlockState moonrise$getBlock(final int x, final int y, final int z) {
-@@ -158,9 +_,9 @@
+@@ -158,12 +_,12 @@
          final LevelChunk.@Nullable PostLoadProcessor postLoad,
          final @Nullable BlendingData blendingData
      ) {
@@ -62,11 +78,15 @@
 +        super(pos, upgradeData, level, level.palettedContainerFactory() != null ? level.palettedContainerFactory() : PalettedContainerFactory.create(net.minecraft.server.MinecraftServer.getServer().registryAccess()), inhabitedTime, sections, blendingData); // Paper - Anti-Xray - The world isn't ready yet, use server singleton for registry // Canvas - optimize palette reads
          this.level = (ServerLevel) level; // CraftBukkit - type
 -        this.gameEventListenerRegistrySections = new Int2ObjectOpenHashMap<>();
-+        this.gameEventListenerRegistrySections = new GameEventListenerRegistry[this.getSectionsCount()]; // Canvas - optimize game events
++        this.canvas$savedInhabitedTime = inhabitedTime; // Canvas - save the time a chunk was inhabited
  
          for (Heightmap.Types type : ChunkStatus.FULL.heightmapsAfter()) {
-             this.heightmaps.put(type, new Heightmap(this, type));
-@@ -176,7 +_,45 @@
+-            this.heightmaps.put(type, new Heightmap(this, type));
++            this.canvas$ownHeightmaps().put(type, new Heightmap(this, type)); // Canvas - reduce chunk memory
+         }
+ 
+         this.postLoad = postLoad;
+@@ -176,7 +_,54 @@
          final boolean empty = ((Object)this instanceof EmptyLevelChunk);
          this.defaultBlockState = empty ? VOID_AIR_BLOCKSTATE : AIR_BLOCKSTATE;
          // Paper end - get block chunk optimisation
@@ -87,6 +107,15 @@
 +
 +    // a section swapped in after the chunk was built, as world editors do, is attached here
 +    public void canvas$attachSwappedSections() {
++        if (this.canvas$scheduledSections == null) {
++            final LevelChunkSection[] scheduled = this.sections.clone();
++            for (int i = 0; i < scheduled.length; ++i) {
++                if (!scheduled[i].canvas$isAttachedTo(this.canvas$randomTickSchedule, i)) {
++                    scheduled[i] = null;
++                }
++            }
++            this.canvas$scheduledSections = scheduled;
++        }
 +        for (int i = 0; i < this.sections.length; ++i) {
 +            final LevelChunkSection section = this.sections[i];
 +            if (section != this.canvas$scheduledSections[i]) {
@@ -113,7 +142,7 @@
  
      public LevelChunk(final ServerLevel level, final ProtoChunk protoChunk, final LevelChunk.@Nullable PostLoadProcessor postLoad) {
          this(
-@@ -190,11 +_,9 @@
+@@ -190,19 +_,23 @@
              postLoad,
              protoChunk.getBlendingData()
          );
@@ -127,7 +156,23 @@
              this.setBlockEntity(blockEntity);
          }
  
-@@ -235,14 +_,43 @@
+-        this.pendingBlockEntities.putAll(protoChunk.getBlockEntityNbts());
++        // Canvas start - reduce chunk memory
++        if (!protoChunk.getBlockEntityNbts().isEmpty()) {
++            this.canvas$ownPendingBlockEntities().putAll(protoChunk.getBlockEntityNbts());
++        }
+ 
+         for (int i = 0; i < protoChunk.getPostProcessing().length; i++) {
+-            this.postProcessing[i] = protoChunk.getPostProcessing()[i];
++            if (protoChunk.getPostProcessing()[i] != null) {
++                this.canvas$ownPostProcessing()[i] = protoChunk.getPostProcessing()[i];
++            }
+         }
++        // Canvas end - reduce chunk memory
+ 
+         this.setAllStarts(protoChunk.getAllStarts());
+         this.setAllReferences(protoChunk.getAllReferences());
+@@ -235,14 +_,54 @@
      // Paper start
      @Override
      public long getInhabitedTime() {
@@ -142,6 +187,17 @@
 +        super.setInhabitedTime(inhabitedTime - this.canvas$randomTickSchedule.inhabitedTicks());
 +    }
 +    // Canvas end - only look at chunks something happens in
++
++    // Canvas start - save the time a chunk was inhabited
++    private long canvas$savedInhabitedTime;
++
++    // time alone is no reason to save a chunk, but it would be lost with one that leaves
++    public void canvas$leave() {
++        if (this.getInhabitedTime() != this.canvas$savedInhabitedTime) {
++            super.markUnsaved();
++        }
++    }
++    // Canvas end - save the time a chunk was inhabited
  
      @Override
      public void markUnsaved() {
@@ -173,7 +229,7 @@
  
      @Override
      public TickContainerAccess<Block> getBlockTicks() {
-@@ -261,11 +_,61 @@
+@@ -261,11 +_,67 @@
  
      @Override
      public GameEventListenerRegistry getListenerRegistry(final int section) {
@@ -188,7 +244,12 @@
 +        }
 +
 +        final int sectionIndex = section - this.minSection;
-+        if (sectionIndex >= 0 && sectionIndex < this.gameEventListenerRegistrySections.length) {
++        if (sectionIndex >= 0 && sectionIndex < this.sections.length) {
++            // Canvas start - reduce chunk memory
++            if (this.gameEventListenerRegistrySections == null) {
++                this.gameEventListenerRegistrySections = new GameEventListenerRegistry[this.sections.length];
++            }
++            // Canvas end - reduce chunk memory
 +            GameEventListenerRegistry registry = this.gameEventListenerRegistrySections[sectionIndex];
 +            if (registry == null) {
 +                registry = new EuclideanGameEventListenerRegistry(serverLevel, section, this::removeGameEventListenerRegistry);
@@ -229,8 +290,9 @@
 +
 +    public @Nullable GameEventListenerRegistry canvas$getListenerRegistryIfPresent(final int section) {
 +        final int sectionIndex = section - this.minSection;
-+        if (sectionIndex >= 0 && sectionIndex < this.gameEventListenerRegistrySections.length) {
-+            return this.gameEventListenerRegistrySections[sectionIndex];
++        if (sectionIndex >= 0 && sectionIndex < this.sections.length) {
++            final GameEventListenerRegistry[] registries = this.gameEventListenerRegistrySections;
++            return registries == null ? null : registries[sectionIndex];
 +        }
 +
 +        final Int2ObjectMap<GameEventListenerRegistry> outside = this.gameEventListenerRegistrySectionsOutside;
@@ -296,7 +358,7 @@
          boolean isEmpty = section.hasOnlyAir();
          if (wasEmpty != isEmpty) {
              this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, isEmpty);
-@@ -453,7 +_,7 @@
+@@ -453,11 +_,11 @@
          // CraftBukkit start
          BlockEntity blockEntity = this.level.getCurrentWorldData().capturedBlockEntities.get(pos); // Folia - region threading
          if (blockEntity == null) {
@@ -305,6 +367,11 @@
          }
          // CraftBukkit end
          if (blockEntity == null) {
+-            CompoundTag tag = this.pendingBlockEntities.remove(pos);
++            CompoundTag tag = this.pendingBlockEntities.isEmpty() ? null : this.pendingBlockEntities.remove(pos); // Canvas - reduce chunk memory
+             if (tag != null) {
+                 BlockEntity promoted = this.promotePendingBlockEntity(pos, tag);
+                 if (promoted != null) {
 @@ -474,7 +_,7 @@
                  }
              }
@@ -332,15 +399,15 @@
              // CraftBukkit start - SPIGOT-5561: Also remove from pending map
              if (!this.pendingBlockEntities.isEmpty()) {
                  this.pendingBlockEntities.remove(pos);
-@@ -593,7 +_,21 @@
+@@ -593,11 +_,25 @@
      }
  
      private void removeGameEventListenerRegistry(final int sectionY) {
 -        this.gameEventListenerRegistrySections.remove(sectionY);
 +        // Canvas start - optimize game events
 +        final int sectionIndex = sectionY - this.minSection;
-+        if (sectionIndex >= 0 && sectionIndex < this.gameEventListenerRegistrySections.length) {
-+            if (this.gameEventListenerRegistrySections[sectionIndex] != null) {
++        if (sectionIndex >= 0 && sectionIndex < this.sections.length) {
++            if (this.gameEventListenerRegistrySections != null && this.gameEventListenerRegistrySections[sectionIndex] != null) {
 +                this.gameEventListenerRegistrySections[sectionIndex] = null;
 +                this.canvas$countListenerRegistries((ServerLevel) this.level, -1);
 +            }
@@ -355,7 +422,20 @@
      }
  
      private void removeBlockEntityTicker(final BlockPos pos) {
-@@ -740,18 +_,44 @@
+-        LevelChunk.RebindableTickingBlockEntityWrapper ticker = this.tickersInLevel.remove(pos);
++        LevelChunk.RebindableTickingBlockEntityWrapper ticker = this.tickersInLevel.isEmpty() ? null : this.tickersInLevel.remove(pos); // Canvas - reduce chunk memory
+         if (ticker != null) {
+             ticker.rebind(NULL_TICKER);
+         }
+@@ -693,6 +_,7 @@
+         ((ca.spottedleaf.moonrise.patches.chunk_system.ticks.ChunkSystemLevelChunkTicks)this.fluidTicks).moonrise$clearDirty();
+ 
+         super.tryMarkSaved();
++        this.canvas$savedInhabitedTime = this.getInhabitedTime(); // Canvas - save the time a chunk was inhabited
+ 
+         return true;
+     }
+@@ -740,18 +_,54 @@
      }
  
      public Map<BlockPos, BlockEntity> getBlockEntities() {
@@ -373,6 +453,16 @@
      public void postProcessGeneration(final ServerLevel level) {
          ChunkPos chunkPos = this.getPos();
  
++        // Canvas start - skip saving unchanged chunks
++        // the saved chunk still lists these blocks
++        for (final ShortList positions : this.postProcessing) {
++            if (positions != null && !positions.isEmpty()) {
++                this.markUnsaved();
++                break;
++            }
++        }
++        // Canvas end - skip saving unchanged chunks
++
 +        // Canvas start - optimize post process generation
 +        final io.canvasmc.canvas.GlobalConfiguration.ChunkSystem.FluidPostProcessingMode postProcessingMode =
 +            io.canvasmc.canvas.GlobalConfiguration.getInstance().chunkSystem.fluidPostProcessingAlgorithm;
@@ -411,6 +501,18 @@
                          fluidState.tick(level, blockPos, blockState);
                      }
  
+@@ -781,7 +_,10 @@
+             this.getBlockEntity(pos);
+         }
+ 
+-        this.pendingBlockEntities.clear();
++        // Canvas start - reduce chunk memory
++        this.pendingBlockEntities = java.util.Collections.emptyMap();
++        this.canvas$forgetPostProcessing();
++        // Canvas end - reduce chunk memory
+         this.upgradeData.upgrade(this);
+         this.postProcessingDone = true; // Paper - rewrite chunk system
+     }
 @@ -865,14 +_,14 @@
      }
  
@@ -420,7 +522,8 @@
 +        this.canvas$iterateOverBlockEntities(BlockEntity::setRemoved); // Canvas - optimize block entity fetching
 +        this.canvas$removeAll(); // Canvas - optimize block entity fetching
          this.tickersInLevel.values().forEach(ticker -> ticker.rebind(NULL_TICKER));
-         this.tickersInLevel.clear();
+-        this.tickersInLevel.clear();
++        this.tickersInLevel = Map.of(); // Canvas - reduce chunk memory
      }
  
      public void registerAllBlockEntitiesAfterLevelLoad() {
@@ -429,7 +532,16 @@
              if (this.level instanceof ServerLevel serverLevel) {
                  this.addGameEventListener(blockEntity, serverLevel);
              }
-@@ -902,10 +_,20 @@
+@@ -898,14 +_,29 @@
+         if (ticker == null) {
+             this.removeBlockEntityTicker(blockEntity.getBlockPos());
+         } else {
++            // Canvas start - reduce chunk memory
++            if (this.tickersInLevel.isEmpty()) {
++                this.tickersInLevel = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>(0);
++            }
++            // Canvas end - reduce chunk memory
+             this.tickersInLevel.compute(blockEntity.getBlockPos(), (blockPos, existingTicker) -> {
                  TickingBlockEntity actualTicker = this.createTicker(blockEntity, ticker);
                  if (existingTicker != null) {
                      existingTicker.rebind(actualTicker);

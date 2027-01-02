@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/Strategy.java
 +++ b/net/minecraft/world/level/chunk/Strategy.java
-@@ -21,6 +_,23 @@
+@@ -21,6 +_,30 @@
      protected final int globalPaletteBitsInMemory;
      private final int bitsPerAxis;
      private final int entryCount;
@@ -19,6 +19,13 @@
 +            }
 +        }
 +        return data;
++    }
++
++    private final java.util.concurrent.ConcurrentHashMap<T, PalettedContainer<T>> canvas$sharedContainers = new java.util.concurrent.ConcurrentHashMap<>();
++
++    PalettedContainer<T> canvas$sharedContainer(final T value) {
++        final PalettedContainer<T> shared = this.canvas$sharedContainers.get(value);
++        return shared != null ? shared : this.canvas$sharedContainers.computeIfAbsent(value, key -> PalettedContainer.canvas$createShared(key, this));
 +    }
 +    // Canvas end - reduce chunk memory
  
