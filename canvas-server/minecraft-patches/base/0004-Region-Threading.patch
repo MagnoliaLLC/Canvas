@@ -1027,10 +1027,10 @@ index 11d4f2d5caba52b492b8e130faa4701f3980b0f1..82b442ba290dedcd2c76ef5830ed0f8a
                  if (chunk == null) {
 diff --git a/io/canvasmc/canvas/threadedregions/ScheduledHandleTickState.java b/io/canvasmc/canvas/threadedregions/ScheduledHandleTickState.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..f32be1a63ee5abea798d8845a6ae04ae798ebcff
+index 0000000000000000000000000000000000000000..93491bdf6b64454befb9174891e788751b2706a2
 --- /dev/null
 +++ b/io/canvasmc/canvas/threadedregions/ScheduledHandleTickState.java
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,251 @@
 +package io.canvasmc.canvas.threadedregions;
 +
 +import io.canvasmc.canvas.GlobalConfiguration;
@@ -1038,8 +1038,10 @@ index 0000000000000000000000000000000000000000..f32be1a63ee5abea798d8845a6ae04ae
 +import io.papermc.paper.threadedregions.RegionizedServer;
 +import io.papermc.paper.threadedregions.TickRegionScheduler;
 +import io.papermc.paper.threadedregions.TickRegions;
++import java.util.List;
 +import java.util.concurrent.ConcurrentLinkedQueue;
 +import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
 +import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 +import net.minecraft.server.MinecraftServer;
 +import net.minecraft.server.level.ServerPlayer;
@@ -1063,6 +1065,10 @@ index 0000000000000000000000000000000000000000..f32be1a63ee5abea798d8845a6ae04ae
 +
 +    private boolean runsGameElements = true;
 +    private boolean sendStateOnNextTick = false;
++
++    // set once this state is retired, actions posted to it are then handed to the states replacing it
++    private volatile List<ScheduledHandleTickState> successors;
++    private final AtomicInteger forwarding = new AtomicInteger();
 +
 +    public ScheduledHandleTickState(final TickRegionScheduler.RegionScheduleHandle scheduleHandle) {
 +        this.scheduleHandle = scheduleHandle;
@@ -1118,8 +1124,25 @@ index 0000000000000000000000000000000000000000..f32be1a63ee5abea798d8845a6ae04ae
 +        return tickSprint();
 +    }
 +
++    public void replaceWith(final List<ScheduledHandleTickState> successors) {
++        this.successors = successors;
++        forwardActions();
++    }
++
 +    public void postAction(final Action action) {
 +        actionQueue.add(action);
++        if (successors != null) forwardActions();
++    }
++
++    private void forwardActions() {
++        // one thread forwards at a time, so actions reach the successors in the order they were posted
++        if (forwarding.getAndIncrement() != 0) return;
++        do {
++            Action action;
++            while ((action = actionQueue.poll()) != null) {
++                for (final ScheduledHandleTickState successor : successors) successor.postAction(action);
++            }
++        } while (forwarding.decrementAndGet() != 0);
 +    }
 +
 +    public void tickEnd(final long nanos) {
@@ -1149,7 +1172,6 @@ index 0000000000000000000000000000000000000000..f32be1a63ee5abea798d8845a6ae04ae
 +        this.runsGameElements = from.runsGameElements;
 +        this.tickCountToSprintTo = from.tickCountToSprintTo;
 +        this.startSprintNanos = from.startSprintNanos;
-+        this.actionQueue.addAll(from.actionQueue);
 +    }
 +
 +    public void mergeFrom(final ScheduledHandleTickState from, final long fromTickOffset) {
@@ -1168,8 +1190,6 @@ index 0000000000000000000000000000000000000000..f32be1a63ee5abea798d8845a6ae04ae
 +                this.startSprintNanos = from.startSprintNanos;
 +            }
 +        }
-+
-+        this.actionQueue.addAll(from.actionQueue);
 +    }
 +
 +    private void pause() {
@@ -11019,13 +11039,6 @@ index 0000000000000000000000000000000000000000..c3fd9244f57d776ad1d2212296f7915a
 +
 +            final long cpuStart = MEASURE_CPU_TIME ? THREAD_MX_BEAN.getCurrentThreadCpuTime() : 0L;
 +            final long tickStart = System.nanoTime();
-+            // Canvas start - region threading
-+            final ScheduledHandleTickState tickState = getTickManager();
-+            final long deadlineFuture = tickState.tickStart(tickStart);
-+            // Canvas end - region threading
-+
-+            // use max(), don't assume that tickStart >= scheduledStart
-+            final long tickCount = Math.max(1L, this.tickSchedule.getPeriodsAhead(deadlineFuture, tickStart)); // Canvas - region threading
 +
 +            if (!this.tryMarkTicking()) {
 +                if (!this.cancelled.get()) {
@@ -11039,6 +11052,13 @@ index 0000000000000000000000000000000000000000..c3fd9244f57d776ad1d2212296f7915a
 +                // region should be killed
 +                return false;
 +            }
++            // Canvas start - region threading
++            final ScheduledHandleTickState tickState = getTickManager();
++            final long deadlineFuture = tickState.tickStart(tickStart);
++            // Canvas end - region threading
++
++            // use max(), don't assume that tickStart >= scheduledStart
++            final long tickCount = Math.max(1L, this.tickSchedule.getPeriodsAhead(deadlineFuture, tickStart)); // Canvas - region threading
 +
 +            TickRegionScheduler.setTickTask(this);
 +            if (this.region != null) {
@@ -11194,7 +11214,7 @@ diff --git a/io/papermc/paper/threadedregions/TickRegions.java b/io/papermc/pape
 index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de10e1796f 100644
 --- a/io/papermc/paper/threadedregions/TickRegions.java
 +++ b/io/papermc/paper/threadedregions/TickRegions.java
-@@ -1,10 +1,786 @@
+@@ -1,10 +1,789 @@
  package io.papermc.paper.threadedregions;
  
 -// placeholder class for Folia
@@ -11764,6 +11784,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +                    data.hasPackets.setOpaque(true);
 +                }
 +            }
++            this.tickHandle.getTickManager().replaceWith(regions.stream().map((region) -> region.getData().tickHandle.getTickManager()).toList()); // Canvas - region threading
 +
 +            // generic regionized data
 +            for (final Iterator<Reference2ReferenceMap.Entry<RegionizedData<?>, Object>> dataIterator = this.regionizedData.reference2ReferenceEntrySet().fastIterator();
@@ -11832,6 +11853,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +            // we will pick the greatest time delay so that tps will not exceed TICK_RATE
 +            data.tickHandle.updateSchedulingToMax(this.tickHandle);
 +            data.tickHandle.getTickManager().mergeFrom(this.tickHandle.getTickManager(), currentTickTo - currentTickFrom);
++            this.tickHandle.getTickManager().replaceWith(List.of(data.tickHandle.getTickManager())); // Canvas - region threading
 +            // just be lazy about this one, it's not very important
 +            if (this.hasPackets.getOpaque()) {
 +                data.hasPackets.setOpaque(true);
@@ -11875,6 +11897,7 @@ index 8424cf9d4617b4732d44cc460d25b04481068989..8b4a06db2a4b6ee3b38d20ed13d815de
 +            ret.lastTickStart = this.lastTickStart;
 +            ret.tickSchedule.setLastPeriod(this.tickSchedule.getLastPeriod());
 +            ret.getTickManager().copyFrom(this.getTickManager());
++            this.getTickManager().replaceWith(List.of(ret.getTickManager())); // Canvas - region threading
 +
 +            return ret;
 +        }
