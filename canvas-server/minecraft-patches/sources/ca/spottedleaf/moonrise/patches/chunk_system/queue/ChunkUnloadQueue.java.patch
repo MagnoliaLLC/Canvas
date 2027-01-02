@@ -1,0 +1,31 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/queue/ChunkUnloadQueue.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/queue/ChunkUnloadQueue.java
+@@ -39,6 +_,28 @@
+ 
+         final List<SectionToUnload> ret = new ArrayList<>();
+ 
++        // Canvas start - optimize chunk unloading
++        // every region asks every tick, so with many regions each looks up its own sections instead of walking everyone's
++        final int perRegionSection = regionizer.sectionChunkShift - shift;
++        if (((long)region.canvas$getOwnedSectionCount() << (perRegionSection << 1)) < this.unloadSections.size()) {
++            for (final LongIterator iterator = region.getOwnedSectionsUnsynchronised(); iterator.hasNext();) {
++                final long regionSection = iterator.nextLong();
++                final int minX = CoordinateUtils.getChunkX(regionSection) << perRegionSection;
++                final int minZ = CoordinateUtils.getChunkZ(regionSection) << perRegionSection;
++                for (int sectionZ = minZ, maxZ = minZ + (1 << perRegionSection); sectionZ < maxZ; ++sectionZ) {
++                    for (int sectionX = minX, maxX = minX + (1 << perRegionSection); sectionX < maxX; ++sectionX) {
++                        final UnloadSection section = this.getSectionUnsynchronized(sectionX, sectionZ);
++                        if (section != null) {
++                            ret.add(new SectionToUnload(sectionX, sectionZ, section.order, section.chunks.size()));
++                        }
++                    }
++                }
++            }
++            ret.sort(java.util.Comparator.comparingLong(SectionToUnload::order));
++            return ret;
++        }
++        // Canvas end - optimize chunk unloading
++
+         for (final Iterator<ConcurrentChainedLong2ReferenceHashTable.TableEntry<UnloadSection>> iterator = this.unloadSections.entryIterator(); iterator.hasNext();) {
+             final ConcurrentChainedLong2ReferenceHashTable.TableEntry<UnloadSection> entry = iterator.next();
+             final long key = entry.getKey();

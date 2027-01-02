@@ -9,3 +9,17 @@
      private final ConcurrentChainedLong2ReferenceHashTable<ThreadedRegion<R, S>> regionsById = new ConcurrentChainedLong2ReferenceHashTable<>(); // Canvas - region threading
      private final RegionCallbacks<R, S> callbacks;
      // Canvas start - region threading
+@@ -1002,6 +_,13 @@
+         public LongIterator getOwnedSectionsUnsynchronised() {
+             return this.sectionByKey.keySet().iterator();
+         }
++
++        // Canvas start - optimize chunk unloading
++        /** How many sections {@link #getOwnedSectionsUnsynchronised()} walks, under the same conditions. */
++        public int canvas$getOwnedSectionCount() {
++            return this.sectionByKey.size();
++        }
++        // Canvas end - optimize chunk unloading
+ 
+         @NonNull
+         public LongArrayList getOwnedChunks() {
