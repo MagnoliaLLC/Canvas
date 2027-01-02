@@ -33,7 +33,6 @@ public final class ParkedEntities {
 
     private final RegionizedWorldData region;
     private final Long2ObjectOpenHashMap<ParkedChunk> chunks = new Long2ObjectOpenHashMap<>();
-    private final Long2ObjectOpenHashMap<List<ChunkMap.TrackedEntity>> due = new Long2ObjectOpenHashMap<>(); // by the pass in which their position is sent anew
     private final List<ParkedGroup> extended = new ArrayList<>(); // those with new ones
     private final LongArrayList touchedChunks = new LongArrayList(); // what each of the players was sent or lost
     private final IntArrayList touchedSlots = new IntArrayList();
@@ -49,21 +48,9 @@ public final class ParkedEntities {
     }
 
     /**
-     * Starts to send the changes of all entities of the region, which those take part in whose position is sent anew now
+     * Counts that the changes of all other entities of the region are about to be sent
      */
     public void startPass() {
-        final List<ChunkMap.TrackedEntity> due = this.due.remove(this.passes + 1L);
-        if (due != null) {
-            for (final ChunkMap.TrackedEntity tracked : due) {
-                if (tracked.canvas$group() == null || tracked.canvas$sentAt() != this.passes + 1L) {
-                    continue; // something happened to it since
-                }
-                tracked.canvas$sendAt(0L);
-                if (tracked.canvas$hasViewers()) {
-                    this.unpark(tracked);
-                }
-            }
-        }
         ++this.passes;
     }
 
@@ -84,11 +71,7 @@ public final class ParkedEntities {
         group.add(tracked);
         this.region.trackerEntities.remove(entity);
 
-        final int passes = tracked.canvas$park(this.passes);
-        if (passes != 0) {
-            tracked.canvas$sendAt(this.passes + passes + 1L);
-            this.due.computeIfAbsent(tracked.canvas$sentAt(), _ -> new ArrayList<>()).add(tracked);
-        }
+        tracked.canvas$park(this.passes);
         if (tracked.canvas$isShownAnew()) {
             this.unpark(tracked); // a plugin on another thread may not have noticed yet that it is
         }
@@ -353,7 +336,8 @@ public final class ParkedEntities {
         }
 
         sight.travelled = anew ? Double.POSITIVE_INFINITY : sight.travelled + Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (sight.travelled > STRIDE) {
+        if (sight.travelled > sight.stride) {
+            sight.stride = anew ? STRIDE * ((slot & 7) + 1) / 8.0 : STRIDE; // those who came together take turns
             this.lookAround(nearby, slots, slot, sight);
             return;
         }
@@ -494,7 +478,6 @@ public final class ParkedEntities {
     public void split(final Regions regions) {
         this.unparkAll(true);
         for (final ParkedChunk chunk : this.chunks.values()) {
-            chunk.forEach(tracked -> tracked.canvas$moveParked(0L));
             regions.at(chunk.x, chunk.z).addNew(chunk);
         }
     }
@@ -601,6 +584,7 @@ public final class ParkedEntities {
         private int chunkZ;
         private int viewDistance;
         private double travelled; // since it looked for the groups below
+        private double stride; // how far it goes until it looks for others
         private @Nullable ParkedGroup[] groups = new ParkedGroup[INITIAL_SIZE];
         private double[] lookedAt = new double[INITIAL_SIZE]; // how far it was when it did
         private double[] limits = new double[INITIAL_SIZE];

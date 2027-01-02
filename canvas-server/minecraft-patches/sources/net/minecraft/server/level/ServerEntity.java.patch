@@ -8,7 +8,7 @@
      private static final int FORCED_TELEPORT_PERIOD = 400;
      private final ServerLevel level;
      private final Entity entity;
-@@ -77,9 +_,14 @@
+@@ -77,9 +_,19 @@
      private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
      private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
      // Paper start - Rework map holder tracking
@@ -17,21 +17,28 @@
      private @Nullable MapId viewedMapId;
      // Paper end - Rework map holder tracking
 +    // Canvas start - optimize movement packets
-+    private @Nullable ClientboundEntityPositionSyncPacket canvas$lastSync;
-+    private int canvas$settledUpdates;
++    private int canvas$settledUpdates = SETTLED_UPDATES; // a new one has nothing to settle
++    // what everybody who sees it was told last, besides the position base
++    private float canvas$toldYRot;
++    private float canvas$toldXRot;
++    private float canvas$toldYHeadRot;
++    private boolean canvas$toldOnGround;
++    private boolean canvas$toldRounded; // somebody who sees it only knows it rounded
 +    // Canvas end - optimize movement packets
 +    private byte canvas$lastSeenYHeadRot; // Canvas - optimize head rotation sync
  
      public ServerEntity(
          final ServerLevel level,
-@@ -101,6 +_,7 @@
+@@ -101,7 +_,9 @@
          this.lastSentYRot = Mth.packDegrees(entity.getYRot());
          this.lastSentXRot = Mth.packDegrees(entity.getXRot());
          this.lastSentYHeadRot = Mth.packDegrees(entity.getYHeadRot());
 +        this.canvas$lastSeenYHeadRot = this.lastSentYHeadRot; // Canvas - optimize head rotation sync
          this.wasOnGround = entity.onGround();
++        this.canvas$told(entity.getYRot(), entity.getXRot(), entity.getYHeadRot(), entity.onGround()); // Canvas - optimize movement packets
          this.trackedDataValues = entity.getEntityData().getNonDefaultValues();
      }
+ 
 @@ -166,6 +_,7 @@
                  this.positionCodec.setBase(currentPosition);
                  this.sendDirtyEntityData();
@@ -106,14 +113,14 @@
                  if (packet != null) {
 -                    this.synchronizer.sendToTrackingPlayers(packet);
 +                    // Canvas start - optimize movement packets
-+                    if (!this.canvas$changesNothing(packet)) {
++                    if (!this.canvas$changesNothing(packet, currentPosition)) {
 +                        this.synchronizer.sendToTrackingPlayers(packet);
 +                    }
 +                    // Canvas end - optimize movement packets
                      this.sendDirtyEntityData();
                      if (packet.hasPosition()) {
                          this.positionCodec.setBase(currentPosition);
-@@ -231,15 +_,20 @@
+@@ -231,15 +_,21 @@
              }
  
              byte yHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
@@ -123,6 +130,7 @@
 +            if (headTurn > 1 || headTurn == 1 && yHeadRot == this.canvas$lastSeenYHeadRot) {
                  this.synchronizer.sendToTrackingPlayers(new ClientboundRotateHeadPacket(this.entity, yHeadRot));
                  this.lastSentYHeadRot = yHeadRot;
++                this.canvas$toldRounded = true; // Canvas - optimize movement packets
              }
 +            this.canvas$lastSeenYHeadRot = yHeadRot;
 +            // Canvas end - optimize head rotation sync
@@ -135,14 +143,16 @@
          if (this.entity.syncVelocity) {
              // CraftBukkit start - Create PlayerVelocity event
              boolean cancelled = false;
-@@ -265,6 +_,34 @@
+@@ -265,6 +_,84 @@
          }
      }
  
 +    // Canvas start - optimize movement packets
-+    private boolean canvas$changesNothing(final MovementPacket<ClientGamePacketListener> packet) {
++    private boolean canvas$changesNothing(final MovementPacket<ClientGamePacketListener> packet, final Vec3 position) {
 +        final boolean unchanged = switch (packet) {
-+            case ClientboundEntityPositionSyncPacket sync -> sync.equals(this.canvas$lastSync);
++            case ClientboundEntityPositionSyncPacket sync -> sync.position() instanceof PositionPath.Linear
++                && position.equals(this.positionCodec.base)
++                && this.canvas$isKnown(sync.yRot(), sync.xRot(), sync.yHeadRot(), sync.onGround());
 +            case ClientboundMoveEntityPacket.Pos pos -> VecDelta.ZERO.equals(pos.getPositionDelta());
 +            default -> false;
 +        };
@@ -156,14 +166,62 @@
 +            if (!unchanged) {
 +                this.canvas$settledUpdates = 0;
 +            }
-+            this.canvas$lastSync = packet instanceof ClientboundEntityPositionSyncPacket sync ? sync : null;
++            if (packet instanceof ClientboundEntityPositionSyncPacket sync) {
++                this.canvas$told(sync.yRot(), sync.xRot(), sync.yHeadRot(), sync.onGround());
++            }
++        }
++        if (!(packet instanceof ClientboundEntityPositionSyncPacket) && !(unchanged && position.equals(this.positionCodec.base))) {
++            this.canvas$toldRounded = true;
 +        }
 +        return skip;
 +    }
 +
 +    private void canvas$moved() {
-+        this.canvas$lastSync = null;
++        this.canvas$toldRounded = true;
 +        this.canvas$settledUpdates = 0;
++    }
++
++    private void canvas$told(final float yRot, final float xRot, final float yHeadRot, final boolean onGround) {
++        this.canvas$toldYRot = yRot;
++        this.canvas$toldXRot = xRot;
++        this.canvas$toldYHeadRot = yHeadRot;
++        this.canvas$toldOnGround = onGround;
++        this.canvas$toldRounded = false;
++    }
++
++    private boolean canvas$isKnown(final float yRot, final float xRot, final float yHeadRot, final boolean onGround) {
++        return !this.canvas$toldRounded
++            && yRot == this.canvas$toldYRot
++            && xRot == this.canvas$toldXRot
++            && yHeadRot == this.canvas$toldYHeadRot
++            && onGround == this.canvas$toldOnGround;
++    }
++
++    // the packet showing an entity rounds its rotation and leaves out if it is on the ground, and nothing tells that later if
++    // it stands still
++    private void canvas$tellViewer(final Consumer<Packet<ClientGamePacketListener>> viewer) {
++        final Entity entity = this.entity;
++        final long period = this.canvas$period();
++        if (period == 0L
++            || entity.isPassenger()
++            || entity.getMoveSimulationType() != net.minecraft.world.entity.MoveSimulationType.AUTHORITATIVE_SIDE
++            || entity instanceof AbstractMinecart minecart && minecart.getBehavior() instanceof NewMinecartBehavior
++            || !entity.onGround()
++            && canvas$isExact(entity.getYRot(), this.lastSentYRot)
++            && canvas$isExact(entity.getXRot(), this.lastSentXRot)
++            && canvas$isExact(entity.getYHeadRot(), this.lastSentYHeadRot)) {
++            return;
++        }
++
++        if (this.canvas$settledUpdates > period && entity.trackingPosition().equals(this.positionCodec.base)) {
++            viewer.accept(ClientboundEntityPositionSyncPacket.of(entity));
++        } else {
++            this.canvas$moved(); // gets told along with everybody else
++        }
++    }
++
++    private static boolean canvas$isExact(final float degrees, final byte sent) {
++        return Mth.wrapDegrees(degrees) == Mth.unpackDegrees(sent);
 +    }
 +    // Canvas end - optimize movement packets
 +
@@ -216,7 +274,13 @@
      public void sendPairingData(final ServerPlayer player, final Consumer<Packet<ClientGamePacketListener>> broadcast) {
          this.entity.updateDataBeforeSync();
          if (this.entity.isRemoved()) {
-@@ -442,6 +_,13 @@
+@@ -437,11 +_,19 @@
+         // Paper end - Sync entity tracker on teleport
+         Packet<ClientGamePacketListener> packet = this.entity.getAddEntityPacket(this);
+         broadcast.accept(packet);
++        this.canvas$tellViewer(broadcast); // Canvas - optimize movement packets
+         if (this.trackedDataValues != null) {
+             broadcast.accept(new ClientboundSetEntityDataPacket(this.entity.getId(), this.trackedDataValues));
          }
  
          if (this.entity instanceof LivingEntity livingEntity) {
