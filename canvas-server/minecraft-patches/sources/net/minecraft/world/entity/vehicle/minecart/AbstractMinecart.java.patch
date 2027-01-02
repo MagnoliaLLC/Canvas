@@ -36,3 +36,15 @@
          // CraftBukkit end
          this.updateFluidInteraction();
          if (this.isInLava()) {
+@@ -349,6 +_,11 @@
+             this.fallDistance *= 0.5;
+         }
+ 
++        // Canvas start - only tick entities which could do something
++        if (this.isRideable() && this.level() instanceof ServerLevel serverLevel && serverLevel.getCurrentWorldData().canvas$stillEntities.hasStands()) {
++            serverLevel.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, this.getBoundingBox()).forEach(Entity::canvas$stir); // they get pushed by this
++        }
++        // Canvas end - only tick entities which could do something
+         this.firstTick = false;
+     }
+ 

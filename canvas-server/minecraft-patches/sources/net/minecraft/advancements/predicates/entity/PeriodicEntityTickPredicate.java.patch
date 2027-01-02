@@ -1,0 +1,10 @@
+--- a/net/minecraft/advancements/predicates/entity/PeriodicEntityTickPredicate.java
++++ b/net/minecraft/advancements/predicates/entity/PeriodicEntityTickPredicate.java
+@@ -13,6 +_,6 @@
+ 
+     @Override
+     public boolean matches(final Entity entity, final ServerLevel level, final @Nullable Vec3 position) {
+-        return entity.tickCount % this.periodicTick == 0;
++        return (entity.tickCount + entity.canvas$missedTicks()) % this.periodicTick == 0; // Canvas - only tick entities which could do something
+     }
+ }

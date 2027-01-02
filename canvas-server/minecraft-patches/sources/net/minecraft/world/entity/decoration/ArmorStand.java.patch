@@ -40,3 +40,105 @@
              // Paper end
          } else {
              this.setHealth(health);
+@@ -527,11 +_,13 @@
+ 
+     @Override
+     public void setYBodyRot(final float yBodyRot) {
++        this.canvas$stir(); // Canvas - only tick entities which could do something
+         this.snapToYRot(yBodyRot);
+     }
+ 
+     @Override
+     public void setYHeadRot(final float yHeadRot) {
++        this.canvas$stir(); // Canvas - only tick entities which could do something
+         this.snapToYRot(yHeadRot);
+     }
+ 
+@@ -557,6 +_,79 @@
+         return this.isSmall();
+     }
+ 
++    // Canvas start - only tick entities which could do something
++    private long canvas$sections; // those around this, while it isn't ticked
++    private long canvas$blocksAround;
++
++    public long canvas$sections() {
++        return this.canvas$sections;
++    }
++
++    @Override
++    protected boolean canvas$hasNothingToDo() {
++        final AABB box = this.getBoundingBox();
++        if (box.getXsize() > 2.0 || box.getYsize() > 4.0) {
++            return false;
++        }
++        if (!this.canTick) {
++            if (this.noTickEquipmentDirty || this.isDeadOrDying()) {
++                return false;
++            }
++        } else if (!this.canvas$isIdle() || !this.canvas$staysInPlace() || this.isInWall() || !this.canvas$unaffectedByBlocks()
++            || !this.noPhysics && !this.level().getEntitiesOfClass(AbstractMinecart.class, box, RIDABLE_MINECARTS).isEmpty()) {
++            return false;
++        }
++
++        this.canvas$blocksAround = this.canvas$readBlocksAround();
++        if (this.canvas$blocksAround == 0L) {
++            return false;
++        }
++        this.canvas$sections = io.canvasmc.canvas.world.chunk.SectionChanges.sectionsAround(box);
++        this.equipment.canvas$watch(this);
++        this.getAttributes().canvas$resting = this;
++        return true;
++    }
++
++    @Override
++    protected void canvas$miss(final int ticks) {
++        super.canvas$miss(ticks);
++        this.equipment.canvas$watch(null);
++        this.getAttributes().canvas$resting = null;
++    }
++
++    public boolean canvas$sameBlocksAround() {
++        return this.canvas$blocksAround == this.canvas$readBlocksAround();
++    }
++
++    // all blocks this touches or stands on in one number, 0 if some of them aren't loaded
++    private long canvas$readBlocksAround() {
++        final AABB box = this.getBoundingBox();
++        final int maxX = net.minecraft.util.Mth.floor(box.maxX) + 1;
++        final int maxY = net.minecraft.util.Mth.floor(box.maxY) + 1;
++        final int maxZ = net.minecraft.util.Mth.floor(box.maxZ) + 1;
++        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        long blocks = 1L;
++        for (int x = net.minecraft.util.Mth.floor(box.minX) - 1; x <= maxX; ++x) {
++            for (int z = net.minecraft.util.Mth.floor(box.minZ) - 1; z <= maxZ; ++z) {
++                for (int y = net.minecraft.util.Mth.floor(box.minY) - 2; y <= maxY; ++y) {
++                    final net.minecraft.world.level.block.state.BlockState state = this.level().getBlockStateIfLoaded(pos.set(x, y, z));
++                    if (state == null) {
++                        return 0L;
++                    }
++                    blocks = blocks * 0x9E3779B97F4A7C15L + net.minecraft.world.level.block.Block.getId(state);
++                }
++            }
++        }
++        return blocks;
++    }
++
++    @Override
++    protected void onEffectAdded(final net.minecraft.world.effect.MobEffectInstance effect, final @Nullable Entity source) {
++        this.canvas$stir();
++        super.onEffectAdded(effect, source);
++    }
++    // Canvas end - only tick entities which could do something
++
+     // Paper start - Allow ArmorStands not to tick
+     @Override
+     public void tick() {
+@@ -743,6 +_,7 @@
+ 
+     @Override
+     public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
++        if (this.canvas$isStill()) this.canvas$stir(); // Canvas - only tick entities which could do something
+         if (DATA_CLIENT_FLAGS.equals(accessor)) {
+             this.refreshDimensions();
+             this.blocksBuilding = !this.isMarker();

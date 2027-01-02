@@ -46,6 +46,26 @@
      @Deprecated
      @VisibleForTesting
      public EnvironmentAttributeSystem setEnvironmentAttributes(final EnvironmentAttributeSystem environmentAttributes) {
+@@ -980,6 +_,7 @@
+             }
+ 
+             io.papermc.paper.entity.activation.ActivationRange.activateEntities(this); // Paper - EAR
++            if (runs) regionizedWorldData.canvas$stillEntities.tick(); // Canvas - only tick entities which could do something
+             regionizedWorldData // Folia - region threading
+                 .forEachTickingEntity( // Folia - region threading
+                     entity -> {
+@@ -998,6 +_,11 @@
+                                     }
+ 
+                                     this.guardEntityTick(this::tickNonPassenger, entity);
++                                    // Canvas start - only tick entities which could do something
++                                    if (entity.canvas$neverActs && entity.canvas$restsNow()) {
++                                        regionizedWorldData.canvas$rest(entity);
++                                    }
++                                    // Canvas end - only tick entities which could do something
+                                 }
+                             }
+                         }
 @@ -1102,72 +_,97 @@
      // Paper start - optimise random ticking
      private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading

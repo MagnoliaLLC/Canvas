@@ -1,5 +1,20 @@
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftEntity.java
+@@ -658,12 +_,13 @@
+ 
+     @Override
+     public int getTicksLived() {
+-        return this.getHandle().totalEntityAge;
++        return this.getHandle().totalEntityAge + this.getHandle().canvas$missedTicks(); // Canvas - only tick entities which could do something
+     }
+ 
+     @Override
+     public void setTicksLived(int value) {
+         Preconditions.checkArgument(value > 0, "Age value (%s) must be greater than 0", value);
++        this.getHandle().canvas$stir(); // Canvas - only tick entities which could do something
+         this.getHandle().tickCount = value;
+         this.getHandle().totalEntityAge = value;
+     }
 @@ -821,7 +_,7 @@
  
      @Override

@@ -76,6 +76,21 @@
      protected final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
      protected final InterpolationHandler interpolationHandler;
      private CustomData customData = CustomData.EMPTY;
+@@ -435,6 +_,14 @@
+     public boolean freezeLocked = false; // Paper - Freeze Tick Lock API
+     public boolean fixedPose = false; // Paper - Expand Pose API
+     private final int despawnTime; // Paper - entity despawn time limit
++    // Canvas start - only tick entities which could do something
++    private static final int canvas$QUIET_TICKS = 20;
++    public final boolean canvas$neverActs;
++    public long canvas$stillSince;
++    private boolean canvas$still;
++    private int canvas$quietTicks; // one that keeps being moved isn't worth it
++    private boolean canvas$restless; // has something to do even though nothing happens to it
++    // Canvas end - only tick entities which could do something
+     public int totalEntityAge; // Paper - age-like counter for all entities
+     public final io.papermc.paper.entity.activation.ActivationType activationType = io.papermc.paper.entity.activation.ActivationType.activationTypeFor(this); // Paper - EAR 2/tracking ranges
+     // Paper start - EAR 2
 @@ -467,6 +_,18 @@
          return this.isHardColliding;
      }
@@ -95,7 +110,7 @@
      @Override
      public final net.minecraft.server.level.FullChunkStatus moonrise$getChunkStatus() {
          return this.chunkStatus;
-@@ -623,6 +_,7 @@
+@@ -623,12 +_,14 @@
  
      public Entity(final EntityType<?> type, final Level level) {
          this.type = type;
@@ -103,6 +118,13 @@
          this.level = level;
          this.id = level.getNextEntityId();
          this.dimensions = type.getDimensions();
+         this.position = Vec3.ZERO;
+         this.blockPosition = BlockPos.ZERO;
+         this.chunkPosition = ChunkPos.ZERO;
++        this.canvas$neverActs = io.canvasmc.canvas.world.entities.StillEntities.neverActs(this); // Canvas - only tick entities which could do something
+         // Paper start - EAR 2
+         if (level != null) {
+             this.defaultActivationState = io.papermc.paper.entity.activation.ActivationRange.initializeEntityActivationState(this, level.paperConfig());
 @@ -851,7 +_,7 @@
      }
  
@@ -112,6 +134,87 @@
      }
  
      public boolean closerThan(final Entity other, final double distance) {
+@@ -945,6 +_,80 @@
+         this.baseTick();
+     }
+ 
++    // Canvas start - only tick entities which could do something
++    // gets if this needn't be ticked from now on, as there was nothing to do in it for a while
++    public final boolean canvas$restsNow() {
++        if (this.vehicle != null || !this.passengers.isEmpty() || this.portalProcess != null || this.portalCooldown > 0 || this.invulnerableTime > 0
++            || this.despawnTime >= 0 || this.isRemoved() || ++this.canvas$quietTicks < canvas$QUIET_TICKS) {
++            return false;
++        }
++        if (!this.canvas$hasNothingToDo()) {
++            this.canvas$quietTicks = 0;
++            this.canvas$restless = true;
++            return false;
++        }
++        this.canvas$still = true;
++        return true;
++    }
++
++    // gets if this is in a state in which its tick does nothing
++    protected boolean canvas$hasNothingToDo() {
++        return true;
++    }
++
++    // gets if none of the blocks around does anything to this while it stands still
++    protected final boolean canvas$unaffectedByBlocks() {
++        return !this.isAffectedByBlocks()
++            || this.canvas$insideEffectFree(List.of(new Entity.Movement(this.position, this.position)))
++            && !(this.onGround && this.canvas$stepsOnEffect(this.getBoundingBox()));
++    }
++
++    public final boolean canvas$isStill() {
++        return this.canvas$still;
++    }
++
++    // gets if this stops being ticked as soon as it was ticked often enough
++    public final boolean canvas$willRest() {
++        return this.canvas$neverActs && !this.canvas$restless;
++    }
++
++    // for what may come from any thread
++    public final void canvas$stirSafely() {
++        if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)) {
++            this.canvas$stir();
++        } else {
++            this.getBukkitEntity().taskScheduler.schedule(Entity::canvas$stir, null, 1L);
++        }
++    }
++
++    // something happens to this, or is about to
++    public final void canvas$stir() {
++        if (this.canvas$neverActs) {
++            this.canvas$quietTicks = 0;
++            this.canvas$restless = false;
++            if (this.canvas$still) {
++                this.canvas$worldData.canvas$wake(this);
++            }
++        }
++    }
++
++    public final int canvas$missedTicks() {
++        return this.canvas$still ? (int)(this.canvas$worldData.canvas$stillEntities.ticks() - this.canvas$stillSince) : 0;
++    }
++
++    public final void canvas$catchUp(final long ticks) {
++        final int missed = (int)(ticks - this.canvas$stillSince);
++        this.tickCount += missed;
++        this.totalEntityAge += missed;
++        this.canvas$still = false;
++        this.canvas$miss(missed);
++    }
++
++    // for what counts ticks itself
++    protected void canvas$miss(final int ticks) {
++    }
++    // Canvas end - only tick entities which could do something
++
+     public final void commonTick() {
+         if (this.invulnerableTime > 0) {
+             this.invulnerableTime--;
 @@ -971,7 +_,7 @@
      public void baseTick() {
          if (this.firstTick && this instanceof net.minecraft.world.entity.NeutralMob neutralMob) neutralMob.tickInitialPersistentAnger(this.level); // Paper - Prevent entity loading causing async lookups
@@ -154,6 +257,22 @@
 -        this.lastKnownSpeed = this.position().subtract(this.lastKnownPosition);
 +        this.lastKnownSpeed = this.position() == this.lastKnownPosition ? Vec3.ZERO : this.position().subtract(this.lastKnownPosition); // Canvas - allocate less for every mob
          this.lastKnownPosition = this.position();
+     }
+ 
+@@ -1046,6 +_,7 @@
+     }
+ 
+     public void setPortalCooldown(final int portalCooldown) {
++        this.canvas$stir(); // Canvas - only tick entities which could do something
+         this.portalCooldown = portalCooldown;
+     }
+ 
+@@ -1139,6 +_,7 @@
+     }
+ 
+     public void setRemainingFireTicks(final int remainingTicks) {
++        if (this.canvas$still) this.canvas$stir(); // Canvas - only tick entities which could do something
+         this.remainingFireTicks = remainingTicks;
      }
  
 @@ -1183,6 +_,15 @@
@@ -1368,9 +1487,28 @@
      // CraftBukkit end
  
      public void awardKillScore(final Entity victim, final DamageSource killingBlow) {
-@@ -3541,6 +_,11 @@
+@@ -2843,7 +_,7 @@
+             if (this.maxAirTicks != this.getDefaultMaxAirSupply()) {
+                 output.putInt("Bukkit.MaxAirSupply", this.getMaxAirSupply());
+             }
+-            output.putInt("Spigot.ticksLived", this.totalEntityAge); // Paper
++            output.putInt("Spigot.ticksLived", this.totalEntityAge + this.canvas$missedTicks()); // Paper // Canvas - only tick entities which could do something
+             // CraftBukkit end
+             output.storeNullable("CustomName", ComponentSerialization.CODEC, this.getCustomName());
+             if (this.isCustomNameVisible()) {
+@@ -2935,6 +_,7 @@
+     }
+ 
+     public void load(final ValueInput input) {
++        this.canvas$stir(); // Canvas - only tick entities which could do something
+         try {
+             Vec3 pos = input.read("Pos", Vec3.CODEC).orElse(Vec3.ZERO);
+             Vec3 motion = input.read("Motion", Vec3.CODEC).orElse(Vec3.ZERO);
+@@ -3540,7 +_,13 @@
+             }
  
              this.setPose(Pose.STANDING);
++            this.canvas$stir(); // Canvas - only tick entities which could do something
              this.vehicle = entityToRide;
 +            // Canvas start - optimize navigation updates
 +            if (this instanceof Mob mob) {
@@ -1392,6 +1530,14 @@
              Entity.RemovalReason removalReason = this.getRemovalReason();
              if (removalReason == null || removalReason.shouldDestroy()) {
                  if (!this.hasNullCallback()) this.level().gameEvent(this, GameEvent.ENTITY_DISMOUNT, oldVehicle.position); // Folia - region threading - do not fire game events for entities not added
+@@ -3609,6 +_,7 @@
+         if (passenger.getVehicle() != this) {
+             throw new IllegalStateException("Use x.startRiding(y), not y.addPassenger(x)");
+         }
++        this.canvas$stir(); // Canvas - only tick entities which could do something
+ 
+         if (this.passengers.isEmpty()) {
+             this.passengers = ImmutableList.of(passenger);
 @@ -3622,6 +_,7 @@
  
              this.passengers = ImmutableList.copyOf(newPassengers);
@@ -1400,6 +1546,14 @@
      }
  
      // Paper start - Force entity dismount during teleportation
+@@ -3776,6 +_,7 @@
+             this.setPortalCooldown();
+         } else {
+             if (this.portalProcess == null || !this.portalProcess.isSamePortal(portal)) {
++                this.canvas$stir(); // Canvas - only tick entities which could do something
+                 this.portalProcess = new PortalProcessor(portal, pos.immutable());
+             } else if (!this.portalProcess.isInsidePortalThisTick()) {
+                 this.portalProcess.updateEntryPosition(pos.immutable());
 @@ -3826,8 +_,7 @@
      }
  
@@ -1651,7 +1805,20 @@
      public ChunkPos chunkPosition() {
          return this.chunkPosition;
      }
-@@ -6954,7 +_,7 @@
+@@ -6837,6 +_,7 @@
+ 
+     public void setDeltaMovement(final Vec3 deltaMovement) {
+         if (deltaMovement.isFinite()) {
++            if (this.canvas$still) this.canvas$stir(); // Canvas - only tick entities which could do something
+             this.deltaMovement = deltaMovement;
+         }
+     }
+@@ -6950,11 +_,12 @@
+         if (posChanged) {
+         // Folia end - region threading
+             final Vec3 oldPosition = this.position; // Canvas - region threading
++            this.canvas$stir(); // Canvas - only tick entities which could do something
+             this.position = new Vec3(x, y, z);
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);
              int fz = Mth.floor(z);
@@ -1674,6 +1841,22 @@
          }
          // Paper end - Block invalid positions and bounding box
      }
+@@ -7052,6 +_,7 @@
+         if (!Float.isFinite(yRot)) {
+             DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
+         } else {
++            this.canvas$stir(); // Canvas - only tick entities which could do something
+             this.yRot = yRot;
+             this.canvas$threadSafeYRot = yRot; // Canvas - region threading
+         }
+@@ -7065,6 +_,7 @@
+         if (!Float.isFinite(xRot)) {
+             DevUtil.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
+         } else {
++            this.canvas$stir(); // Canvas - only tick entities which could do something
+             this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
+             this.canvas$threadSafeXRot = this.xRot; // Canvas - region threading
+         }
 @@ -7122,6 +_,7 @@
          this.preRemove(reason); // Folia - region threading
          if (this.removalReason == null) {
@@ -1704,11 +1887,10 @@
      }
  
      public DamageSources damageSources() {
-@@ -7297,6 +_,19 @@
- 
+@@ -7298,7 +_,21 @@
          return box;
      }
-+
+ 
 +    // Canvas start - optimize fluid trackers
 +    private static final ClassValue<Boolean> OVERRIDES_FLUID_INTERACTION_BOX = new ClassValue<>() {
 +        @Override
@@ -1721,6 +1903,9 @@
 +        return this.getVehicle() == null && !OVERRIDES_FLUID_INTERACTION_BOX.get(this.getClass());
 +    }
 +    // Canvas end - optimize fluid trackers
- 
++
      public void setInvulnerableTime(final int invulnerableTime) {
++        this.canvas$stir(); // Canvas - only tick entities which could do something
          this.invulnerableTime = invulnerableTime;
+     }
+ 

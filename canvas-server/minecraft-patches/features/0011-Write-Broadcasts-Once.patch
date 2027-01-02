@@ -5,10 +5,10 @@ Subject: [PATCH] Write Broadcasts Once
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index fb3188ec12b1915f0b3b09c4604ba9397a731ba9..4bdf43990de993b5ec4e013b577dccea13ed55b8 100644
+index 126ce04d23e015f59cfef023f4ff8eaca6728863..6c001af3a1d6c53cc907252423da84b9c4349ebd 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -153,6 +153,67 @@ public final class NearbyPlayers {
+@@ -158,6 +158,67 @@ public final class NearbyPlayers {
      }
      // Canvas end - track viewers by mask
  
@@ -76,7 +76,7 @@ index fb3188ec12b1915f0b3b09c4604ba9397a731ba9..4bdf43990de993b5ec4e013b577dccea
      // Canvas start - rest unchanged tracked entities
      private long canvas$wakes;
      private long canvas$createdChunks;
-@@ -308,9 +369,29 @@ public final class NearbyPlayers {
+@@ -314,9 +375,29 @@ public final class NearbyPlayers {
              return; // May be called during teleportation before the player is actually placed
          }
  
@@ -624,10 +624,10 @@ index 37e317a4a94592b764bd1ea5d62006b6734da35c..8621817b0aed8e7de270d468980b1702
          // Canvas end - optimize flush calls with region threading
          // Folia end - region threading
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f557076fd6e1d 100644
+index 5b89f3a5748cd490ca4501482a483edb2434e197..b634f6471e854e47cdc3d0649007e96411e275ea 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1140,6 +1140,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1142,6 +1142,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              // Canvas end - calculate who sees whom on helper threads
          } finally {
              worldData.iteratingTrackerEntities = false; // Folia - region threading
@@ -635,15 +635,15 @@ index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f5570
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
      }
-@@ -1221,6 +1222,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1235,6 +1236,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
 +            nearbyPlayers.canvas$broadcasts().release(); // Canvas - write broadcasts once
              net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
          }
-     }
-@@ -1900,6 +1902,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         // Canvas start - only tick entities which could do something
+@@ -1964,6 +1966,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayers(final Packet<? super ClientGamePacketListener> packet) {
@@ -651,7 +651,7 @@ index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f5570
              for (ServerPlayerConnection connection : this.seenBy) {
                  connection.send(packet);
              }
-@@ -1907,12 +1910,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1971,12 +1974,55 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public void sendToTrackingPlayersAndSelf(final Packet<? super ClientGamePacketListener> packet) {
@@ -708,10 +708,10 @@ index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f5570
          public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
              for (ServerPlayerConnection connection : this.seenBy) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index d5efc8fedf104c434a9482471aea6c1f851cb965..c0a0f92d204c3c4b3be9c022f6533c392940fd87 100644
+index 4b58e1b0b936fda604d1a82b231c327365c31429..d7dd219037bc9ab834f3893c07a5b1ac7a2dab60 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1951,6 +1951,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1957,6 +1957,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                  .callEvent();
          }
          // Paper end - Add BlockBreakProgressUpdateEvent
@@ -725,7 +725,7 @@ index d5efc8fedf104c434a9482471aea6c1f851cb965..c0a0f92d204c3c4b3be9c022f6533c39
          for (final ServerPlayer player : this.moonrise$getNearbyPlayers().canvas$within(blockPos.getX(), blockPos.getY(), blockPos.getZ(), 32.0)) { // Canvas - optimize entity lookups
              if (player.level() == this && player.getId() != id) {
                  double xd = blockPos.getX() - player.getX();
-@@ -1962,7 +1969,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1968,7 +1975,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                          continue;
                      }
                      // CraftBukkit end

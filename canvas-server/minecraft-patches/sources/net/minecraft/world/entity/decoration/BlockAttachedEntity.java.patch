@@ -1,0 +1,28 @@
+--- a/net/minecraft/world/entity/decoration/BlockAttachedEntity.java
++++ b/net/minecraft/world/entity/decoration/BlockAttachedEntity.java
+@@ -79,6 +_,25 @@
+     protected void tickAtCheckInterval() {
+     }
+ 
++    // Canvas start - only tick entities which could do something
++    public long canvas$checkAt; // while this isn't ticked
++
++    public final int canvas$ticksBetweenChecks() {
++        return Math.max(0, this.level().paperConfig().tickRates.hangingEntityCheck) + 1;
++    }
++
++    // with the one that checks
++    public final int canvas$ticksToCheck() {
++        return Math.max(1, this.canvas$ticksBetweenChecks() - this.ticksSinceLastCheck);
++    }
++
++    @Override
++    protected void canvas$miss(final int ticks) {
++        // the checks in between were made
++        this.ticksSinceLastCheck = (this.ticksSinceLastCheck + ticks) % this.canvas$ticksBetweenChecks();
++    }
++    // Canvas end - only tick entities which could do something
++
+     public abstract boolean survives();
+ 
+     @Override

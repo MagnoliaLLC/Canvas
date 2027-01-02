@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/entity/SteppedInterpolationTracker.java
++++ b/net/minecraft/world/entity/SteppedInterpolationTracker.java
+@@ -45,6 +_,19 @@
+         }
+     }
+ 
++    // Canvas start - only tick entities which could do something
++    public boolean canvas$isIdle() {
++        return this.trackedSteps.isEmpty() && this.predictedDelta.lengthSqr() == 0.0;
++    }
++
++    // as if it was asked in each of these ticks, where the steps start over whenever a position is due
++    public void canvas$skip(final long first, final int calls, final long period) {
++        final long last = first + calls - 1L;
++        final long sinceDue = period == 0L ? calls : Math.floorMod(last, period);
++        this.ticksSinceLastStep = sinceDue < calls ? (int)sinceDue : this.ticksSinceLastStep + calls;
++    }
++    // Canvas end - only tick entities which could do something
++
+     @Override
+     public PositionPath getPositionPath(final Vec3 currentPosition) {
+         this.addStep(currentPosition);

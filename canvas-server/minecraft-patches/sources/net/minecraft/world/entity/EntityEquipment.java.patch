@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/EntityEquipment.java
 +++ b/net/minecraft/world/entity/EntityEquipment.java
-@@ -22,18 +_,116 @@
+@@ -22,18 +_,135 @@
  
      private EntityEquipment(final EnumMap<EquipmentSlot, ItemStack> items) {
          this.items = items;
@@ -45,6 +45,25 @@
 +        }
 +        return this.canvas$mayTickEnchantments;
 +    }
++
++    // Canvas start - only tick entities which could do something
++    // nobody has to be told of a change, and no item does anything by itself
++    public boolean canvas$isIdle() {
++        if (this.canvas$comparedVersion != (this.canvas$bare ? CANVAS$COMPARED_BARE : this.canvas$version()) || this.canvas$mayTickEnchantments()) {
++            return false;
++        }
++        for (final ItemStack item : this.items.values()) {
++            if (item.getItem() instanceof net.minecraft.world.item.MapItem || item.getItem() instanceof net.minecraft.world.item.CompassItem) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    public void canvas$watch(final @org.jspecify.annotations.Nullable Entity resting) {
++        this.canvas$changes.watch(resting);
++    }
++    // Canvas end - only tick entities which could do something
 +
 +    // Canvas start - remember if anything worn changes how well its wearer is seen
 +    private int canvas$hidesVersion = -1;

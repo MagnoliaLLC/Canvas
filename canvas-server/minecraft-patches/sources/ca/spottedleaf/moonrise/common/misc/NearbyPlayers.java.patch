@@ -1,6 +1,6 @@
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -3,70 +_,38 @@
+@@ -3,73 +_,46 @@
  import ca.spottedleaf.moonrise.common.PlatformHooks;
  import ca.spottedleaf.moonrise.common.list.ReferenceList;
  import ca.spottedleaf.moonrise.common.util.CoordinateUtils;
@@ -72,11 +72,21 @@
 -            this.directByChunk[i] = new Long2ReferenceOpenHashMap<>();
 -        }
 -    }
+-
+-    public NearbyPlayers(final ServerLevel world) {
 +    // Canvas - keep nearby players by slot
- 
-     public NearbyPlayers(final ServerLevel world) {
++
++    // Canvas start - only tick entities which could do something
++    private final io.canvasmc.canvas.world.entities.StillEntities canvas$stillEntities;
++
++    public NearbyPlayers(final ServerLevel world, final io.canvasmc.canvas.world.entities.StillEntities stillEntities) {
          this.world = world;
-@@ -78,20 +_,55 @@
++        this.canvas$stillEntities = stillEntities;
++    // Canvas end - only tick entities which could do something
+     }
+ 
+     public void addPlayer(final ServerPlayer player) {
+@@ -78,20 +_,56 @@
              throw new IllegalStateException("Already have player " + player);
          }
  
@@ -96,6 +106,7 @@
 +                this.byChunk.put(created.chunkKey, created);
 +                ++this.canvas$createdChunks;
 +                this.canvas$readHolders(created);
++                this.canvas$stillEntities.show(net.minecraft.world.level.ChunkPos.pack(x, z)); // Canvas - only tick entities which could do something
 +            }
 +        });
 +        this.canvas$removeUnused(fromX, fromZ, fromDistance, chunkX, chunkZ, distance);

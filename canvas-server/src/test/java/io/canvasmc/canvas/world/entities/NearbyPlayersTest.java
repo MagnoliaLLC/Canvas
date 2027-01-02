@@ -17,7 +17,7 @@ public class NearbyPlayersTest {
 
     @Test
     public void neverSharesWhatALateHelperWritesTo() {
-        final NearbyPlayers players = new NearbyPlayers(null);
+        final NearbyPlayers players = new NearbyPlayers(null, null);
         final ViewerChanges[] first = players.canvas$viewerChanges(3);
         final ViewerChanges kept = first[0];
         final ViewerChanges late = first[1];

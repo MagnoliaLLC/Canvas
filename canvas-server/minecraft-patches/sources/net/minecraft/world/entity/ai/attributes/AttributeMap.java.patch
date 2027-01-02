@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/attributes/AttributeMap.java
 +++ b/net/minecraft/world/entity/ai/attributes/AttributeMap.java
-@@ -14,16 +_,28 @@
+@@ -14,16 +_,31 @@
  import org.jspecify.annotations.Nullable;
  
  public class AttributeMap {
@@ -27,8 +27,11 @@
 +    }
 +    // Canvas end - optimize attributes
 +
++    public net.minecraft.world.entity.@Nullable Entity canvas$resting; // Canvas - only tick entities which could do something - whose tick has to look at a change
++
      private void onAttributeModified(final AttributeInstance attributeInstance) {
 +        this.canvas$modifications++; // Canvas - optimize attributes
++        if (this.canvas$resting != null) this.canvas$resting.canvas$stirSafely(); // Canvas - only tick entities which could do something
          this.attributesToUpdate.add(attributeInstance);
          if (attributeInstance.getAttribute().value().isClientSyncable()) {
              this.attributesToSync.add(attributeInstance);

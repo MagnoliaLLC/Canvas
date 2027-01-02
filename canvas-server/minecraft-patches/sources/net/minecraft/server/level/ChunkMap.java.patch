@@ -224,7 +224,7 @@
                      // Folia start - region threading
                      for (Entity possible : worldData.trackerEntities) {
                          ChunkMap.TrackedEntity e = possible.moonrise$getTrackedEntity();
-@@ -1005,15 +_,21 @@
+@@ -1005,18 +_,25 @@
          if (entity instanceof ServerPlayer player) {
              this.updatePlayerStatus(player, false);
  
@@ -247,6 +247,10 @@
          }
  
          ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
++        worldData.canvas$stillEntities.show(entity); // Canvas - only tick entities which could do something
+         if (trackedEntity != null) {
+             trackedEntity.broadcastRemoved();
+         }
 @@ -1059,6 +_,7 @@
          final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = worldData.getNearbyPlayers();
          worldData.iteratingTrackerEntities = true;
@@ -331,14 +335,23 @@
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Canvas - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
-@@ -1096,6 +_,7 @@
+@@ -1096,7 +_,15 @@
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
+-        }
 +            net.minecraft.network.Connection.canvas$releaseSends(heldSends); // Canvas - coalesce tracker sends
-         }
++        }
++        // Canvas start - only tick entities which could do something
++        if (unseen != null) {
++            for (final ChunkMap.TrackedEntity tracker : unseen) {
++                worldData.canvas$stillEntities.hide(tracker);
++            }
++        }
++        // Canvas end - only tick entities which could do something
      }
      // Paper end - optimise entity tracker
+ 
 @@ -1224,16 +_,37 @@
      }
  

@@ -1752,7 +1752,7 @@ index 36d7478deaf81f5ddeab8929c2c252b1201404a4..23de30b598c1f6b3ddca17955961c3cd
          // Canvas start - region threading
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index ad5938496d4154c360e9f90b188945509e974f76..d5efc8fedf104c434a9482471aea6c1f851cb965 100644
+index b4e432005f3e04cbfb97cf690c8c4706a266ea5b..4b58e1b0b936fda604d1a82b231c327365c31429 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -375,6 +375,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet

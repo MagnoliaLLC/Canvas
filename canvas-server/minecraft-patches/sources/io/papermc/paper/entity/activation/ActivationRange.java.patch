@@ -9,6 +9,16 @@
      private ActivationRange() {
      }
  
+@@ -112,7 +_,8 @@
+             || entity instanceof AbstractBoat
+             || entity instanceof EndCrystal
+             || entity instanceof FireworkRocketEntity
+-            || entity instanceof ThrownTrident;
++            || entity instanceof ThrownTrident
++            || entity.canvas$neverActs && !(entity instanceof net.minecraft.world.entity.decoration.ArmorStand); // Canvas - only tick entities which could do something
+     }
+ 
+     /**
 @@ -146,8 +_,21 @@
          maxRange = Math.max(maxRange, villagerActivationRange);
          maxRange = Math.min((world.paperConfig().chunks.simulationDistance.or(world.getServer().getPlayerList().getSimulationDistance()) << 4) - 8, maxRange);
@@ -143,3 +153,11 @@
      }
  
      /**
+@@ -312,6 +_,7 @@
+         if (entity.defaultActivationState || entity.tickCount < 20 * 10 || !entity.isAlive() || (entity.portalProcess != null && !entity.portalProcess.hasExpired()) || entity.getPortalCooldown() > 0) {
+             return true;
+         }
++        if (entity.canvas$willRest()) return true; // Canvas - only tick entities which could do something
+         // immunize leashed entities
+         if (entity instanceof final Mob mob && mob.getLeashHolder() instanceof Player) {
+             return true;

@@ -416,7 +416,7 @@
          Map<EquipmentSlot, ItemStack> changedItems = this.collectEquipmentChanges(this.lastEquipmentItems);
          if (changedItems != null) {
              this.handleHandSwap(changedItems);
-@@ -3760,6 +_,121 @@
+@@ -3760,6 +_,144 @@
          return 50.0F;
      }
  
@@ -426,6 +426,9 @@
 +        @Override
 +        protected Boolean computeValue(final Class<?> type) {
 +            for (Class<?> current = type; current != null && current != LivingEntity.class; current = current.getSuperclass()) {
++                if (current == net.minecraft.world.entity.decoration.ArmorStand.class) {
++                    continue; // only does nothing without gravity
++                }
 +                try {
 +                    current.getDeclaredMethod("travel", Vec3.class);
 +                    return Boolean.FALSE;
@@ -534,6 +537,26 @@
 +        );
 +    }
 +    // Canvas end - optimize resting entities
++
++    // Canvas start - only tick entities which could do something
++    // gets if nothing goes on with this that takes longer than a tick
++    protected final boolean canvas$isIdle() {
++        return this.activeEffects.isEmpty() && !this.effectsDirty && this.attributes.getAttributesToUpdate().isEmpty()
++            && !this.isDeadOrDying() && this.hurtTime <= 0 && this.damageCooldownTime <= 0 && !this.combatTracker.takingDamage && !this.combatTracker.inCombat
++            && this.lastHurtByPlayerMemoryTime <= 0 && this.lastHurtByPlayer == null && this.lastHurtMob == null && this.lastHurtByMob == null
++            && this.getArrowCount() <= 0 && this.getStingerCount() <= 0 && this.getAirSupply() == this.getMaxAirSupply()
++            && this.getRemainingFireTicks() <= 0 && this.getTicksFrozen() <= 0 && !this.isInPowderSnow && !this.wasInPowderSnow
++            && !this.canvas$swings && !this.isUsingItem() && !this.isSleeping() && !this.isFallFlying() && this.autoSpinAttackTicks <= 0
++            && this.swimAmount == 0.0F && this.swimAmountO == 0.0F && this.noJumpDelay <= 0 && !this.jumping && this.lerpHeadSteps <= 0 && this.boardingCooldown <= 0
++            && !this.isInWater() && !this.isInLava() && this.blockPosition().equals(this.lastPos)
++            && this.equipment.canvas$isIdle();
++    }
++
++    // gets if this stands on blocks that keep it where it is, or nothing moves it
++    protected final boolean canvas$staysInPlace() {
++        return !this.isEffectiveAi() || this.canvas$rest != null && this.canvas$rest.restedTick == this.tickCount;
++    }
++    // Canvas end - only tick entities which could do something
 +
      public void aiStep() {
          if (this.noJumpDelay > 0) {
