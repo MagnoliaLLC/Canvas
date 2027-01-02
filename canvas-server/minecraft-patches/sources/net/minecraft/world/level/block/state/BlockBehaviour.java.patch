@@ -1,6 +1,15 @@
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -498,6 +_,74 @@
+@@ -86,7 +_,7 @@
+ import org.jspecify.annotations.Nullable;
+ 
+ public abstract class BlockBehaviour implements FeatureElement {
+-    protected static final Direction[] UPDATE_SHAPE_ORDER = new Direction[]{
++    public static final Direction[] UPDATE_SHAPE_ORDER = new Direction[]{ // Canvas - block updates
+         Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH, Direction.DOWN, Direction.UP
+     };
+     public final boolean hasCollision;
+@@ -498,6 +_,133 @@
          private boolean emptyConstantCollisionShape;
          private VoxelShape constantCollisionShape;
          private boolean isSpecialCollidingBlock;
@@ -31,6 +40,64 @@
 +        };
 +        // Canvas end - optimize checkInsideBlocks
 +
++        // Canvas start - block updates
++        public long canvas$signals; // what it signals in each direction, see Signals
++        public boolean canvas$deaf; // does nothing when a neighbor changes
++        private byte canvas$shapeChanges; // a bit for each direction from which a shape update can change it, and one once they're known
++
++        private static final ClassValue<Boolean> HEARS_NEIGHBORS = new ClassValue<>() {
++            @Override
++            protected Boolean computeValue(final Class<?> type) {
++                return canvas$overrides(type, "neighborChanged", BlockState.class, Level.class, BlockPos.class, Block.class, Orientation.class, boolean.class);
++            }
++        };
++        private static final ClassValue<Boolean> CHANGES_SHAPE = new ClassValue<>() {
++            @Override
++            protected Boolean computeValue(final Class<?> type) {
++                return canvas$overrides(type, "updateShape", BlockState.class, LevelReader.class, ScheduledTickAccess.class, BlockPos.class,
++                    Direction.class, BlockPos.class, BlockState.class, RandomSource.class);
++            }
++        };
++
++        private static boolean canvas$overrides(final Class<?> type, final String name, final Class<?>... parameters) {
++            for (Class<?> current = type; current != null && current != BlockBehaviour.class; current = current.getSuperclass()) {
++                try {
++                    current.getDeclaredMethod(name, parameters);
++                    return true;
++                } catch (final NoSuchMethodException ignored) {
++                }
++            }
++            return false;
++        }
++
++        public final boolean canvas$keepsShape(final Direction from) {
++            int changes = this.canvas$shapeChanges;
++            if (changes == 0) {
++                changes = this.canvas$findShapeChanges();
++                this.canvas$shapeChanges = (byte) changes;
++            }
++            return (changes & 1 << from.ordinal()) == 0;
++        }
++
++        // updates its shape with nothing around it: if the same state comes back without a look at the level, it always does
++        private int canvas$findShapeChanges() {
++            int changes = 1 << DIRECTIONS.length;
++            if (!CHANGES_SHAPE.get(this.getBlock().getClass())) {
++                return changes;
++            }
++            for (final Direction from : DIRECTIONS) {
++                try {
++                    if (this.updateShape(null, null, null, from, null, null, null) == this) {
++                        continue;
++                    }
++                } catch (final NullPointerException looksAround) {
++                }
++                changes |= 1 << from.ordinal();
++            }
++            return changes;
++        }
++        // Canvas end - block updates
++
 +        // Canvas start - optimize collisions
 +        // whether the collision shape is a function of the state alone, asked with neither the level, the position nor the context
 +        // note: runs in the parallel cache init of Blocks#<clinit>, so this goes by class
@@ -58,6 +125,7 @@
 +
 +        public void canvas$initCaches() {
 +            this.tagFlag = io.canvasmc.canvas.world.block.BlockTags.init(asState());
++            this.canvas$deaf = !HEARS_NEIGHBORS.get(this.getBlock().getClass()); // Canvas - block updates
 +            this.canvas$noInsideEffect = (this.tagFlag & io.canvasmc.canvas.world.block.BlockTags.FLUID) == 0 && !OVERRIDES_ENTITY_INSIDE.get(this.getBlock().getClass()); // Canvas - optimize checkInsideBlocks
 +            this.canvas$onlyPutsOut = this.asState().getFluidState().getType() instanceof net.minecraft.world.level.material.WaterFluid && !OVERRIDES_ENTITY_INSIDE.get(this.getBlock().getClass()); // Canvas - optimize checkInsideBlocks
 +            this.pathType = (byte) net.minecraft.world.level.pathfinder.WalkNodeEvaluator.canvas$getPathTypeFromBlockState(this.asState()).ordinal();
@@ -143,3 +211,16 @@
  
              if (this.occlusionShape != null) {
                  initCaches(this.occlusionShape, true);
+@@ -931,6 +_,12 @@
+         }
+ 
+         public final void updateNeighbourShapes(final LevelAccessor level, final BlockPos pos, final @Block.UpdateFlags int updateFlags, final int updateLimit) {
++            // Canvas start - block updates
++            if (level instanceof ServerLevel serverLevel) {
++                serverLevel.getCurrentWorldData().neighborUpdater.canvas$updateShapesAround(pos, this.asState(), updateFlags, updateLimit);
++                return;
++            }
++            // Canvas end - block updates
+             BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
+ 
+             for (Direction direction : BlockBehaviour.UPDATE_SHAPE_ORDER) {

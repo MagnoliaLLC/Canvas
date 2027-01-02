@@ -708,7 +708,7 @@ index acd15e21f14098a5aae3a061847a05db008dc042..67121e0776d4e3ebe2540f0e3e2f5570
          public void sendToTrackingPlayersFiltered(final Packet<? super ClientGamePacketListener> packet, final Predicate<ServerPlayer> targetPredicate) {
              for (ServerPlayerConnection connection : this.seenBy) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index c5c779180f3bda247b0568ed26e0ebed24fddc9b..98a3f328f2d005c8a85d07629b84db65b6347f95 100644
+index d5efc8fedf104c434a9482471aea6c1f851cb965..c0a0f92d204c3c4b3be9c022f6533c392940fd87 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -1951,6 +1951,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet

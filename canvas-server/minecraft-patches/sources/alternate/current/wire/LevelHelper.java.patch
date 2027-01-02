@@ -1,0 +1,10 @@
+--- a/alternate/current/wire/LevelHelper.java
++++ b/alternate/current/wire/LevelHelper.java
+@@ -12,6 +_,7 @@
+ class LevelHelper {
+ 
+     static int doRedstoneEvent(ServerLevel level, BlockPos pos, int prevPower, int newPower) {
++        if (org.bukkit.event.block.BlockRedstoneEvent.getHandlerList().getRegisteredListeners().length == 0) return newPower; // Canvas - no event without listeners
+         return CraftEventFactory.callRedstoneChange(level, pos, prevPower, newPower).getNewCurrent();
+     }
+ 

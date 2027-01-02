@@ -1,0 +1,118 @@
+--- a/ca/spottedleaf/moonrise/patches/blockstate_propertyaccess/util/ZeroCollidingReferenceStateTable.java
++++ b/ca/spottedleaf/moonrise/patches/blockstate_propertyaccess/util/ZeroCollidingReferenceStateTable.java
+@@ -3,7 +_,6 @@
+ import ca.spottedleaf.common.util.IntegerUtil;
+ import ca.spottedleaf.moonrise.patches.blockstate_propertyaccess.PropertyAccess;
+ import ca.spottedleaf.moonrise.patches.blockstate_propertyaccess.PropertyAccessStateHolder;
+-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+ import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
+ import java.util.Arrays;
+ import java.util.Collection;
+@@ -13,12 +_,18 @@
+ 
+ public final class ZeroCollidingReferenceStateTable<O, S> {
+ 
+-    private final Int2ObjectOpenHashMap<Indexer> propertyToIndexer;
++    // Canvas start - faster block state properties
++    private final Indexer[] indexers; // at the low bits of the property's id, as many as it takes for no two of this table to share a place
++    private final int mask;
++    // Canvas end - faster block state properties
+     private S[] lookup;
+     private final Collection<Property<?>> properties;
+ 
+     public ZeroCollidingReferenceStateTable(final Property<?>[] properties) {
+-        this.propertyToIndexer = new Int2ObjectOpenHashMap<>(properties.length);
++        // Canvas start - faster block state properties
++        this.mask = canvas$findMask(properties);
++        this.indexers = new Indexer[this.mask + 1];
++        // Canvas end - faster block state properties
+         this.properties = ReferenceArrayList.wrap(properties.clone());
+ 
+         final Property<?>[] sortedProperties = properties.clone();
+@@ -37,9 +_,9 @@
+             ((PropertyAccess<?>)property).moonrise$ensureById();
+             final int totalValues = property.getPossibleValues().size();
+ 
+-            this.propertyToIndexer.put(
+-                ((PropertyAccess<?>)property).moonrise$getId(),
++            this.indexers[((PropertyAccess<?>)property).moonrise$getId() & this.mask] = ( // Canvas - faster block state properties
+                 new Indexer(
++                    ((PropertyAccess<?>)property).moonrise$getId(), // Canvas - faster block state properties
+                     totalValues,
+                     currentMultiple,
+                     IntegerUtil.getUnsignedDivisorMagic((long)currentMultiple, 32),
+@@ -51,8 +_,28 @@
+         }
+     }
+ 
++    // Canvas start - faster block state properties
++    private static int canvas$findMask(final Property<?>[] properties) {
++        final int[] ids = Arrays.stream(properties).mapToInt(property -> ((PropertyAccess<?>)property).moonrise$getId()).distinct().toArray();
++        int mask = Integer.highestOneBit(Math.max(ids.length, 1) * 2 - 1) - 1;
++        while (true) {
++            final int places = mask;
++            if (Arrays.stream(ids).map(id -> id & places).distinct().count() == ids.length) {
++                return mask;
++            }
++            mask = mask << 1 | 1;
++        }
++    }
++
++    private Indexer canvas$indexer(final Property<?> property) {
++        final int id = ((PropertyAccess<?>)property).moonrise$getId();
++        final Indexer indexer = this.indexers[id & this.mask];
++        return indexer != null && indexer.property == id ? indexer : null;
++    }
++    // Canvas end - faster block state properties
++
+     public <T extends Comparable<T>> boolean hasProperty(final Property<T> property) {
+-        return this.propertyToIndexer.containsKey(((PropertyAccess<T>)property).moonrise$getId());
++        return this.canvas$indexer(property) != null; // Canvas - faster block state properties
+     }
+ 
+     public long getIndex(final StateHolder<O, S> stateHolder, final Property<?>[] keys, final Comparable<?>[] values) {
+@@ -62,7 +_,7 @@
+             final Property<?> property = keys[i];
+             final Comparable<?> value = values[i];
+ 
+-            final Indexer indexer = this.propertyToIndexer.get(((PropertyAccess<?>)property).moonrise$getId());
++            final Indexer indexer = this.canvas$indexer(property); // Canvas - faster block state properties
+ 
+             ret += ((long)((PropertyAccess)property).moonrise$getIdFor(value)) * (long)indexer.multiple;
+         }
+@@ -96,7 +_,7 @@
+     }
+ 
+     public <T extends Comparable<T>> T get(final long index, final Property<T> property) {
+-        final Indexer indexer = this.propertyToIndexer.get(((PropertyAccess<T>)property).moonrise$getId());
++        final Indexer indexer = this.canvas$indexer(property); // Canvas - faster block state properties
+         if (indexer == null) {
+             return null;
+         }
+@@ -115,7 +_,7 @@
+             return null;
+         }
+ 
+-        final Indexer indexer = this.propertyToIndexer.get(((PropertyAccess<T>)property).moonrise$getId());
++        final Indexer indexer = this.canvas$indexer(property); // Canvas - faster block state properties
+         if (indexer == null) {
+             return null;
+         }
+@@ -132,7 +_,7 @@
+     }
+ 
+     public <T extends Comparable<T>> S trySet(final long index, final Property<T> property, final T with, final S dfl) {
+-        final Indexer indexer = this.propertyToIndexer.get(((PropertyAccess<T>)property).moonrise$getId());
++        final Indexer indexer = this.canvas$indexer(property); // Canvas - faster block state properties
+         if (indexer == null) {
+             return dfl;
+         }
+@@ -162,6 +_,7 @@
+     }
+ 
+     private static final record Indexer(
+-        int totalValues, int multiple, long multipleDivMagic, long modMagic
++        int property, int totalValues, int multiple, // Canvas - faster block state properties
++        long multipleDivMagic, long modMagic
+     ) {}
+ }

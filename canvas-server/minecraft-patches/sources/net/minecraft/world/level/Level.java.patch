@@ -191,6 +191,29 @@
          final ChunkAccess chunk = this.getChunk(x >> 4, z >> 4, ChunkStatus.BIOMES, false);
  
          return chunk != null ? chunk.getBiome(x, y, z) : this.getUncachedBiome(x, y, z);
+@@ -1025,6 +_,22 @@
+         }
+     }
+ 
++    // Canvas start - block updates
++    public final @Nullable BlockState canvas$stateIfLoaded(final BlockPos pos, final Direction direction) {
++        if (this.getCurrentWorldData().captureTreeGeneration) {
++            return this.getBlockStateIfLoaded(pos.relative(direction));
++        }
++        final int x = pos.getX() + direction.getStepX();
++        final int y = pos.getY() + direction.getStepY();
++        final int z = pos.getZ() + direction.getStepZ();
++        if (this.isOutsideBuildHeight(y)) {
++            return Blocks.VOID_AIR.defaultBlockState();
++        }
++        final LevelChunk chunk = this.getChunkIfLoaded(x >> 4, z >> 4);
++        return chunk == null ? null : chunk.getBlockStateFinal(x, y, z);
++    }
++    // Canvas end - block updates
++
+     @Override
+     @Nullable
+     public final FluidState getFluidIfLoaded(BlockPos pos) {
 @@ -1096,7 +_,7 @@
          if (worldData.captureBlockStates) { // Folia - region threading
              final CraftBlockState snapshot;
@@ -337,3 +360,17 @@
          }
      }
  
+@@ -2230,6 +_,13 @@
+     public abstract Scoreboard getScoreboard();
+ 
+     public void updateNeighbourForOutputSignal(final BlockPos pos, final Block changedBlock) {
++        // Canvas start - block updates
++        if (this instanceof ServerLevel serverLevel && io.canvasmc.canvas.world.block.Signals.usable(serverLevel, pos)
++            && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this, pos, 26) && this.hasChunkAt(pos)) {
++            io.canvasmc.canvas.world.block.Signals.tellComparators(serverLevel, pos, changedBlock);
++            return;
++        }
++        // Canvas end - block updates
+         for (Direction direction : Direction.Plane.HORIZONTAL) {
+             BlockPos relativePos = pos.relative(direction);
+             if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this, relativePos, 25) && this.hasChunkAt(relativePos)) { // Folia - block updates in unloaded chunks

@@ -1,11 +1,31 @@
 --- a/net/minecraft/world/level/redstone/NeighborUpdater.java
 +++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
-@@ -75,7 +_,7 @@
+@@ -59,6 +_,12 @@
+         }
+     }
+ 
++    // Canvas start - block updates
++    static boolean canvas$hasListeners() {
++        return org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length != 0;
++    }
++    // Canvas end - block updates
++
+     static void executeUpdate(
+         final Level level,
+         final BlockState state,
+@@ -75,12 +_,14 @@
          // Paper end - Add source block to BlockPhysicsEvent
          try {
              // CraftBukkit start
 -            org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), state.asBlockData(), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos)); // Paper - Add source block to BlockPhysicsEvent
++            if (canvas$hasListeners()) { // Canvas - block updates
 +            org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), state.canvas$sharedBlockData(), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos)); // Paper - Add source block to BlockPhysicsEvent // Canvas - optimize physics events
              level.getCraftServer().getPluginManager().callEvent(event);
  
              if (event.isCancelled()) {
+                 return;
+             }
++            } // Canvas - block updates
+             // CraftBukkit end
+             state.handleNeighborChanged(level, pos, changedBlock, orientation, movedByPiston);
+             // Spigot start

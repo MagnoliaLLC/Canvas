@@ -1,0 +1,140 @@
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -48,6 +_,7 @@
+ 
+     @Override
+     public void neighborChanged(final BlockPos pos, final Block block, final @Nullable Orientation orientation) {
++        if (this.canvas$allDeaf(pos)) return; // Canvas - block updates
+         this.addAndRun(pos, new CollectingNeighborUpdater.SimpleNeighborUpdate(pos, block, orientation));
+     }
+ 
+@@ -62,8 +_,84 @@
+     public void updateNeighborsAtExceptFromFacing(
+         final BlockPos pos, final Block block, final @Nullable Direction skipDirection, final @Nullable Orientation orientation
+     ) {
+-        this.addAndRun(pos, new CollectingNeighborUpdater.MultiNeighborUpdate(pos.immutable(), block, orientation, skipDirection));
+-    }
++        // Canvas start - block updates
++        final CollectingNeighborUpdater.MultiNeighborUpdate update = new CollectingNeighborUpdater.MultiNeighborUpdate(pos.immutable(), block, orientation, skipDirection);
++        if (this.count == 0 && this.debugListener == null && update.canvas$skipsDeaf(this.level) && !update.canvas$findHearing(this.level)) {
++            return;
++        }
++        this.addAndRun(pos, update);
++        // Canvas end - block updates
++    }
++
++    // Canvas start - block updates
++    // an update that would run at once and do nothing
++    private boolean canvas$allDeaf(final BlockPos pos) {
++        if (this.count != 0 || this.debugListener != null || NeighborUpdater.canvas$hasListeners() || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, pos, 25)) {
++            return false;
++        }
++        final BlockState state = this.level.getBlockStateIfLoaded(pos);
++        return state == null || state.canvas$deaf;
++    }
++
++    // the six shape updates around a changed block, as one
++    public void canvas$updateShapesAround(final BlockPos pos, final BlockState state, final @Block.UpdateFlags int updateFlags, final int updateLimit) {
++        if (this.debugListener == null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, pos, 25 + 1)) {
++            final CollectingNeighborUpdater.ShapesAround updates = new CollectingNeighborUpdater.ShapesAround(pos, state, updateFlags, updateLimit);
++            if (this.count != 0 || updates.skipUnchanged(this.level)) {
++                this.addAndRun(updates.pos, updates);
++                this.count = this.count == 0 ? 0 : this.count + 5;
++            }
++            return;
++        }
++        for (final Direction direction : net.minecraft.world.level.block.state.BlockBehaviour.UPDATE_SHAPE_ORDER) {
++            this.shapeUpdate(direction.getOpposite(), state, pos.relative(direction), pos, updateFlags, updateLimit);
++        }
++    }
++
++    private static final class ShapesAround implements CollectingNeighborUpdater.NeighborUpdates {
++        private final BlockPos pos;
++        private final BlockState state;
++        private final int updateFlags;
++        private final int updateLimit;
++        private int next;
++
++        private ShapesAround(final BlockPos pos, final BlockState state, final int updateFlags, final int updateLimit) {
++            this.pos = pos.immutable();
++            this.state = state;
++            this.updateFlags = updateFlags;
++            this.updateLimit = updateLimit;
++        }
++
++        // moves on to the next neighbor that this could change
++        private boolean skipUnchanged(final Level level) {
++            final Direction[] order = net.minecraft.world.level.block.state.BlockBehaviour.UPDATE_SHAPE_ORDER;
++            for (; this.next < order.length; this.next++) {
++                final BlockState neighbor = level.canvas$stateIfLoaded(this.pos, order[this.next]);
++                if (neighbor != null && !neighbor.canvas$keepsShape(order[this.next].getOpposite())) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        @Override
++        public boolean runNext(final Level level) {
++            if (!this.skipUnchanged(level)) {
++                return false;
++            }
++            final Direction direction = net.minecraft.world.level.block.state.BlockBehaviour.UPDATE_SHAPE_ORDER[this.next++];
++            NeighborUpdater.executeShapeUpdate(level, direction.getOpposite(), this.pos.relative(direction), this.pos, this.state, this.updateFlags, this.updateLimit);
++            return this.next < 6;
++        }
++
++        @Override
++        public void forEachUpdatedPos(final Consumer<BlockPos> output) {
++            for (final Direction direction : net.minecraft.world.level.block.state.BlockBehaviour.UPDATE_SHAPE_ORDER) {
++                output.accept(this.pos.relative(direction));
++            }
++        }
++    }
++    // Canvas end - block updates
+ 
+     private void addAndRun(final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) {
+         ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.level, pos, "Adding block without owning region"); // Folia - region threading
+@@ -146,8 +_,42 @@
+             }
+         }
+ 
++        // Canvas start - block updates
++        private @Nullable BlockState canvas$hearing;
++
++        private boolean canvas$skipsDeaf(final Level level) {
++            if (this.canvas$sourceOwned == 0) {
++                this.canvas$sourceOwned = ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, this.sourcePos, 25 + 1) ? (byte) 1 : (byte) -1;
++            }
++            return this.canvas$sourceOwned > 0 && !NeighborUpdater.canvas$hasListeners() && !level.enabledFeatures().contains(FeatureFlags.REDSTONE_EXPERIMENTS);
++        }
++
++        // moves on to the next neighbor that does anything when told
++        private boolean canvas$findHearing(final Level level) {
++            while (this.idx < NeighborUpdater.UPDATE_ORDER.length) {
++                final Direction direction = NeighborUpdater.UPDATE_ORDER[this.idx];
++                if (direction != this.skipDirection) {
++                    final BlockState state = level.canvas$stateIfLoaded(this.sourcePos, direction);
++                    if (state != null && !state.canvas$deaf) {
++                        this.canvas$hearing = state;
++                        return true;
++                    }
++                }
++                this.idx++;
++            }
++            return false;
++        }
++        // Canvas end - block updates
++
+         @Override
+         public boolean runNext(final Level level) {
++            // Canvas start - block updates
++            if (this.canvas$skipsDeaf(level) && !this.canvas$findHearing(level)) {
++                return false;
++            }
++            final BlockState hearing = this.canvas$hearing;
++            this.canvas$hearing = null;
++            // Canvas end - block updates
+             Direction direction = NeighborUpdater.UPDATE_ORDER[this.idx++];
+             BlockPos neighborPos = this.sourcePos.relative(direction);
+             // Canvas start - region threading

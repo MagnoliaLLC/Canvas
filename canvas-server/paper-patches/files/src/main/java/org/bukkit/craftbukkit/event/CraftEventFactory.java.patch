@@ -1,0 +1,10 @@
+--- a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
++++ b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
+@@ -1528,6 +_,7 @@
+     }
+ 
+     public static boolean callBinaryRedstoneChange(LevelAccessor level, BlockPos pos, boolean willBePowered) {
++        if (BlockRedstoneEvent.getHandlerList().getRegisteredListeners().length == 0) return true; // Canvas - no event without listeners
+         int oldCurrent = willBePowered ? Redstone.SIGNAL_MIN : Redstone.SIGNAL_MAX;
+         int newCurrent = willBePowered ? Redstone.SIGNAL_MAX : Redstone.SIGNAL_MIN;
+         return callRedstoneChange(level, pos, oldCurrent, newCurrent).getNewCurrent() == newCurrent;

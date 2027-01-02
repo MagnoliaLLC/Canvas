@@ -562,7 +562,13 @@
                      return result;
                  } else {
                      return null;
-@@ -927,6 +_,72 @@
+@@ -922,11 +_,78 @@
+         private final T blockEntity;
+         private final BlockEntityTicker<T> ticker;
+         private boolean loggedInvalidBlockState;
++        private @Nullable BlockState canvas$validState; // Canvas - optimize block entities
+ 
+         private BoundTickingBlockEntity(final T blockEntity, final BlockEntityTicker<T> ticker) {
              this.blockEntity = blockEntity;
              this.ticker = ticker;
          }
@@ -635,7 +641,7 @@
  
          // Folia start - region threading
          @Override
-@@ -939,8 +_,9 @@
+@@ -939,10 +_,12 @@
          public void tick() {
              if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
                  BlockPos pos = this.blockEntity.getBlockPos();
@@ -644,8 +650,12 @@
                      try {
 +                        if (this.blockEntity.canvas$tickWithoutState(LevelChunk.this.level)) return; // Canvas - optimize hoppers
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
-                         if (this.blockEntity.getType().isValid(blockState)) {
+-                        if (this.blockEntity.getType().isValid(blockState)) {
++                        if (blockState == this.canvas$validState || this.blockEntity.getType().isValid(blockState)) { // Canvas - optimize block entities
++                            this.canvas$validState = blockState; // Canvas - optimize block entities
                              this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
+                             this.loggedInvalidBlockState = false;
+                             // Paper start - Remove the Block Entity if it's invalid
 @@ -1006,13 +_,41 @@
  
      public static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity {

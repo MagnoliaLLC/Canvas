@@ -36428,7 +36428,7 @@ index e56a16bdc85ae60af2a233f90e7d12e47941251e..d0555d14a8ba948c3100be6003a49b38
      protected FlowingFluid(final Fluid.Properties properties) {
          super(properties);
 diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
-index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..f0c26c6610a6196cb93e245072911c8eee25c80c 100644
+index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..3cf893bf8d33431ba369b4de3dac36f193d8c0e2 100644
 --- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
 +++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
 @@ -66,6 +66,7 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
@@ -36447,22 +36447,19 @@ index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..f0c26c6610a6196cb93e245072911c8e
  
          public MultiNeighborUpdate(
              final BlockPos sourcePos, final Block sourceBlock, final @Nullable Orientation orientation, final @Nullable Direction skipDirection
-@@ -148,7 +150,13 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+@@ -148,7 +150,10 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
          public boolean runNext(final Level level) {
              Direction direction = NeighborUpdater.UPDATE_ORDER[this.idx++];
              BlockPos neighborPos = this.sourcePos.relative(direction);
 -            BlockState state = level.getBlockState(neighborPos);
 +            // Canvas start - region threading
-+            if (this.canvas$sourceOwned == 0) {
-+                this.canvas$sourceOwned = ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, this.sourcePos, 25 + 1) ? (byte) 1 : (byte) -1;
-+            }
-+            BlockState state = this.canvas$sourceOwned < 0 && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, neighborPos, 25) ? null : level.getBlockStateIfLoaded(neighborPos); // Folia - block updates in unloaded chunks
++            BlockState state = hearing != null ? hearing : this.canvas$sourceOwned < 0 && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, neighborPos, 25) ? null : level.getBlockStateIfLoaded(neighborPos); // Folia - block updates in unloaded chunks
 +            // Canvas end - region threading
 +            if (state != null) { // Folia - block updates in unloaded chunks
              Orientation orientation = null;
              if (level.enabledFeatures().contains(FeatureFlags.REDSTONE_EXPERIMENTS)) {
                  if (this.orientation == null) {
-@@ -161,6 +169,7 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+@@ -161,6 +166,7 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
              }
  
              NeighborUpdater.executeUpdate(level, state, neighborPos, this.sourceBlock, orientation, false, this.sourcePos); // Paper - Add source block to BlockPhysicsEvent
@@ -36470,7 +36467,7 @@ index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..f0c26c6610a6196cb93e245072911c8e
              if (this.idx < NeighborUpdater.UPDATE_ORDER.length && NeighborUpdater.UPDATE_ORDER[this.idx] == this.skipDirection) {
                  this.idx++;
              }
-@@ -190,7 +199,9 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+@@ -190,7 +196,9 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
      ) implements CollectingNeighborUpdater.NeighborUpdates {
          @Override
          public boolean runNext(final Level level) {
@@ -36480,7 +36477,7 @@ index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..f0c26c6610a6196cb93e245072911c8e
              return false;
          }
  
-@@ -203,8 +214,8 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+@@ -203,8 +211,8 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
      private record SimpleNeighborUpdate(BlockPos pos, Block block, @Nullable Orientation orientation) implements CollectingNeighborUpdater.NeighborUpdates {
          @Override
          public boolean runNext(final Level level) {

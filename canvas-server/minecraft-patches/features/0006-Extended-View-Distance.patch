@@ -1752,7 +1752,7 @@ index 36d7478deaf81f5ddeab8929c2c252b1201404a4..23de30b598c1f6b3ddca17955961c3cd
          // Canvas start - region threading
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 89ab53ad42c487e53854e400fe91e56f96398bc5..c5c779180f3bda247b0568ed26e0ebed24fddc9b 100644
+index ad5938496d4154c360e9f90b188945509e974f76..d5efc8fedf104c434a9482471aea6c1f851cb965 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -375,6 +375,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -1783,10 +1783,10 @@ index 89ab53ad42c487e53854e400fe91e56f96398bc5..c5c779180f3bda247b0568ed26e0ebed
  
      // Folia start - region threading
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index 9a59f533df0020257254101067c6165b3c7c779c..4cf3c8c1cb76d7fb5996bf5de4c07bdc891e97da 100644
+index 14c894e99601becb72f5c69922a0bbfe36734f4e..77dbff7aa61a31b30f55dd667cc115c205447f5e 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -881,6 +881,13 @@ public abstract class BlockBehaviour implements FeatureElement {
+@@ -940,6 +940,13 @@ public abstract class BlockBehaviour implements FeatureElement {
          public final boolean isAir() { // Paper - Perf: Final for inlining
              return this.isAir;
          }

@@ -1,0 +1,85 @@
+--- a/net/minecraft/world/level/block/ComparatorBlock.java
++++ b/net/minecraft/world/level/block/ComparatorBlock.java
+@@ -62,29 +_,25 @@
+         return level.getBlockEntity(pos) instanceof ComparatorBlockEntity comparatorBlockEntity ? comparatorBlockEntity.getOutputSignal() : Redstone.SIGNAL_MIN;
+     }
+ 
+-    private int calculateOutputSignal(final Level level, final BlockPos pos, final BlockState state) {
++    // Canvas start - read inputs once
++    // what goes out, or -1 if the sides are too strong for it to be on
++    private int canvas$output(final Level level, final BlockPos pos, final BlockState state) {
+         int inputSignal = this.getInputSignal(level, pos, state);
+         if (inputSignal == 0) {
+-            return Redstone.SIGNAL_MIN;
+-        } else {
+-            int alternateSignal = this.getAlternateSignal(level, pos, state);
+-            if (alternateSignal > inputSignal) {
+-                return Redstone.SIGNAL_MIN;
+-            } else {
+-                return state.getValue(MODE) == ComparatorMode.SUBTRACT ? inputSignal - alternateSignal : inputSignal;
+-            }
+-        }
++            return -1;
++        }
++
++        int alternateSignal = this.getAlternateSignal(level, pos, state);
++        if (state.getValue(MODE) == ComparatorMode.SUBTRACT) {
++            return inputSignal > alternateSignal ? inputSignal - alternateSignal : -1;
++        }
++        return inputSignal >= alternateSignal ? inputSignal : -1;
+     }
++    // Canvas end - read inputs once
+ 
+     @Override
+     protected boolean shouldTurnOn(final Level level, final BlockPos pos, final BlockState state) {
+-        int input = this.getInputSignal(level, pos, state);
+-        if (input == 0) {
+-            return false;
+-        }
+-
+-        int sideInput = this.getAlternateSignal(level, pos, state);
+-        return input > sideInput || input == sideInput && state.getValue(MODE) == ComparatorMode.COMPARE;
++        return this.canvas$output(level, pos, state) >= 0; // Canvas - read inputs once
+     }
+ 
+     @Override
+@@ -139,12 +_,15 @@
+ 
+     @Override
+     protected void checkTickOnNeighbor(final Level level, final BlockPos pos, final BlockState state) {
+-        if (!level.getBlockTicks().willTickThisTick(pos, this)) {
+-            int outputValue = this.calculateOutputSignal(level, pos, state);
++        if (!level.getBlockTicks().hasScheduledTick(pos, this) && !level.getBlockTicks().willTickThisTick(pos, this)) { // Canvas - one tick at a time can wait for it anyway
++            // Canvas start - read inputs once
++            final int output = this.canvas$output(level, pos, state);
++            int outputValue = Math.max(Redstone.SIGNAL_MIN, output);
++            // Canvas end - read inputs once
+             int oldValue = level.getBlockEntity(pos) instanceof ComparatorBlockEntity comparatorBlockEntity
+                 ? comparatorBlockEntity.getOutputSignal()
+                 : Redstone.SIGNAL_MIN;
+-            if (outputValue != oldValue || state.getValue(POWERED) != this.shouldTurnOn(level, pos, state)) {
++            if (outputValue != oldValue || state.getValue(POWERED) != output >= 0) { // Canvas - read inputs once
+                 TickPriority priority = this.shouldPrioritize(level, pos, state) ? TickPriority.HIGH : TickPriority.NORMAL;
+                 level.scheduleTick(pos, this, 2, priority);
+             }
+@@ -152,7 +_,10 @@
+     }
+ 
+     private void refreshOutputState(final Level level, final BlockPos pos, final BlockState state) {
+-        int outputValue = this.calculateOutputSignal(level, pos, state);
++        // Canvas start - read inputs once
++        final int output = this.canvas$output(level, pos, state);
++        int outputValue = Math.max(Redstone.SIGNAL_MIN, output);
++        // Canvas end - read inputs once
+         BlockEntity blockEntity = level.getBlockEntity(pos);
+         int oldValue = Redstone.SIGNAL_MIN;
+         if (blockEntity instanceof ComparatorBlockEntity comparatorBlockEntity) {
+@@ -161,7 +_,7 @@
+         }
+ 
+         if (oldValue != outputValue || state.getValue(MODE) == ComparatorMode.COMPARE) {
+-            boolean sourceOn = this.shouldTurnOn(level, pos, state);
++            boolean sourceOn = output >= 0; // Canvas - read inputs once
+             boolean isOn = state.getValue(POWERED);
+             if (isOn && !sourceOn) {
+                 // Paper start - Call BlockRedstoneEvent

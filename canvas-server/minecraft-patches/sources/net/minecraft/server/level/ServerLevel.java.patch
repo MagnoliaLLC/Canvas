@@ -377,6 +377,51 @@
              // Paper start - catch CME see below why
              } catch (final java.util.ConcurrentModificationException concurrentModificationException) {
                  // This can happen because the pathfinder update below may trigger a chunk load, which in turn may cause more navigators to register
+@@ -2050,6 +_,44 @@
+         } // Paper - option to disable pathfinding updates
+     }
+ 
++    // Canvas start - compiled signals
++    @Override
++    public boolean hasNeighborSignal(final BlockPos pos) {
++        if (!io.canvasmc.canvas.world.block.Signals.usable(this, pos)) return super.hasNeighborSignal(pos);
++        return !this.signalsDisabled() && io.canvasmc.canvas.world.block.Signals.anyNeighbor(this, pos);
++    }
++
++    @Override
++    public int getBestNeighborSignal(final BlockPos pos) {
++        if (!io.canvasmc.canvas.world.block.Signals.usable(this, pos)) return super.getBestNeighborSignal(pos);
++        return this.signalsDisabled() ? 0 : io.canvasmc.canvas.world.block.Signals.bestNeighbor(this, pos);
++    }
++
++    @Override
++    public boolean hasSignal(final BlockPos pos, final Direction direction) {
++        if (!io.canvasmc.canvas.world.block.Signals.usable(this, pos)) return super.hasSignal(pos, direction);
++        final int x = pos.getX();
++        final int z = pos.getZ();
++        return !this.signalsDisabled() && io.canvasmc.canvas.world.block.Signals.any(this, io.canvasmc.canvas.world.block.Signals.chunk(this, x, z), x, pos.getY(), z, direction.ordinal());
++    }
++
++    @Override
++    public int getSignal(final BlockPos pos, final Direction direction) {
++        if (!io.canvasmc.canvas.world.block.Signals.usable(this, pos)) return super.getSignal(pos, direction);
++        final int x = pos.getX();
++        final int z = pos.getZ();
++        return this.signalsDisabled() ? 0 : io.canvasmc.canvas.world.block.Signals.signal(this, io.canvasmc.canvas.world.block.Signals.chunk(this, x, z), x, pos.getY(), z, direction.ordinal());
++    }
++
++    @Override
++    public int getDirectSignalTo(final BlockPos pos) {
++        if (!io.canvasmc.canvas.world.block.Signals.usable(this, pos)) return super.getDirectSignalTo(pos);
++        final int x = pos.getX();
++        final int z = pos.getZ();
++        return this.signalsDisabled() ? 0 : io.canvasmc.canvas.world.block.Signals.directTo(this, io.canvasmc.canvas.world.block.Signals.chunk(this, x, z), x, pos.getY(), z);
++    }
++    // Canvas end - compiled signals
++
+     @Override
+     public void updateNeighborsAt(final BlockPos pos, final Block sourceBlock) {
+         // CraftBukkit start
 @@ -2189,7 +_,7 @@
          Optional<ParticleOptions> explosionParticle = Optional.ofNullable(explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles);
          Optional<Holder<SoundEvent>> effectiveExplosionSound = source != null && source.isSilent() ? Optional.empty() : Optional.ofNullable(explosionSound);
