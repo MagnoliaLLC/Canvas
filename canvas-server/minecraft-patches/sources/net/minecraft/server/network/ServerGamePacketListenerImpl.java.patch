@@ -92,10 +92,177 @@
              if (this.player.getLastActionTime() > 0L
                  && this.server.playerIdleTimeout() > 0
                  && Util.getMillis() - this.player.getLastActionTime() > TimeUnit.MINUTES.toMillis(this.server.playerIdleTimeout())
-@@ -1660,7 +_,29 @@
+@@ -1660,7 +_,196 @@
          }
      }
  
++    // Canvas start - take moves a slow region is behind with together
++    private static final int canvas$MOST_MOVES = 64;
++    private int canvas$movesAtOnce = canvas$MOST_MOVES;
++
++    // walks past the moves of a player on one level that have later ones behind them, as long as they all would have been let through
++    // returns the one to handle, which starts where the last one walked past ended
++    public net.minecraft.network.PacketProcessor.ListenerAndPacket<?> canvas$catchUp(
++        final net.minecraft.network.PacketProcessor.ListenerAndPacket<?> first, final java.util.Queue<net.minecraft.network.PacketProcessor.ListenerAndPacket<?>> behind
++    ) {
++        net.minecraft.network.PacketProcessor.ListenerAndPacket<?> move = first;
++        if (this.canvas$movesAtOnce < 2) {
++            this.canvas$movesAtOnce = 2;
++            return move;
++        }
++        for (int moves = this.canvas$countFreeMoves(move, behind); moves != 0; moves = this.canvas$countFreeMoves(move, behind)) {
++            move = this.canvas$walkPast(move, behind, moves);
++        }
++        return move;
++    }
++
++    private int canvas$countFreeMoves(
++        final net.minecraft.network.PacketProcessor.ListenerAndPacket<?> first, final java.util.Queue<net.minecraft.network.PacketProcessor.ListenerAndPacket<?>> behind
++    ) {
++        final java.util.Iterator<net.minecraft.network.PacketProcessor.ListenerAndPacket<?>> rest = behind.iterator();
++        net.minecraft.network.PacketProcessor.ListenerAndPacket<?> next = this.canvas$nextMove(rest);
++        if (next == null || !this.canvas$walksFreely()) {
++            return 0;
++        }
++
++        final ServerPlayer player = this.player;
++        final double y = player.getY();
++        final boolean heard = PlayerMoveEvent.getHandlerList().getRegisteredListeners().length != 0;
++        final float speed = player.getAbilities().flying ? player.getAbilities().getFlyingSpeed() * 20.0F : player.getAbilities().getWalkingSpeed() * 10.0F;
++        final double perPacket = io.papermc.paper.configuration.GlobalConfiguration.get().anticheat.movedTooQuicklyMultiplier * speed;
++        int packets = this.receivedMovePacketCount - this.knownMovePacketCount;
++        int allowed = this.allowedPlayerTicks + (int)((int)(Util.getMillis() / 50) - this.lastTick);
++        double x = player.getX();
++        double z = player.getZ();
++        double minX = x;
++        double minZ = z;
++        double maxX = x;
++        double maxZ = z;
++        int moves = 0;
++        for (net.minecraft.network.PacketProcessor.ListenerAndPacket<?> move = first; next != null && moves < this.canvas$movesAtOnce; move = next, next = this.canvas$nextMove(rest)) {
++            final ServerboundMovePlayerPacket packet = (ServerboundMovePlayerPacket)move.packet();
++            final double toX = packet.getX(x);
++            final double toZ = packet.getZ(z);
++            ++packets;
++            allowed = Math.max(allowed, 1);
++            final double mayMove = perPacket * (packets > Math.max(allowed, 5) ? 1 : packets);
++            --allowed;
++            if (packet.isOnGround() != player.onGround() || packet.getY(y) != y || clampHorizontal(toX) != toX || clampHorizontal(toZ) != toZ
++                || !Float.isFinite(packet.getYRot(0.0F)) || !Float.isFinite(packet.getXRot(0.0F))
++                || !(Mth.square(toX - this.firstGoodX) + Mth.square(y - this.firstGoodY) + Mth.square(toZ - this.firstGoodZ) <= Math.max(100.0F, Mth.square(mayMove)))
++                // a listener gets to see each block that is entered
++                || heard && (Mth.floor(toX) != Mth.floor(x) || Mth.floor(toZ) != Mth.floor(z))) {
++                break;
++            }
++            final double wide = Math.max(maxX, toX) - Math.min(minX, toX);
++            final double deep = Math.max(maxZ, toZ) - Math.min(minZ, toZ);
++            if (!(wide < 7.0 && deep < 7.0 && (wide + 2.0) * (deep + 2.0) <= 32.0)) {
++                break;
++            }
++            x = toX;
++            z = toZ;
++            minX = Math.min(minX, x);
++            minZ = Math.min(minZ, z);
++            maxX = Math.max(maxX, x);
++            maxZ = Math.max(maxZ, z);
++            ++moves;
++        }
++        if (moves == 0) {
++            return 0;
++        }
++
++        final AABB at = player.getBoundingBox();
++        final AABB crossed = new AABB(
++            at.minX + (minX - player.getX()), at.minY, at.minZ + (minZ - player.getZ()), at.maxX + (maxX - player.getX()), at.maxY, at.maxZ + (maxZ - player.getZ())
++        );
++        if (!player.level().areChunksLoadedForMove(crossed) || !player.canvas$isFreeToCross(crossed)) {
++            this.canvas$movesAtOnce = moves / 2;
++            return 0;
++        }
++        this.canvas$movesAtOnce = Math.min(Math.max(moves, this.canvas$movesAtOnce) * 2, canvas$MOST_MOVES);
++        return moves;
++    }
++
++    private boolean canvas$walksFreely() {
++        final ServerPlayer player = this.player;
++        return this.awaitingPositionFromClient == null && this.tickCount != 0 && !this.receivedPositionThisTick && this.hasClientLoaded()
++            && this.isAcceptingMessages() && !player.wonGame && !player.isImmobile()
++            && !player.isPassenger() && !player.isSleeping() && !player.noPhysics && !player.isChangingDimension()
++            && !player.isFallFlying() && !player.isSwimming() && !player.isInWater() && !player.isInLava() && !player.isAutoSpinAttack()
++            && this.lastGoodX == player.getX() && this.lastGoodY == player.getY() && this.lastGoodZ == player.getZ()
++            && io.papermc.paper.event.packet.ClientTickEndEvent.getHandlerList().getRegisteredListeners().length == 0;
++    }
++
++    // the move of the client's next tick, if it did nothing else in between
++    private net.minecraft.network.PacketProcessor.@Nullable ListenerAndPacket<?> canvas$nextMove(
++        final java.util.Iterator<net.minecraft.network.PacketProcessor.ListenerAndPacket<?>> behind
++    ) {
++        if (!behind.hasNext() || !(behind.next().packet() instanceof ServerboundClientTickEndPacket) || !behind.hasNext()) {
++            return null;
++        }
++        final net.minecraft.network.PacketProcessor.ListenerAndPacket<?> next = behind.next();
++        return next.packet() instanceof ServerboundMovePlayerPacket && next.listener() == this ? next : null;
++    }
++
++    private net.minecraft.network.PacketProcessor.ListenerAndPacket<?> canvas$walkPast(
++        final net.minecraft.network.PacketProcessor.ListenerAndPacket<?> first, final java.util.Queue<net.minecraft.network.PacketProcessor.ListenerAndPacket<?>> behind, final int moves
++    ) {
++        final ServerPlayer player = this.player;
++        final int currTick = (int)(Util.getMillis() / 50);
++        net.minecraft.network.PacketProcessor.ListenerAndPacket<?> move = first;
++        double x = player.getX();
++        double z = player.getZ();
++        float yRot = player.getYRot();
++        float xRot = player.getXRot();
++        double walked = 0.0;
++        for (int count = 0; count < moves; ++count) {
++            final ServerboundMovePlayerPacket packet = (ServerboundMovePlayerPacket)move.packet();
++            final double toX = packet.getX(x);
++            final double toZ = packet.getZ(z);
++            final float toYRot = Mth.wrapDegrees(packet.getYRot(yRot));
++            final float toXRot = Mth.wrapDegrees(packet.getXRot(xRot));
++            ++this.receivedMovePacketCount;
++            this.allowedPlayerTicks += currTick - this.lastTick;
++            this.allowedPlayerTicks = Math.max(this.allowedPlayerTicks, 1);
++            this.lastTick = currTick;
++            if (toX != this.firstGoodX || toZ != this.firstGoodZ || toYRot != yRot || toXRot != xRot) {
++                this.allowedPlayerTicks -= 1;
++            } else {
++                this.allowedPlayerTicks = 20;
++            }
++            if (toX != x || toZ != z) {
++                player.checkMovementStatistics(toX - x, 0.0, toZ - z);
++                walked += Math.sqrt(Mth.square(toX - x) + Mth.square(toZ - z));
++            }
++            x = toX;
++            z = toZ;
++            yRot = toYRot;
++            xRot = toXRot;
++            behind.poll(); // the end of the client's tick
++            move = behind.poll();
++        }
++
++        if (walked != 0.0) {
++            player.resetLastActionTime();
++            player.moveDist += (float)(walked * 0.6F);
++            player.flyDist += (float)(walked * 0.6F);
++            // the move behind them catches up with those nearby
++            player.canvas$holdsNearby = true;
++            try {
++                player.setPos(x, player.getY(), z);
++            } finally {
++                player.canvas$holdsNearby = false;
++            }
++            this.lastGoodX = player.getX();
++            this.lastGoodZ = player.getZ();
++        }
++        player.setYRot(yRot);
++        player.setXRot(Math.clamp(xRot, -90.0F, 90.0F));
++        this.receivedMovementThisTick = false;
++        return move;
++    }
++    // Canvas end - take moves a slow region is behind with together
++
 +    // Canvas start - update nearby players once per move
 +    // a move takes the player there, back for the event and there again
      private void handlePlayerPositionChange(

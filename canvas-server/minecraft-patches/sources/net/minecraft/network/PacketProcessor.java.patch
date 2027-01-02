@@ -1,0 +1,22 @@
+--- a/net/minecraft/network/PacketProcessor.java
++++ b/net/minecraft/network/PacketProcessor.java
+@@ -36,10 +_,18 @@
+             return false;
+         }
+ 
+-        final PacketProcessor.ListenerAndPacket<?> task = this.packetsToBeHandled.poll();
++        PacketProcessor.ListenerAndPacket<?> task = this.packetsToBeHandled.poll(); // Canvas - take moves a slow region is behind with together
+         if (task == null) {
+             return false;
+         }
++
++        // Canvas start - take moves a slow region is behind with together
++        if (task.packet() instanceof net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
++            && task.listener() instanceof final net.minecraft.server.network.ServerGamePacketListenerImpl listener
++            && !this.packetsToBeHandled.isEmpty()) {
++            task = listener.canvas$catchUp(task, this.packetsToBeHandled);
++        }
++        // Canvas end - take moves a slow region is behind with together
+ 
+         task.handle();
+         return true;

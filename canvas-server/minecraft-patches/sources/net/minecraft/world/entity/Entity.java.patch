@@ -1072,7 +1072,7 @@
          boolean inAnyFluid = this.fluidInteraction.update(this, !this.isPushedByFluid());
          if (!this.firstTick) {
              this.fluidInteraction.forEnteredFluids(this::onEnterFluid);
-@@ -2325,10 +_,124 @@
+@@ -2325,10 +_,175 @@
              this.fluidInteraction.applyCurrentsTo(this);
          }
          if (!isInLava()) this.lastLavaContact = null; // Paper - update last laval contact field
@@ -1193,6 +1193,57 @@
 +            && ((this.canvas$openness & io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED) != 0 || !(this instanceof LivingEntity mob && mob.canvas$mayStandOnFluids()));
 +    }
 +    // Canvas end - optimize entities in open space
++
++    // Canvas start - take moves a slow region is behind with together
++    // nothing is in the way of any way through the box, and no block does anything to who takes it
++    public final boolean canvas$isFreeToCross(final AABB box) {
++        if (this.stuckSpeedMultiplier.lengthSqr() > 1.0E-7) {
++            return false;
++        }
++        final AABB inside = box.deflate(1.0E-5F);
++        final boolean open = this.canvas$isOpenToMove(
++            Mth.floor(inside.minX), Mth.floor(inside.minY), Mth.floor(inside.minZ), Mth.floor(inside.maxX), Mth.floor(inside.maxY), Mth.floor(inside.maxZ)
++        );
++        if (!open || (this.canvas$openness & io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED) == 0) {
++            final double halfWidth = this.dimensions.width() / 2.0F;
++            if (!this.canvas$insideEffectFree(List.of(new Entity.Movement(
++                new Vec3(box.minX + halfWidth, box.minY, box.minZ + halfWidth), new Vec3(box.maxX - halfWidth, box.minY, box.maxZ - halfWidth)
++            )))) {
++                return false;
++            }
++        }
++        final int checkOnly = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_ONLY;
++        final net.minecraft.world.level.border.WorldBorder border = this.level.getWorldBorder();
++        if (open
++            ? ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.isCollidingWithBorder(border, inside)
++            : ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getCollisionsForBlocksOrWorldBorder(
++                this.level, this, inside, null, null, checkOnly | ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_BORDER, null
++            )) {
++            return false;
++        }
++        if (this.onGround && this.canvas$stepsOnEffect(inside)) {
++            return false;
++        }
++        return !this.moonrise$isHardColliding() && this.level.moonrise$getEntityLookup().canvas$hardColliding.noneAround(box)
++            || !ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions(this.level, this, inside, null, checkOnly, null);
++    }
++
++    // some blocks do something to who walks over them
++    private boolean canvas$stepsOnEffect(final AABB box) {
++        final int y = Mth.floor(this.position.y - 0.2F);
++        final int maxX = Mth.floor(box.maxX);
++        final int maxZ = Mth.floor(box.maxZ);
++        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int z = Mth.floor(box.minZ); z <= maxZ; ++z) {
++            for (int x = Mth.floor(box.minX); x <= maxX; ++x) {
++                if (io.canvasmc.canvas.world.block.StepEffects.mayHave(this.level.getBlockState(pos.set(x, y, z)).getBlock())) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++    // Canvas end - take moves a slow region is behind with together
 +
      protected void onEnterFluid(final Holder<Fluid> fluid) {
          if (fluid.is(FluidIds.WATER)) {
