@@ -6,7 +6,7 @@
      private List<LivingEntity> getNearestVillagerBabies(final LivingEntity myBody) {
 -        return ImmutableList.copyOf(this.getVisibleEntities(myBody).findAll(this::isVillagerBaby));
 +        // Leaf start - optimize baby villager sensor
-+        NearestVisibleLivingEntities visibleEntities = this.getVisibleEntities(myBody);
++        NearestVisibleLivingEntities visibleEntities = this.getVisibleEntities(myBody).canvas$ofType(EntityTypes.VILLAGER); // Canvas - only ask those who can matter
 +        ImmutableList.Builder<LivingEntity> babies = ImmutableList.builder();
 +
 +        // Inline and use single loop - copy from NearestVisibleLivingEntities#findAll and isVillagerBaby

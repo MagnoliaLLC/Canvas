@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/entity/ai/goal/AvoidEntityGoal.java
++++ b/net/minecraft/world/entity/ai/goal/AvoidEntityGoal.java
+@@ -69,12 +_,15 @@
+     public boolean canUse() {
+         this.toAvoid = getServerLevel(this.mob)
+             .getNearestEntity(
+-                this.mob.level().getEntitiesOfClass(this.avoidClass, this.mob.getBoundingBox().inflate(this.maxDist, 3.0, this.maxDist), entity -> true),
++                // Canvas start - only ask those who can matter
++                this.avoidClass,
+                 this.avoidEntityTargeting,
+                 this.mob,
+                 this.mob.getX(),
+                 this.mob.getY(),
+-                this.mob.getZ()
++                this.mob.getZ(),
++                this.mob.getBoundingBox().inflate(this.maxDist, 3.0, this.maxDist)
++                // Canvas end - only ask those who can matter
+             );
+         if (this.toAvoid == null) {
+             return false;

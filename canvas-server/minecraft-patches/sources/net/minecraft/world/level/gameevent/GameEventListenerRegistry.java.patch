@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/gameevent/GameEventListenerRegistry.java
++++ b/net/minecraft/world/level/gameevent/GameEventListenerRegistry.java
+@@ -28,6 +_,12 @@
+ 
+     boolean isEmpty();
+ 
++    // Canvas start - turn away events nobody waits for
++    default boolean canvas$listensTo(final Holder<GameEvent> event) {
++        return true;
++    }
++    // Canvas end - turn away events nobody waits for
++
+     void register(GameEventListener listener);
+ 
+     void unregister(GameEventListener listener);

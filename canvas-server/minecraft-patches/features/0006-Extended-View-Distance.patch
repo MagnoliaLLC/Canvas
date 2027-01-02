@@ -1801,10 +1801,10 @@ index 9a59f533df0020257254101067c6165b3c7c779c..4cf3c8c1cb76d7fb5996bf5de4c07bdc
          public boolean ignitedByLava() {
              return this.ignitedByLava;
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index 62310a73cc91ec82490fe2fb39261e687e4b914b..53aeadf1a8f1a48ab579ff2a4c5ea268f55dee7e 100644
+index 62310a73cc91ec82490fe2fb39261e687e4b914b..2c9b256c8d67caec6b6544311cc362404c172017 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
-@@ -67,6 +67,49 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -67,6 +67,53 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
          return this.canvas$randomTickSchedule == schedule && (this.canvas$sectionIndex & 0xFF) == sectionIndex;
      }
      // Canvas end - optimize random tick
@@ -1840,6 +1840,10 @@ index 62310a73cc91ec82490fe2fb39261e687e4b914b..53aeadf1a8f1a48ab579ff2a4c5ea268
 +        this.canvas$moves = shapes == null ? this.canvas$moves + 1 : 0;
 +        return shapes;
 +    }
++
++    public io.canvasmc.canvas.world.chunk.@org.jspecify.annotations.Nullable SectionShapes canvas$shapesIfTold() {
++        return io.canvasmc.canvas.world.chunk.SectionShapes.ifTold(this.canvas$shapes, this.states);
++    }
 +    // Canvas end - optimize collisions - tell the shapes of blocks without reading them
 +    // Canvas start - extended view distance
 +    public final void canvas$emptiedPlainBlocks(final int count) {
@@ -1854,7 +1858,7 @@ index 62310a73cc91ec82490fe2fb39261e687e4b914b..53aeadf1a8f1a48ab579ff2a4c5ea268
  
      @Override
      public final boolean moonrise$hasSpecialCollidingBlocks() {
-@@ -89,8 +132,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+@@ -89,8 +136,20 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
      }
  
      public LevelChunkSection(final PalettedContainer<BlockState> states, final PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write

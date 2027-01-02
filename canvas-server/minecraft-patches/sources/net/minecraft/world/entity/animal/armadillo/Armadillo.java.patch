@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/entity/animal/armadillo/Armadillo.java
++++ b/net/minecraft/world/entity/animal/armadillo/Armadillo.java
+@@ -242,6 +_,19 @@
+             );
+     }
+ 
++    // Canvas start - only ask those who can matter
++    // everyone else is only scary for having hurt it
++    public final boolean canvas$isScaredByAny(final java.util.List<LivingEntity> nearby) {
++        final LivingEntity attacker = this.getLastHurtByMob();
++        return attacker != null && nearby.contains(attacker) && this.isScaredBy(attacker)
++            || io.canvasmc.canvas.world.entities.Neighbors.nearest(nearby, this::canvas$mayScare, this::isScaredBy) != null;
++    }
++
++    private boolean canvas$mayScare(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return kind.is(EntityTypeTags.UNDEAD) || kind.isA(Player.class) || this.getClass() != Armadillo.class;
++    }
++    // Canvas end - only ask those who can matter
++
+     @Override
+     protected void addAdditionalSaveData(final ValueOutput output) {
+         super.addAdditionalSaveData(output);

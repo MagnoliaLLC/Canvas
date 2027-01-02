@@ -1,0 +1,12 @@
+--- a/net/minecraft/world/entity/ai/sensing/PiglinBruteSpecificSensor.java
++++ b/net/minecraft/world/entity/ai/sensing/PiglinBruteSpecificSensor.java
+@@ -28,7 +_,8 @@
+         Brain<?> brain = body.getBrain();
+         NearestVisibleLivingEntities visibleLivingEntities = brain.getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)
+             .orElse(NearestVisibleLivingEntities.empty());
+-        Optional<Mob> nemesis = visibleLivingEntities.findClosest(entity -> entity instanceof WitherSkeleton || entity instanceof WitherBoss)
++        Optional<Mob> nemesis = visibleLivingEntities.canvas$ofKinds(kind -> kind.isA(WitherSkeleton.class) || kind.isA(WitherBoss.class)) // Canvas - only ask those who can matter
++            .findClosest(entity -> entity instanceof WitherSkeleton || entity instanceof WitherBoss)
+             .map(Mob.class::cast);
+         List<AbstractPiglin> adultPiglins = PiglinAi.findNearbyAdultPiglins(brain);
+         brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_NEMESIS, nemesis);

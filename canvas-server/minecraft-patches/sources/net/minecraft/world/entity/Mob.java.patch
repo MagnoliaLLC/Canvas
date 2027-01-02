@@ -1,10 +1,13 @@
 --- a/net/minecraft/world/entity/Mob.java
 +++ b/net/minecraft/world/entity/Mob.java
-@@ -246,6 +_,21 @@
+@@ -246,6 +_,24 @@
          return this.getControlledVehicle() instanceof Mob riding ? riding.getNavigation() : this.navigation;
      }
  
 +    // Canvas start - optimize navigation updates
++    public io.canvasmc.canvas.world.entities.@Nullable PathFollowers canvas$followers;
++    public int canvas$followerSpot;
++
 +    // whoever rides something may at any time answer with the path of its vehicle
 +    public boolean canvas$mayFollowPath() {
 +        return this.isPassenger() || this.navigation.getPath() != null;

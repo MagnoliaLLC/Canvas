@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/EntityEquipment.java
 +++ b/net/minecraft/world/entity/EntityEquipment.java
-@@ -22,18 +_,93 @@
+@@ -22,18 +_,116 @@
  
      private EntityEquipment(final EnumMap<EquipmentSlot, ItemStack> items) {
          this.items = items;
@@ -45,6 +45,29 @@
 +        }
 +        return this.canvas$mayTickEnchantments;
 +    }
++
++    // Canvas start - remember if anything worn changes how well its wearer is seen
++    private int canvas$hidesVersion = -1;
++    private boolean canvas$mayHide;
++
++    public boolean canvas$mayHide() {
++        if (this.canvas$bare) {
++            return false;
++        }
++        final int version = this.canvas$version();
++        if (this.canvas$hidesVersion != version) {
++            this.canvas$hidesVersion = version;
++            this.canvas$mayHide = false;
++            for (final ItemStack item : this.items.values()) {
++                if (item.has(net.minecraft.core.component.DataComponents.MOB_VISIBILITY)) {
++                    this.canvas$mayHide = true;
++                    break;
++                }
++            }
++        }
++        return this.canvas$mayHide;
++    }
++    // Canvas end - remember if anything worn changes how well its wearer is seen
 +
 +    private void canvas$claim(final ItemStack item) {
 +        io.canvasmc.canvas.world.inventory.StackHolders.claim(item, this.canvas$changes);

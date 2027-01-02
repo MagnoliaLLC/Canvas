@@ -7,7 +7,7 @@
 -            boolean golemPresent = livingEntitiesMemory.get().stream().anyMatch(entity -> entity.is(EntityTypes.IRON_GOLEM));
 +            // Canvas start - remove streams
 +            boolean golemPresent = false;
-+            for (final LivingEntity living : livingEntitiesMemory.get()) {
++            for (final LivingEntity living : io.canvasmc.canvas.world.entities.Neighbors.ofKinds(livingEntitiesMemory.get(), kind -> kind.is(EntityTypes.IRON_GOLEM))) { // Canvas - only ask those who can matter
 +                if (living.is(EntityTypes.IRON_GOLEM)) {
 +                    golemPresent = true;
 +                    break;

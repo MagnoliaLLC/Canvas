@@ -1,0 +1,50 @@
+--- a/net/minecraft/world/level/pathfinder/Path.java
++++ b/net/minecraft/world/level/pathfinder/Path.java
+@@ -51,6 +_,25 @@
+         this.reached = reached;
+     }
+ 
++    // Canvas start - optimize navigation updates
++    private net.minecraft.world.entity.@Nullable Mob canvas$follower;
++
++    // the mob to tell when this reaches further than it did, unless another one is told already
++    public boolean canvas$tell(final net.minecraft.world.entity.Mob mob) {
++        if (this.canvas$follower != null && this.canvas$follower != mob && this.canvas$follower.canvas$pathPlaced) {
++            return false;
++        }
++        this.canvas$follower = mob;
++        return true;
++    }
++
++    private void canvas$changed() {
++        if (this.canvas$follower != null && this.canvas$follower.canvas$pathPlaced) {
++            this.canvas$follower.canvas$followers.loosen(this.canvas$follower);
++        }
++    }
++    // Canvas end - optimize navigation updates
++
+     public void advance() {
+         this.nextNodeIndex++;
+     }
+@@ -73,11 +_,13 @@
+ 
+     public void truncateNodes(final int index) {
+         if (this.nodes.size() > index) {
++            this.canvas$changed(); // Canvas - optimize navigation updates
+             this.nodes.subList(index, this.nodes.size()).clear();
+         }
+     }
+ 
+     public void replaceNode(final int index, final Node replaceWith) {
++        this.canvas$changed(); // Canvas - optimize navigation updates
+         this.nodes.set(index, replaceWith);
+     }
+ 
+@@ -90,6 +_,7 @@
+     }
+ 
+     public void setNextNodeIndex(final int nextNodeIndex) {
++        if (nextNodeIndex < this.nextNodeIndex) this.canvas$changed(); // Canvas - optimize navigation updates
+         this.nextNodeIndex = nextNodeIndex;
+     }
+ 

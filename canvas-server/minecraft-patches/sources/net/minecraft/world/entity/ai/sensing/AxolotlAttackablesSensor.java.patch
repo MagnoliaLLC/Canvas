@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/entity/ai/sensing/AxolotlAttackablesSensor.java
++++ b/net/minecraft/world/entity/ai/sensing/AxolotlAttackablesSensor.java
+@@ -18,6 +_,13 @@
+             && Sensor.isEntityAttackable(level, body, mob);
+     }
+ 
++    // Canvas start - only ask those who can matter
++    @Override
++    protected boolean canvas$mayMatch(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return kind.is(EntityTypeTags.AXOLOTL_ALWAYS_HOSTILES) || kind.is(EntityTypeTags.AXOLOTL_HUNT_TARGETS);
++    }
++    // Canvas end - only ask those who can matter
++
+     private boolean isHuntTarget(final LivingEntity body, final LivingEntity mob) {
+         return !body.getBrain().hasMemoryValue(MemoryModuleType.HAS_HUNTING_COOLDOWN) && mob.is(EntityTypeTags.AXOLOTL_HUNT_TARGETS);
+     }

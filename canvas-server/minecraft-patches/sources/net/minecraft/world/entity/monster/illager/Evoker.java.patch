@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/entity/monster/illager/Evoker.java
++++ b/net/minecraft/world/entity/monster/illager/Evoker.java
+@@ -234,10 +_,15 @@
+                 return false;
+             }
+ 
+-            int vexes = getServerLevel(Evoker.this.level())
+-                .getNearbyEntities(Vex.class, this.vexCountTargeting, Evoker.this, Evoker.this.getBoundingBox().inflate(16.0))
+-                .size();
+-            return Evoker.this.random.nextInt(8) + 1 > vexes;
++            // Canvas start - only ask those who can matter
++            // eight are too many whatever it draws
++            final ServerLevel level = getServerLevel(Evoker.this.level());
++            final List<Vex> vexes = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++            level.moonrise$getEntityLookup().getEntities(
++                Vex.class, null, Evoker.this.getBoundingBox().inflate(16.0), vexes, vex -> this.vexCountTargeting.test(level, Evoker.this, vex), 8
++            );
++            return Evoker.this.random.nextInt(8) + 1 > vexes.size();
++            // Canvas end - only ask those who can matter
+         }
+ 
+         @Override

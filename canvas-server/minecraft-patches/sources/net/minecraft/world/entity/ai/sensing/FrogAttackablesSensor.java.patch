@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/entity/ai/sensing/FrogAttackablesSensor.java
++++ b/net/minecraft/world/entity/ai/sensing/FrogAttackablesSensor.java
+@@ -15,8 +_,15 @@
+ 
+     @Override
+     protected boolean isMatchingEntity(final ServerLevel level, final LivingEntity body, final LivingEntity mob) {
+-        return Sensor.isEntityAttackable(level, body, mob) && Frog.canEat(mob) && !this.isUnreachableAttackTarget(body, mob) && mob.closerThan(body, 10.0);
+-    }
++        return Frog.canEat(mob) && !this.isUnreachableAttackTarget(body, mob) && mob.closerThan(body, 10.0) && Sensor.isEntityAttackable(level, body, mob); // Canvas - only ask those who can matter
++    }
++
++    // Canvas start - only ask those who can matter
++    @Override
++    protected boolean canvas$mayMatch(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return kind.is(net.minecraft.tags.EntityTypeTags.FROG_FOOD);
++    }
++    // Canvas end - only ask those who can matter
+ 
+     private boolean isUnreachableAttackTarget(final LivingEntity body, final LivingEntity mob) {
+         List<UUID> unreachableAttackTargets = body.getBrain().getMemory(MemoryModuleType.UNREACHABLE_TONGUE_TARGETS).orElseGet(ArrayList::new);

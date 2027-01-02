@@ -1,0 +1,40 @@
+--- a/net/minecraft/world/entity/ai/goal/target/NearestAttackableTargetGoal.java
++++ b/net/minecraft/world/entity/ai/goal/target/NearestAttackableTargetGoal.java
+@@ -17,6 +_,15 @@
+     protected final int randomInterval;
+     protected @Nullable LivingEntity target;
+     protected final TargetingConditions targetConditions;
++    // Canvas start - only ask those who can matter
++    private java.util.function.Predicate<io.canvasmc.canvas.world.entities.EntityKind> canvas$kinds = kind -> true;
++
++    // the selector may fail everyone who isn't of these
++    public final NearestAttackableTargetGoal<T> canvas$ofKinds(final java.util.function.Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds) {
++        this.canvas$kinds = kinds;
++        return this;
++    }
++    // Canvas end - only ask those who can matter
+ 
+     public NearestAttackableTargetGoal(final Mob mob, final Class<T> targetType, final boolean mustSee) {
+         this(mob, targetType, 10, mustSee, false, null);
+@@ -62,14 +_,18 @@
+     protected void findTarget() {
+         ServerLevel level = getServerLevel(this.mob);
+         if (this.targetType != Player.class && this.targetType != ServerPlayer.class) {
+-            this.target = level.getNearestEntity(
+-                this.mob.level().getEntitiesOfClass(this.targetType, this.getTargetSearchArea(this.getFollowDistance()), entity -> true),
++            // Canvas start - only ask those who can matter
++            this.target = level.canvas$getNearestEntity(
++                this.targetType,
++                this.canvas$kinds,
+                 this.getTargetConditions(),
+                 this.mob,
+                 this.mob.getX(),
+                 this.mob.getEyeY(),
+-                this.mob.getZ()
++                this.mob.getZ(),
++                this.getTargetSearchArea(this.getFollowDistance())
+             );
++            // Canvas end - only ask those who can matter
+         } else {
+             this.target = level.getNearestPlayer(this.getTargetConditions(), this.mob, this.mob.getX(), this.mob.getEyeY(), this.mob.getZ());
+         }

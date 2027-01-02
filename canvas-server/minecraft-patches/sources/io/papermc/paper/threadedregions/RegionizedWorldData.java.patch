@@ -8,6 +8,25 @@
  import java.util.ArrayList;
  import java.util.Arrays;
  import java.util.Collection;
+@@ -126,6 +_,7 @@
+                 canvas$countForSpawning(player, from, into); // Canvas - keep players counted for spawning across regions
+             }
+             canvas$changeRegion(from); // Canvas - optimize waypoints
++            into.canvas$renewPoiStamp(); // Canvas - remember the kinds around
+             into.pathTypesByPosCache.canvas$clear(); // Canvas - optimize pathfinding - blocks of the other region changed without it
+             for (final Entity entity : from.allEntities) {
+                 into.allEntities.add(entity);
+@@ -148,9 +_,7 @@
+                 into.navigatingMobs.add(iterator.next());
+             }
+             // Canvas start - optimize navigation updates
+-            for (final Mob mob : from.canvas$pathFollowers) {
+-                into.canvas$pathFollowers.add(mob);
+-            }
++            from.canvas$pathFollowers.addAllTo(into.canvas$pathFollowers);
+             // Canvas end - optimize navigation updates
+             for (final Entity trackerEntity : from.trackerEntities) {
+                 into.trackerEntities.add(trackerEntity);
 @@ -173,7 +_,13 @@
              }
              for (final TickingBlockEntity tileEntityWrapped : from.blockEntityTickers) {
@@ -205,6 +224,52 @@
      }
  
      public NearbyPlayers getNearbyPlayers() {
+@@ -866,28 +_,30 @@
+ 
+     // Canvas start - optimize navigation updates
+     // every navigating mob that may follow a path, and some that no longer do
+-    private final ReferenceList<Mob> canvas$pathFollowers = new ReferenceList<>(new Mob[0]);
++    private final io.canvasmc.canvas.world.entities.PathFollowers canvas$pathFollowers = new io.canvasmc.canvas.world.entities.PathFollowers();
+ 
+     public void canvas$addPathFollower(final Mob mob) {
+-        if (this.navigatingMobs.contains(mob)) {
++        if (this.canvas$pathFollowers.contains(mob) || this.navigatingMobs.contains(mob)) {
+             this.canvas$pathFollowers.add(mob);
+         }
+     }
++
++    // Canvas start - remember the kinds around
++    private static final java.util.concurrent.atomic.AtomicLong canvas$LAST_POI_STAMP = new java.util.concurrent.atomic.AtomicLong();
++
++    private long canvas$poiStamp = canvas$LAST_POI_STAMP.incrementAndGet(); // no other region has the same, nor had it
++
++    public long canvas$poiStamp() {
++        return this.canvas$poiStamp;
++    }
++
++    public void canvas$renewPoiStamp() {
++        this.canvas$poiStamp = canvas$LAST_POI_STAMP.incrementAndGet();
++    }
++    // Canvas end - remember the kinds around
+ 
+     public void canvas$findPathsNear(final BlockPos pos, final List<net.minecraft.world.entity.ai.navigation.PathNavigation> found) {
+-        // backwards, as the last one takes the place of a removed one
+-        for (int index = this.canvas$pathFollowers.size() - 1; index >= 0; --index) {
+-            final Mob mob = this.canvas$pathFollowers.getUnchecked(index);
+-            if (!mob.canvas$mayFollowPath()) {
+-                this.canvas$pathFollowers.remove(mob);
+-                continue;
+-            }
+-
+-            final net.minecraft.world.entity.ai.navigation.PathNavigation navigation = mob.getNavigation();
+-            if (navigation.shouldRecomputePath(pos)) {
+-                found.add(navigation);
+-            }
+-        }
++        this.canvas$pathFollowers.findNear(pos, found);
+     }
+     // Canvas end - optimize navigation updates
+ 
 @@ -951,20 +_,26 @@
      public void addBlockEntityTicker(final @NonNull TickingBlockEntity ticker) {
          TickThread.ensureTickThread(this.world, ticker.getPos(), "Tile entity must be owned by current region");

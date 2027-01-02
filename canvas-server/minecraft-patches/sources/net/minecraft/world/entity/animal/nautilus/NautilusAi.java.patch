@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/entity/animal/nautilus/NautilusAi.java
++++ b/net/minecraft/world/entity/animal/nautilus/NautilusAi.java
+@@ -131,6 +_,7 @@
+                 : body.getBrain()
+                     .getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)
+                     .orElse(NearestVisibleLivingEntities.empty())
++                    .canvas$ofKinds(kind -> kind.is(EntityTypeTags.NAUTILUS_HOSTILES)) // Canvas - only ask those who can matter
+                     .findClosest(NautilusAi::isHostileTarget);
+         } else {
+             return Optional.empty();

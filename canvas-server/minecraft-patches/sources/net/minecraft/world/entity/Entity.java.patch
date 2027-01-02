@@ -1,21 +1,22 @@
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -334,6 +_,37 @@
+@@ -334,6 +_,50 @@
      public float yRotO;
      public float xRotO;
      private AABB bb = INITIAL_AABB;
 +    // Canvas start - keep entity boxes together
 +    private io.canvasmc.canvas.world.entities.@Nullable EntityBoxes canvas$boxes; // of the chunk this is in, null while it is in none
 +    private int canvas$place;
++    public boolean canvas$pathPlaced; // whether changed blocks find this by its chunks, see PathFollowers
 +    private int canvas$cells = io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE; // where this is counted as something to push
 +
-+    public final void canvas$setBoxes(final io.canvasmc.canvas.world.entities.@Nullable EntityBoxes boxes) {
++    public final void canvas$setBoxes(final io.canvasmc.canvas.world.entities.@Nullable EntityBoxes boxes, final int section) {
 +        if (this.canvas$cells != io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE) {
 +            this.canvas$boxes.cells().count(this.canvas$cells, -1);
 +            this.canvas$cells = io.canvasmc.canvas.world.entities.CrowdedCells.NOWHERE;
 +        }
 +        this.canvas$boxes = boxes;
-+        this.canvas$place = boxes == null ? 0 : boxes.add(this.bb);
++        this.canvas$place = boxes == null ? 0 : boxes.add(this, section, this.bb, this.position, this.canvas$kind, this.canvas$life());
 +        if (boxes != null && MAY_BE_PUSHED.get(this.getClass())) {
 +            this.canvas$cells = io.canvasmc.canvas.world.entities.CrowdedCells.of(this.bb);
 +            boxes.cells().count(this.canvas$cells, 1);
@@ -33,6 +34,18 @@
 +
 +    public final int canvas$getPlace() {
 +        return this.canvas$place;
++    }
++
++    public final io.canvasmc.canvas.world.entities.EntityKind canvas$kind;
++
++    protected byte canvas$life() {
++        return io.canvasmc.canvas.world.entities.EntityBoxes.UNTOLD;
++    }
++
++    protected final void canvas$tellLife() {
++        if (this.canvas$boxes != null) {
++            this.canvas$boxes.setLife(this.canvas$place, this.canvas$life());
++        }
 +    }
 +    // Canvas end - keep entity boxes together
      public boolean onGround;
@@ -82,6 +95,14 @@
      @Override
      public final net.minecraft.server.level.FullChunkStatus moonrise$getChunkStatus() {
          return this.chunkStatus;
+@@ -623,6 +_,7 @@
+ 
+     public Entity(final EntityType<?> type, final Level level) {
+         this.type = type;
++        this.canvas$kind = io.canvasmc.canvas.world.entities.EntityKind.of(this.getClass(), type); // Canvas - keep entity boxes together
+         this.level = level;
+         this.id = level.getNextEntityId();
+         this.dimensions = type.getDimensions();
 @@ -851,7 +_,7 @@
      }
  
@@ -516,7 +537,7 @@
      protected float nextStep() {
          return (int)this.moveDist + 1;
      }
-@@ -1898,8 +_,184 @@
+@@ -1898,8 +_,186 @@
          return SoundEvents.GENERIC_SPLASH;
      }
  
@@ -616,12 +637,14 @@
 +        final int x1 = Mth.floor(maxX + margin);
 +        final int y1 = Mth.floor(maxY + margin);
 +        final int z1 = Mth.floor(maxZ + margin);
-+        if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) {
-+            return false;
-+        }
 +        final boolean airOnly = OVERRIDES_ON_INSIDE_BLOCK.get(this.getClass());
 +        // Canvas start - optimize entities in open space
-+        if (this.canvas$isKnownOpen(airOnly ? io.canvasmc.canvas.world.chunk.OpenSpace.EMPTY : io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED, x0, y0, z0, x1, y1, z1)) {
++        final int openness = airOnly ? io.canvasmc.canvas.world.chunk.OpenSpace.EMPTY : io.canvasmc.canvas.world.chunk.OpenSpace.UNAFFECTED;
++        if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) {
++            // too many blocks to read one by one
++            return this.canvas$isOpen(openness, x0, y0, z0, x1, y1, z1);
++        }
++        if (this.canvas$isKnownOpen(openness, x0, y0, z0, x1, y1, z1)) {
 +            return true;
 +        }
 +        // Canvas end - optimize entities in open space
@@ -1332,6 +1355,19 @@
              org.bukkit.util.Vector delta = new org.bukkit.util.Vector(xa, ya, za);
              if (pushingEntity != null) {
                  io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent event = new io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent(this.getBukkitEntity(), io.papermc.paper.event.entity.EntityKnockbackEvent.Cause.PUSH, pushingEntity.getBukkitEntity(), delta);
+@@ -2729,6 +_,12 @@
+     public boolean canCollideWithBukkit(Entity entity) {
+         return this.isPushable();
+     }
++
++    // Canvas start - ask the pusher once
++    public boolean canvas$collidesWith(final Entity entity) {
++        return true;
++    }
++    // Canvas end - ask the pusher once
+     // CraftBukkit end
+ 
+     public void awardKillScore(final Entity victim, final DamageSource killingBlow) {
 @@ -3541,6 +_,11 @@
  
              this.setPose(Pose.STANDING);
@@ -1638,6 +1674,22 @@
          }
          // Paper end - Block invalid positions and bounding box
      }
+@@ -7122,6 +_,7 @@
+         this.preRemove(reason); // Folia - region threading
+         if (this.removalReason == null) {
+             this.removalReason = reason;
++            this.canvas$tellLife(); // Canvas - keep entity boxes together
+             this.removeEventCause = cause; // Paper
+         }
+ 
+@@ -7142,6 +_,7 @@
+ 
+     public void unsetRemoved() {
+         this.removalReason = null;
++        this.canvas$tellLife(); // Canvas - keep entity boxes together
+         // Paper start
+         this.removeEventCause = null;
+         this.pluginRemoved = false;
 @@ -7199,6 +_,13 @@
  
      public void setLevel(final Level level) {

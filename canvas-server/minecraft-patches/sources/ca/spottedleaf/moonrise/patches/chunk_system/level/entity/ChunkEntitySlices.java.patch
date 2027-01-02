@@ -53,7 +53,7 @@
 +        if (this.canvas$boxes == null) {
 +            this.canvas$boxes = new io.canvasmc.canvas.world.entities.EntityBoxes(this.world.canvas$crowdedCells, this.chunkX, this.chunkZ);
 +        }
-+        entity.canvas$setBoxes(this.canvas$boxes);
++        entity.canvas$setBoxes(this.canvas$boxes, chunkSection - this.minSection);
 +        // Canvas end - keep entity boxes together
 +        // Canvas start - optimize entity activation
 +        if (!entity.defaultActivationState) {
@@ -95,7 +95,7 @@
          final int sectionIndex = chunkSection - this.minSection;
  
          this.allEntities.removeEntity(entity, sectionIndex);
-@@ -315,9 +_,49 @@
+@@ -315,15 +_,86 @@
  
          final EntityCollectionBySection byType = this.entitiesByType.get(entity.getType());
          byType.removeEntity(entity, sectionIndex);
@@ -109,7 +109,7 @@
 +        this.canvas$countHardColliding(this.hardCollidingEntities.count);
 +        if (entity.canvas$getBoxes() == this.canvas$boxes) {
 +            this.canvas$boxes.remove(entity.canvas$getPlace());
-+            entity.canvas$setBoxes(null);
++            entity.canvas$setBoxes(null, 0);
 +        }
 +        // Canvas end - keep entity boxes together
  
@@ -123,6 +123,24 @@
 +    private void canvas$countHardColliding(final int count) {
 +        this.world.moonrise$getEntityLookup().canvas$hardColliding.count(this.chunkX, this.chunkZ, count - this.canvas$hardColliding);
 +        this.canvas$hardColliding = count;
++    }
++
++    private long[] canvas$find(final AABB box, final long columns) {
++        final int lastSection = this.maxSection - this.minSection;
++        return this.canvas$boxes.find(
++            box, columns,
++            Math.clamp((Mth.floor(box.minY - 4.0) >> 4) - this.minSection, 0, lastSection), Math.clamp((Mth.floor(box.maxY) >> 4) - this.minSection, 0, lastSection)
++        );
++    }
++
++    // the same, but only the first few are read, from the boxes
++    private int canvas$findFirst(final AABB box, final long columns, final int limit) {
++        final int lastSection = this.maxSection - this.minSection;
++        return this.canvas$boxes.findFirst(
++            box, columns,
++            Math.clamp((Mth.floor(box.minY - 4.0) >> 4) - this.minSection, 0, lastSection), Math.clamp((Mth.floor(box.maxY) >> 4) - this.minSection, 0, lastSection),
++            limit
++        );
 +    }
 +
 +    public boolean canvas$hasHardColliding() {
@@ -145,7 +163,26 @@
  
      public void getHardCollidingEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
          this.hardCollidingEntities.getEntities(except, box, into, predicate);
-@@ -376,27 +_,63 @@
+     }
+ 
+     public void getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
++        // Canvas start - index entities by column
++        final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.canvas$boxes;
++        final long columns = boxes == null ? 0L : boxes.columnsOf(box);
++        if (boxes != null && boxes.isIndexed(columns)) {
++            for (final long found : this.canvas$find(box, columns)) {
++                final Entity entity = boxes.get(found);
++                if (entity != null && entity != except && (predicate == null || predicate.test(entity))) {
++                    into.add(entity);
++                }
++            }
++            return;
++        }
++        // Canvas end - index entities by column
+         this.allEntities.getEntities(except, box, into, predicate);
+     }
+ 
+@@ -376,27 +_,84 @@
          return ret;
      }
  
@@ -223,6 +260,27 @@
 +        return this.allEntities.canvas$getPushableEntities(except, box, into, maxCramming, maxCollisions);
 +    }
 +    // Canvas end - optimize pushing
++
++    // Canvas start - share what is known about entities
++    void canvas$addNeighbors(final int classIndex, final net.minecraft.world.entity.LivingEntity body, final AABB box,
++                             final io.canvasmc.canvas.world.entities.Neighbors into) {
++        this.canvas$byClass(classIndex, net.minecraft.world.entity.LivingEntity.class).canvas$addNeighbors(body, box, into);
++    }
++
++    void canvas$look(final int classIndex, final Class<? extends Entity> clazz, final io.canvasmc.canvas.world.entities.NearestSearch<?> search) {
++        if (this.canvas$boxes != null && this.canvas$boxes.holds(search.wanted())) {
++            this.canvas$byClass(classIndex, clazz).canvas$look(search);
++        }
++    }
++
++    <T extends Entity> void canvas$getEntitiesOfKinds(final int classIndex, final Class<T> clazz,
++                                                      final Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds,
++                                                      final AABB box, final List<? super T> into, final Predicate<? super T> predicate) {
++        if (this.canvas$boxes != null && this.canvas$boxes.holds(kinds)) {
++            this.canvas$byClass(classIndex, clazz).canvas$getEntitiesOfKinds(kinds, box, (List)into, (Predicate)predicate);
++        }
++    }
++    // Canvas end - share what is known about entities
  
      private static final class BasicEntityList<E extends Entity> {
  
@@ -304,7 +362,7 @@
                  this.entitiesBySection[sectionIndex] = list = new BasicEntityList<>();
              }
  
-@@ -517,6 +_,142 @@
+@@ -517,6 +_,247 @@
              }
          }
  
@@ -390,6 +448,46 @@
 +                }
 +            }
 +
++            // Canvas start - index entities by column
++            final io.canvasmc.canvas.world.entities.EntityBoxes indexed = this.slices.canvas$boxes;
++            final long touched = indexed.columnsOf(box);
++            if (indexed.isIndexed(touched)) {
++                // a crowd touches far more than are pushed, and the one who pushes touches itself
++                final int limit = Math.clamp(Math.max(maxCollisions, maxCramming), 0, 63) + 1;
++                int touching = this.slices.canvas$findFirst(box, touched, limit);
++                long[] everyone = null;
++                Predicate<Entity> pushable = null;
++                for (int index = 0; index < touching; ++index) {
++                    if (index == limit) {
++                        everyone = this.slices.canvas$find(box, touched); // some of the first can't be pushed
++                        touching = everyone.length;
++                        if (touching == limit) {
++                            break;
++                        }
++                    }
++                    final Entity entity = indexed.get(everyone == null ? indexed.first(index) : everyone[index]);
++                    if (entity == null || entity == except) {
++                        continue;
++                    }
++                    if (pushable == null) {
++                        pushable = net.minecraft.world.entity.EntitySelector.pushableBy(except);
++                    }
++                    if (!pushable.test(entity)) {
++                        continue;
++                    }
++
++                    into.add(entity);
++                    if (!entity.isPassenger()) {
++                        ++nonPassengers;
++                    }
++                    if (into.size() >= maxCollisions && nonPassengers >= maxCramming) {
++                        return true;
++                    }
++                }
++                return false;
++            }
++            // Canvas end - index entities by column
++
 +            final int minSection = this.slices.minSection;
 +            final int maxSection = this.slices.maxSection;
 +
@@ -443,6 +541,71 @@
 +            return false;
 +        }
 +        // Canvas end - optimize pushing
++
++        // Canvas start - share what is known about entities
++        void canvas$addNeighbors(final net.minecraft.world.entity.LivingEntity body, final AABB box, final io.canvasmc.canvas.world.entities.Neighbors into) {
++            if (this.count == 0) {
++                return;
++            }
++
++            final int minSection = this.slices.minSection;
++            final int max = Math.clamp(Mth.floor(box.maxY) >> 4, minSection, this.slices.maxSection);
++            for (int section = Math.clamp(Mth.floor(box.minY - 4.0) >> 4, minSection, this.slices.maxSection); section <= max; ++section) {
++                final BasicEntityList<Entity> list = this.entitiesBySection[section - minSection];
++                if (list != null) {
++                    into.addAll(body, box, list.storage, list.canvas$places, list.size(), this.slices.canvas$boxes);
++                }
++            }
++        }
++
++        void canvas$look(final io.canvasmc.canvas.world.entities.NearestSearch<?> search) {
++            if (this.count == 0) {
++                return;
++            }
++
++            final int minSection = this.slices.minSection;
++            final int max = Math.clamp(Mth.floor(search.box().maxY) >> 4, minSection, this.slices.maxSection);
++            for (int section = Math.clamp(Mth.floor(search.box().minY - 4.0) >> 4, minSection, this.slices.maxSection); section <= max; ++section) {
++                final BasicEntityList<Entity> list = this.entitiesBySection[section - minSection];
++                if (list != null) {
++                    search.look(list.storage, list.canvas$places, list.size(), this.slices.canvas$boxes);
++                }
++            }
++        }
++
++        void canvas$getEntitiesOfKinds(final Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds, final AABB box, final List<Entity> into,
++                                       final Predicate<? super Entity> predicate) {
++            if (this.count == 0) {
++                return;
++            }
++
++            final int minSection = this.slices.minSection;
++            final int max = Math.clamp(Mth.floor(box.maxY) >> 4, minSection, this.slices.maxSection);
++            final io.canvasmc.canvas.world.entities.EntityBoxes boxes = this.slices.canvas$boxes;
++            final long columns = boxes.columnsOf(box);
++            io.canvasmc.canvas.world.entities.EntityKind lastKind = null;
++            boolean wanted = false;
++
++            for (int section = Math.clamp(Mth.floor(box.minY - 4.0) >> 4, minSection, this.slices.maxSection); section <= max; ++section) {
++                final BasicEntityList<Entity> list = this.entitiesBySection[section - minSection];
++                if (list == null) {
++                    continue;
++                }
++
++                for (int i = 0; i < list.size(); ++i) {
++                    final int place = list.canvas$places[i];
++                    final io.canvasmc.canvas.world.entities.EntityKind kind = boxes.kindAt(place);
++                    if (kind != lastKind) {
++                        lastKind = kind;
++                        wanted = kinds.test(kind);
++                    }
++                    if (wanted && boxes.intersects(place, box, columns) && predicate.test(list.storage[i])) {
++                        into.add(list.storage[i]);
++                    }
++                }
++            }
++        }
++        // Canvas end - share what is known about entities
 +
          public void getEntities(final Entity except, final AABB box, final List<Entity> into, final Predicate<? super Entity> predicate) {
              if (this.count == 0) {

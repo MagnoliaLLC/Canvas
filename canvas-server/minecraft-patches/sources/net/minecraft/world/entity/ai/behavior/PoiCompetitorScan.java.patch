@@ -35,6 +35,15 @@
                          level.getPoiManager()
                              .getType(pos.pos())
                              .ifPresent(
+@@ -37,7 +_,7 @@
+                                     final List<LivingEntity> livingEntities = i.get(nearestEntities);
+ 
+                                     Villager winner = body;
+-                                    for (final LivingEntity other : livingEntities) {
++                                    for (final LivingEntity other : io.canvasmc.canvas.world.entities.Neighbors.ofKinds(livingEntities, kind -> kind.isA(Villager.class))) { // Canvas - only ask those who can matter
+                                         if (other == body) {
+                                             continue;
+                                         }
 @@ -84,4 +_,25 @@
      private static boolean hasMatchingProfession(final Holder<PoiType> poiType, final Holder<VillagerProfession> profession) {
          return profession.value().heldJobSite().test(poiType);
@@ -42,7 +51,7 @@
 +
 +    // Canvas start - optimize job site lookup
 +    private static boolean claimedByAnother(final GlobalPos pos, final Villager body, final List<LivingEntity> livingEntities) {
-+        for (final LivingEntity other : livingEntities) {
++        for (final LivingEntity other : io.canvasmc.canvas.world.entities.Neighbors.ofKinds(livingEntities, kind -> kind.isA(Villager.class))) { // Canvas - only ask those who can matter
 +            if (other == body) {
 +                continue;
 +            }

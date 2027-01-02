@@ -1,20 +1,57 @@
 --- a/net/minecraft/world/entity/ai/sensing/MobSensor.java
 +++ b/net/minecraft/world/entity/ai/sensing/MobSensor.java
-@@ -46,10 +_,14 @@
+@@ -10,7 +_,7 @@
+ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+ 
+ public class MobSensor<T extends LivingEntity> extends Sensor<T> {
+-    private final BiPredicate<T, LivingEntity> mobTest;
++    private final BiPredicate<T, List<LivingEntity>> canvas$anyTest; // Canvas - only ask those who can matter
+     private final Predicate<T> readyTest;
+     private final MemoryModuleType<Boolean> toSet;
+     private final int memoryTimeToLive;
+@@ -22,8 +_,27 @@
+         final MemoryModuleType<Boolean> toSet,
+         final int memoryTimeToLive
+     ) {
++        // Canvas start - only ask those who can matter
++        this(scanRate, readyTest, toSet, memoryTimeToLive, (body, nearby) -> {
++            for (final LivingEntity living : nearby) {
++                if (mobTest.test(body, living)) {
++                    return true;
++                }
++            }
++            return false;
++        });
++    }
++
++    public MobSensor(
++        final int scanRate,
++        final Predicate<T> readyTest,
++        final MemoryModuleType<Boolean> toSet,
++        final int memoryTimeToLive,
++        final BiPredicate<T, List<LivingEntity>> anyTest
++    ) {
+         super(scanRate);
+-        this.mobTest = mobTest;
++        this.canvas$anyTest = anyTest;
++        // Canvas end - only ask those who can matter
+         this.readyTest = readyTest;
+         this.toSet = toSet;
+         this.memoryTimeToLive = memoryTimeToLive;
+@@ -45,12 +_,11 @@
+ 
      public void checkForMobsNearby(final T body) {
          Optional<List<LivingEntity>> livingEntitiesMemory = body.getBrain().getMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES);
-         if (!livingEntitiesMemory.isEmpty()) {
+-        if (!livingEntitiesMemory.isEmpty()) {
 -            boolean mobPresent = livingEntitiesMemory.get().stream().anyMatch(entity -> this.mobTest.test(body, entity));
 -            if (mobPresent) {
 -                this.mobDetected(body);
-+            // Canvas start - remove streams
-+            for (final LivingEntity living : livingEntitiesMemory.get()) {
-+                if (this.mobTest.test(body, living)) {
-+                    this.mobDetected(body);
-+                    return;
-+                }
-             }
-+            // Canvas end - remove streams
+-            }
++        // Canvas start - only ask those who can matter
++        if (livingEntitiesMemory.isPresent() && this.canvas$anyTest.test(body, livingEntitiesMemory.get())) {
++            this.mobDetected(body);
          }
++        // Canvas end - only ask those who can matter
      }
  
+     public void mobDetected(final T body) {

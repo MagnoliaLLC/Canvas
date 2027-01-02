@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/entity/monster/warden/Warden.java
++++ b/net/minecraft/world/entity/monster/warden/Warden.java
+@@ -403,6 +_,12 @@
+             && this.level().getWorldBorder().isWithinBounds(livingEntity.getBoundingBox());
+     }
+ 
++    // Canvas start - only ask those who can matter
++    public final boolean canvas$mayTargetAfterPlayers(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return !kind.is(EntityTypes.PLAYER) && (!kind.is(EntityTypes.ARMOR_STAND) && !kind.is(EntityTypes.WARDEN) || this.getClass() != Warden.class);
++    }
++    // Canvas end - only ask those who can matter
++
+     public static void applyDarknessAround(final ServerLevel level, final Vec3 position, final @Nullable Entity source, final int darknessRadius) {
+         MobEffectInstance darkness = new MobEffectInstance(MobEffects.DARKNESS, 260, 0, false, false);
+         MobEffectUtil.addEffectToPlayersAround(level, source, position, darknessRadius, darkness, 200, org.bukkit.event.entity.EntityPotionEffectEvent.Cause.WARDEN); // CraftBukkit - Add EntityPotionEffectEvent.Cause

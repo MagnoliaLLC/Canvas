@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/entity/monster/cubemob/SulfurCube.java
++++ b/net/minecraft/world/entity/monster/cubemob/SulfurCube.java
+@@ -318,6 +_,7 @@
+                         }
+                     }
+                     this.dead = true;
++                    this.canvas$tellLife(); // Canvas - keep entity boxes together
+                 };
+                 // Paper end - Fire events for SulfurCube explosions
+                 if (this.level() instanceof ServerLevel level) {

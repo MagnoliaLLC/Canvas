@@ -1,6 +1,47 @@
 --- a/net/minecraft/world/level/gameevent/EuclideanGameEventListenerRegistry.java
 +++ b/net/minecraft/world/level/gameevent/EuclideanGameEventListenerRegistry.java
-@@ -85,12 +_,14 @@
+@@ -19,6 +_,14 @@
+     private final Set<GameEventListener> listenersToRemove = new HashSet<>();
+     private final List<GameEventListener> listenersToAdd = new ArrayList<>();
+     private boolean processing;
++    // Canvas start - turn away events nobody waits for
++    private final io.canvasmc.canvas.world.events.ListenedEvents canvas$listenedEvents = new io.canvasmc.canvas.world.events.ListenedEvents();
++
++    @Override
++    public boolean canvas$listensTo(final Holder<GameEvent> event) {
++        return this.canvas$listenedEvents.contain(event);
++    }
++    // Canvas end - turn away events nobody waits for
+     private final ServerLevel level;
+     private final int sectionY;
+     private final EuclideanGameEventListenerRegistry.OnEmptyAction onEmptyAction;
+@@ -40,6 +_,7 @@
+             this.listenersToAdd.add(listener);
+         } else {
+             this.listeners.add(listener);
++            this.canvas$listenedEvents.add(listener); // Canvas - turn away events nobody waits for
+         }
+ 
+         sendDebugInfo(this.level, listener);
+@@ -64,8 +_,8 @@
+     public void unregister(final GameEventListener listener) {
+         if (this.processing) {
+             this.listenersToRemove.add(listener);
+-        } else {
+-            this.listeners.remove(listener);
++        } else if (this.listeners.remove(listener)) { // Canvas - turn away events nobody waits for
++            this.canvas$listenedEvents.remove(listener); // Canvas - turn away events nobody waits for
+         }
+ 
+         if (this.listeners.isEmpty()) {
+@@ -79,18 +_,21 @@
+     ) {
+         this.processing = true;
+         boolean applicable = false;
++        final int listenerCount = this.listeners.size(); // Canvas - turn away events nobody waits for
+ 
+         try {
+             Iterator<GameEventListener> iterator = this.listeners.iterator();
  
              while (iterator.hasNext()) {
                  GameEventListener listener = iterator.next();
@@ -19,8 +60,19 @@
                          applicable = true;
                      }
                  }
-@@ -110,17 +_,6 @@
+@@ -99,6 +_,7 @@
+             this.processing = false;
          }
+ 
++        final boolean changed = !this.listenersToAdd.isEmpty() || !this.listenersToRemove.isEmpty() || this.listeners.size() != listenerCount; // Canvas - turn away events nobody waits for
+         if (!this.listenersToAdd.isEmpty()) {
+             this.listeners.addAll(this.listenersToAdd);
+             this.listenersToAdd.clear();
+@@ -108,19 +_,9 @@
+             this.listeners.removeAll(this.listenersToRemove);
+             this.listenersToRemove.clear();
+         }
++        if (changed) this.canvas$listenedEvents.recount(this.listeners); // Canvas - turn away events nobody waits for
  
          return applicable;
 -    }

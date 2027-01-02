@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/entity/ai/sensing/VillagerHostilesSensor.java
++++ b/net/minecraft/world/entity/ai/sensing/VillagerHostilesSensor.java
+@@ -28,6 +_,13 @@
+         return this.isHostile(mob) && this.isClose(body, mob);
+     }
+ 
++    // Canvas start - only ask those who can matter
++    @Override
++    protected boolean canvas$mayMatch(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return ACCEPTABLE_DISTANCE_FROM_HOSTILES.containsKey(kind.type());
++    }
++    // Canvas end - only ask those who can matter
++
+     private boolean isClose(final LivingEntity body, final LivingEntity mob) {
+         float distThreshold = ACCEPTABLE_DISTANCE_FROM_HOSTILES.get(mob.getType());
+         return mob.distanceToSqr(body) <= distThreshold * distThreshold;

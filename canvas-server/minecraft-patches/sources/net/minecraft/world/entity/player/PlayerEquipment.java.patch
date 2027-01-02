@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/player/PlayerEquipment.java
 +++ b/net/minecraft/world/entity/player/PlayerEquipment.java
-@@ -11,6 +_,39 @@
+@@ -11,6 +_,46 @@
          this.player = player;
      }
  
@@ -36,6 +36,13 @@
 +        return this.canvas$mainHandMayTick || super.canvas$mayTickEnchantments();
 +    }
 +    // Canvas end - optimize equipment checks
++
++    // Canvas start - remember if anything worn changes how well its wearer is seen
++    @Override
++    public boolean canvas$mayHide() {
++        return this.player.getInventory().getSelectedItem().has(net.minecraft.core.component.DataComponents.MOB_VISIBILITY) || super.canvas$mayHide();
++    }
++    // Canvas end - remember if anything worn changes how well its wearer is seen
 +
      @Override
      public ItemStack set(final EquipmentSlot slot, final ItemStack itemStack) {

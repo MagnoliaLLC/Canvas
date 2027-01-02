@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/entity/ai/goal/FollowMobGoal.java
++++ b/net/minecraft/world/entity/ai/goal/FollowMobGoal.java
+@@ -38,7 +_,11 @@
+ 
+     @Override
+     public boolean canUse() {
+-        List<Mob> mobs = this.mob.level().getEntitiesOfClass(Mob.class, this.mob.getBoundingBox().inflate(this.areaSize), this.followPredicate);
++        // Canvas start - only ask those who can matter
++        List<Mob> mobs = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++        getServerLevel(this.mob).moonrise$getEntityLookup()
++            .canvas$getEntitiesOfKinds(Mob.class, kind -> !kind.isExactly(this.mob.getClass()), this.mob.getBoundingBox().inflate(this.areaSize), mobs, this.followPredicate);
++        // Canvas end - only ask those who can matter
+         if (!mobs.isEmpty()) {
+             for (Mob mobInList : mobs) {
+                 if (!mobInList.isInvisible()) {

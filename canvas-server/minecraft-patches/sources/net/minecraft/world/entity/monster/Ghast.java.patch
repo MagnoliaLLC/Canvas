@@ -1,0 +1,30 @@
+--- a/net/minecraft/world/entity/monster/Ghast.java
++++ b/net/minecraft/world/entity/monster/Ghast.java
+@@ -263,10 +_,26 @@
+             }
+         }
+ 
++        // Canvas start - look at open space at once
++        private boolean canvas$isAir(final AABB box) {
++            final int open = io.canvasmc.canvas.world.chunk.OpenSpace.EMPTY;
++            return box.getXsize() < 64.0 && box.getYsize() < 64.0 && box.getZsize() < 64.0 && (io.canvasmc.canvas.world.chunk.OpenSpace.look(
++                this.mob.level(), Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ),
++                Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ)
++            ) & open) != 0;
++        }
++        // Canvas end - look at open space at once
++
+         private boolean canReach(final Vec3 travel) {
+             AABB aabb = this.mob.getBoundingBox();
+             AABB aabbAtDestination = aabb.move(travel);
+-            if (this.careful) {
++            // Canvas start - look at open space at once
++            // air never stops anyone, and no block further out than one is asked about
++            if (this.canvas$isAir(aabb.minmax(aabbAtDestination).inflate(1.0))) {
++                return true;
++            }
++            if (this.careful && !this.canvas$isAir(aabbAtDestination.inflate(1.0))) {
++            // Canvas end - look at open space at once
+                 for (BlockPos pos : BlockPos.betweenClosed(aabbAtDestination.inflate(1.0))) {
+                     if (!this.blockTraversalPossible(this.mob.level(), null, null, pos, false, false)) {
+                         return false;

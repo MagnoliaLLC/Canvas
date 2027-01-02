@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/entity/monster/breeze/Breeze.java
++++ b/net/minecraft/world/entity/monster/breeze/Breeze.java
+@@ -245,6 +_,12 @@
+         return (target.is(EntityTypes.PLAYER) || target.is(EntityTypes.IRON_GOLEM)) && super.canAttack(target);
+     }
+ 
++    // Canvas start - only ask those who can matter
++    public final boolean canvas$mayAttack(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return kind.is(EntityTypes.PLAYER) || kind.is(EntityTypes.IRON_GOLEM) || this.getClass() != Breeze.class;
++    }
++    // Canvas end - only ask those who can matter
++
+     @Override
+     public int getMaxHeadYRot() {
+         return 30;

@@ -1,20 +1,27 @@
 --- a/net/minecraft/world/entity/ai/sensing/Sensing.java
 +++ b/net/minecraft/world/entity/ai/sensing/Sensing.java
-@@ -7,8 +_,7 @@
+@@ -7,8 +_,9 @@
  
  public class Sensing {
      private final Mob mob;
 -    private final IntSet seen = new IntOpenHashSet();
 -    private final IntSet unseen = new IntOpenHashSet();
 +    private final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap seen = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap(4); // Canvas - optimize line of sight
++
++    public io.canvasmc.canvas.world.chunk.@org.jspecify.annotations.Nullable ClearView canvas$view; // Canvas - look at a crowd at once - only set while a sensor looks at everybody near
  
      public Sensing(final Mob mob) {
          this.mob = mob;
-@@ -16,24 +_,27 @@
+@@ -16,24 +_,32 @@
  
      public void tick() {
          this.seen.clear();
 -        this.unseen.clear();
++        // Canvas start - look at a crowd at once
++        if (this.canvas$view != null) {
++            this.canvas$view = null; // the last look threw
++        }
++        // Canvas end - look at a crowd at once
 +        // Canvas - optimize line of sight
      }
  
@@ -33,7 +40,8 @@
          }
 +        // Canvas end - optimize line of sight
  
-         boolean hasLineOfSight = this.mob.hasLineOfSight(target);
+-        boolean hasLineOfSight = this.mob.hasLineOfSight(target);
++        boolean hasLineOfSight = this.canvas$view != null && this.canvas$view.reaches(this.mob, target) || this.mob.hasLineOfSight(target); // Canvas - look at a crowd at once
          if (hasLineOfSight) {
 -            this.seen.add(targetId);
 +            this.seen.put(targetId, 1); // Canvas - optimize line of sight

@@ -1,6 +1,11 @@
 --- a/net/minecraft/world/entity/ai/sensing/HoglinSpecificSensor.java
 +++ b/net/minecraft/world/entity/ai/sensing/HoglinSpecificSensor.java
-@@ -31,7 +_,7 @@
+@@ -28,17 +_,21 @@
+         );
+     }
+ 
++    private int canvas$sawHoglins; // Canvas - start with room for as many as last time
++
      @Override
      protected void doTick(final ServerLevel level, final Hoglin body) {
          Brain<?> brain = body.getBrain();
@@ -8,4 +13,24 @@
 +        brain.setMemory(MemoryModuleType.NEAREST_REPELLENT, io.canvasmc.canvas.world.block.search.CommonBlockSearchesCheckAndCache.hasNoMatch(level, body.blockPosition(), 8, 4, state -> state.is(BlockTags.HOGLIN_REPELLENTS), true) ? Optional.empty() : this.findNearestRepellent(level, body)); // Canvas - optimize non-POI block searches
          Optional<Piglin> adultPiglin = Optional.empty();
          int adultPiglinCount = 0;
-         List<Hoglin> adultHoglins = new ArrayList<>();
+-        List<Hoglin> adultHoglins = new ArrayList<>();
++        List<Hoglin> adultHoglins = new ArrayList<>(this.canvas$sawHoglins); // Canvas - start with room for as many as last time
+         NearestVisibleLivingEntities visibleLivingEntities = brain.getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)
+             .orElse(NearestVisibleLivingEntities.empty());
+ 
+-        for (LivingEntity entity : visibleLivingEntities.findAll(entityx -> !entityx.isBaby() && (entityx instanceof Piglin || entityx instanceof Hoglin))) {
++        final NearestVisibleLivingEntities kin = visibleLivingEntities.canvas$ofKinds(kind -> kind.isA(Piglin.class) || kind.isA(Hoglin.class)); // Canvas - only ask those who can matter
++        visibleLivingEntities.canvas$lookAtMany(body, kin); // Canvas - look at a crowd at once
++        for (LivingEntity entity : kin.findAll(entityx -> !entityx.isBaby() && (entityx instanceof Piglin || entityx instanceof Hoglin))) { // Canvas - only ask those who can matter
+             if (entity instanceof Piglin piglin) {
+                 adultPiglinCount++;
+                 if (adultPiglin.isEmpty()) {
+@@ -51,6 +_,8 @@
+             }
+         }
+ 
++        visibleLivingEntities.canvas$lookedAtMany(body); // Canvas - look at a crowd at once
++        this.canvas$sawHoglins = adultHoglins.size(); // Canvas - start with room for as many as last time
+         brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_ADULT_PIGLIN, adultPiglin);
+         brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_ADULT_HOGLINS, adultHoglins);
+         brain.setMemory(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, adultPiglinCount);

@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/entity/ai/goal/LlamaFollowCaravanGoal.java
++++ b/net/minecraft/world/entity/ai/goal/LlamaFollowCaravanGoal.java
+@@ -23,9 +_,14 @@
+     @Override
+     public boolean canUse() {
+         if (!this.llama.isLeashed() && !this.llama.inCaravan()) {
+-            List<Entity> llamas = this.llama
+-                .level()
+-                .getEntities(this.llama, this.llama.getBoundingBox().inflate(9.0, 4.0, 9.0), e -> e.is(EntityTypes.LLAMA) || e.is(EntityTypes.TRADER_LLAMA));
++            // Canvas start - only ask those who can matter
++            // the others here are in no caravan it could join
++            final List<Entity> llamas = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++            getServerLevel(this.llama).moonrise$getEntityLookup().canvas$getEntitiesOfKinds(
++                Llama.class, kind -> kind.is(EntityTypes.LLAMA) || kind.is(EntityTypes.TRADER_LLAMA), this.llama.getBoundingBox().inflate(9.0, 4.0, 9.0), llamas,
++                other -> other != this.llama && !other.hasCaravanTail() && (other.inCaravan() || other.isLeashed())
++            );
++            // Canvas end - only ask those who can matter
+             Llama closest = null;
+             double closestDistSquare = Double.MAX_VALUE;
+ 

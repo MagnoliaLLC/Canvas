@@ -1,5 +1,14 @@
 --- a/net/minecraft/world/entity/boss/wither/WitherBoss.java
 +++ b/net/minecraft/world/entity/boss/wither/WitherBoss.java
+@@ -105,7 +_,7 @@
+         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
+         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 0, false, false, LIVING_ENTITY_SELECTOR));
++        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 0, false, false, LIVING_ENTITY_SELECTOR).canvas$ofKinds(kind -> !kind.is(EntityTypeTags.WITHER_FRIENDS))); // Canvas - only ask those who can matter
+     }
+ 
+     @Override
 @@ -137,6 +_,13 @@
          super.setCustomName(name);
          this.bossEvent.setName(this.getDisplayName());

@@ -34,7 +34,7 @@
 -                        applicable |= chunk.getListenerRegistry(section).visitInRangeListeners(gameEvent, position, context, visitListeners);
 +                        // Canvas start - optimize game events
 +                        final GameEventListenerRegistry registry = chunk.canvas$getListenerRegistryIfPresent(section);
-+                        if (registry != null && !registry.isEmpty()) {
++                        if (registry != null && !registry.isEmpty() && (registry.canvas$listensTo(gameEvent) || this.level.debugSynchronizers().hasAnySubscriberFor(DebugSubscriptions.GAME_EVENTS))) { // Canvas - turn away events nobody waits for
 +                            applicable |= registry.visitInRangeListeners(gameEvent, position, context, visitListeners);
 +                        }
 +                        // Canvas end - optimize game events

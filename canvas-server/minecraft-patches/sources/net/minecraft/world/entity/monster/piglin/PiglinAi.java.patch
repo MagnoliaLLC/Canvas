@@ -27,3 +27,18 @@
                  BehaviorBuilder.sequence(
                      BehaviorBuilder.triggerIf(Entity::isPassenger),
                      TriggerGate.triggerOneShuffled(
+@@ -874,9 +_,12 @@
+ 
+     public static List<AbstractPiglin> findNearbyAdultPiglins(final Brain<?> brain) {
+         List<LivingEntity> livingEntities = brain.getMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES).orElse(List.of());
+-        List<AbstractPiglin> adultPiglins = new ArrayList<>();
++        // Canvas start - only ask those who can matter
++        final List<LivingEntity> piglins = io.canvasmc.canvas.world.entities.Neighbors.ofKinds(livingEntities, kind -> kind.isA(AbstractPiglin.class));
++        List<AbstractPiglin> adultPiglins = new ArrayList<>(piglins.size());
+ 
+-        for (LivingEntity entity : livingEntities) {
++        for (LivingEntity entity : piglins) {
++            // Canvas end - only ask those who can matter
+             if (entity instanceof AbstractPiglin piglin && piglin.isAdult()) {
+                 adultPiglins.add(piglin);
+             }

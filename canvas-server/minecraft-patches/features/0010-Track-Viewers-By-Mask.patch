@@ -838,13 +838,15 @@ index cc31ef24978dd67b293a000f276909b1b965b96e..ede8d5c9b20fe889c8911b66657daa13
      public final void moonrise$setRealPlayer(final boolean real) {
          this.isRealPlayer = real;
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 76dc35e2bf04b1ba724b0ffc0d126022963187f9..d8bcb121beb74a33101b59ad308e0adee0228fdf 100644
+index 44637760c8955093c68d6850bdf24fde76455717..7fc8ceb056b635c5c6fe3fb70454018dc29ba907 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -7760,6 +7760,7 @@ public abstract class Entity
+@@ -7782,6 +7782,9 @@ public abstract class Entity
          // Folia end - region threading
              final Vec3 oldPosition = this.position; // Canvas - region threading
              this.position = new Vec3(x, y, z);
++            if (this.canvas$pathPlaced) ((Mob) this).canvas$followers.loosen((Mob) this); // Canvas - optimize navigation updates
++            if (this.canvas$boxes != null) this.canvas$boxes.move(this.canvas$place, x, y, z); // Canvas - keep entity boxes together
 +            if (this instanceof ServerPlayer player && player.canvas$viewerSlots != null) player.canvas$viewerSlots.move(player.canvas$viewerSlot, x, y, z); // Canvas - track viewers by mask
              int fx = Mth.floor(x);
              int fy = Mth.floor(y);

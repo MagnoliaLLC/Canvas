@@ -35,7 +35,7 @@
      }
  
      public PoiChunk(final ServerLevel world, final int chunkX, final int chunkZ, final int minSection, final int maxSection, final PoiSection[] sections) {
-@@ -45,7 +_,45 @@
+@@ -45,7 +_,91 @@
          if (this.sections.length != (maxSection - minSection + 1)) {
              throw new IllegalStateException("Incorrect length used, expected " + (maxSection - minSection + 1) + ", got " + this.sections.length);
          }
@@ -63,21 +63,67 @@
 +    }
 +
 +    public void canvas$addTypes(final long types, final long withSpace, final long occupied) {
-+        this.canvas$types |= types;
-+        this.canvas$typesWithSpace |= withSpace;
-+        this.canvas$typesOccupied |= occupied;
++        this.canvas$setTypes(this.canvas$types | types, this.canvas$typesWithSpace | withSpace, this.canvas$typesOccupied | occupied); // Canvas - remember the kinds around
 +    }
 +
 +    public void canvas$refreshTypes() {
-+        this.canvas$types = 0L;
-+        this.canvas$typesWithSpace = 0L;
-+        this.canvas$typesOccupied = 0L;
++        // Canvas start - remember the kinds around
++        long types = 0L;
++        long withSpace = 0L;
++        long occupied = 0L;
 +        for (final PoiSection section : this.sections) {
 +            if (section != null) {
-+                this.canvas$addTypes(section.canvas$types(PoiManager.Occupancy.ANY), section.canvas$types(PoiManager.Occupancy.HAS_SPACE), section.canvas$types(PoiManager.Occupancy.IS_OCCUPIED));
++                types |= section.canvas$types(PoiManager.Occupancy.ANY);
++                withSpace |= section.canvas$types(PoiManager.Occupancy.HAS_SPACE);
++                occupied |= section.canvas$types(PoiManager.Occupancy.IS_OCCUPIED);
 +            }
 +        }
++        this.canvas$setTypes(types, withSpace, occupied);
++        // Canvas end - remember the kinds around
 +    }
++
++    // Canvas start - remember the kinds around
++    private long canvas$aroundStamp; // the region's when the kinds around were read, which it renews when any of them changes
++    private long canvas$aroundTypes;
++    private long canvas$aroundTypesWithSpace;
++    private long canvas$aroundTypesOccupied;
++
++    private void canvas$setTypes(final long types, final long withSpace, final long occupied) {
++        if (types != this.canvas$types || withSpace != this.canvas$typesWithSpace || occupied != this.canvas$typesOccupied) {
++            this.canvas$types = types;
++            this.canvas$typesWithSpace = withSpace;
++            this.canvas$typesOccupied = occupied;
++            this.canvas$changed();
++        }
++    }
++
++    // nobody remembers anything about a chunk that is still being read, which can be on any thread
++    public void canvas$changed() {
++        final io.papermc.paper.threadedregions.RegionizedWorldData region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        if (region != null && region.world == this.world) {
++            region.canvas$renewPoiStamp();
++        }
++    }
++
++    public boolean canvas$knowsAround(final long stamp) {
++        return this.canvas$aroundStamp == stamp;
++    }
++
++    public void canvas$setAround(final long stamp, final long types, final long withSpace, final long occupied) {
++        this.canvas$aroundStamp = stamp;
++        this.canvas$aroundTypes = types;
++        this.canvas$aroundTypesWithSpace = withSpace;
++        this.canvas$aroundTypesOccupied = occupied;
++    }
++
++    public long canvas$typesAround(final PoiManager.Occupancy occupancy) {
++        return switch (occupancy) {
++            case HAS_SPACE -> this.canvas$aroundTypesWithSpace;
++            case IS_OCCUPIED -> this.canvas$aroundTypesOccupied;
++            case ANY -> this.canvas$aroundTypes;
++        };
++    }
++    // Canvas end - remember the kinds around
 +    // Canvas end - optimize poi searches
  
      public void load() {

@@ -54,6 +54,23 @@
              return chunkData.decreaseRef() == 0 ? null : chunkData;
          });
      }
+@@ -410,6 +_,7 @@
+         int lastChunkZ = Integer.MIN_VALUE;
+ 
+         final int minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection(level);
++        final boolean isCollider = clipContext.canvas$isCollider(); // Canvas - tell clear lines of sight without walking along them
+ 
+         for (;;) {
+             currPos.set(currX, currY, currZ);
+@@ -440,7 +_,7 @@
+ 
+             final BlockState blockState;
+             if (lastSection != null && !(blockState = lastSection.get((currX & 15) | ((currZ & 15) << 4) | ((currY & 15) << (4+4)))).isAir()) {
+-                final VoxelShape blockCollision = clipContext.getBlockShape(blockState, level, currPos);
++                final VoxelShape blockCollision = isCollider && blockState.canvas$shape() == io.canvasmc.canvas.world.chunk.SectionShapes.EMPTY ? net.minecraft.world.phys.shapes.Shapes.empty() : clipContext.getBlockShape(blockState, level, currPos); // Canvas - tell clear lines of sight without walking along them
+ 
+                 final net.minecraft.world.phys.BlockHitResult blockHit = blockCollision.isEmpty() ? null : level.clipWithInteractionOverride(from, to, currPos, blockCollision, blockState);
+ 
 @@ -606,8 +_,13 @@
          final int maxBlockZ = Mth.floor(aabb.maxZ + ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON) + 1;
  

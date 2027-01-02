@@ -220,6 +220,54 @@ public final class SectionShapes {
     }
 
     /**
+     * Gets if nobody collides with any of some blocks
+     *
+     * @param minX
+     *     the lowest X coordinate of the blocks in the section
+     * @param minY
+     *     the lowest Y coordinate of the blocks in the section
+     * @param minZ
+     *     the lowest Z coordinate of the blocks in the section
+     * @param maxX
+     *     the highest X coordinate of the blocks in the section
+     * @param maxY
+     *     the highest Y coordinate of the blocks in the section
+     * @param maxZ
+     *     the highest Z coordinate of the blocks in the section
+     *
+     * @return {@code true} if nobody does, {@code false} otherwise
+     */
+    public boolean areEmpty(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        final long wanted = (wanted(minX, maxX) & 0xFFFFFFFFL) * 0x100000001L;
+        for (int y = minY; y <= maxY; ++y) {
+            for (int pair = minZ >> 1; pair <= maxZ >> 1; ++pair) {
+                long rows = this.rows[y << 3 | pair] & wanted;
+                rows &= (pair << 1) < minZ ? -1L << 32 : -1L;
+                rows &= (pair << 1 | 1) > maxZ ? 0xFFFFFFFFL : -1L;
+                if (rows != 0L) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Gets the shapes of a section where they are known, without telling them
+     *
+     * @param shapes
+     *     the ones it was told from its blocks before, if any
+     * @param blocks
+     *     its blocks
+     *
+     * @return the shapes, or {@code null} if they aren't known
+     */
+    public static @Nullable SectionShapes ifTold(final @Nullable SectionShapes shapes, final PalettedContainer<BlockState> blocks) {
+        return shapes != null && shapes.changes == blocks.canvas$changes ? shapes : null;
+    }
+
+    /**
      * Gets the shape of a block
      *
      * @param x

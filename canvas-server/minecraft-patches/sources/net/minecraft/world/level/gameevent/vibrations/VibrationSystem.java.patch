@@ -1,0 +1,28 @@
+--- a/net/minecraft/world/level/gameevent/vibrations/VibrationSystem.java
++++ b/net/minecraft/world/level/gameevent/vibrations/VibrationSystem.java
+@@ -197,6 +_,25 @@
+             this.system = system;
+         }
+ 
++        // Canvas start - turn away events nobody waits for
++        private static final ClassValue<Boolean> CANVAS$ONLY_LISTENABLE = new ClassValue<>() {
++            @Override
++            protected Boolean computeValue(final Class<?> type) {
++                try {
++                    return type.getMethod("isValidVibration", Holder.class, GameEvent.Context.class).getDeclaringClass() == VibrationSystem.User.class;
++                } catch (final NoSuchMethodException exception) {
++                    return false;
++                }
++            }
++        };
++
++        @Override
++        public @Nullable Object canvas$interest() {
++            final VibrationSystem.User user = this.system.getVibrationUser();
++            return CANVAS$ONLY_LISTENABLE.get(user.getClass()) ? user.getListenableEvents() : null;
++        }
++        // Canvas end - turn away events nobody waits for
++
+         @Override
+         public PositionSource getListenerSource() {
+             return this.system.getVibrationUser().getPositionSource();

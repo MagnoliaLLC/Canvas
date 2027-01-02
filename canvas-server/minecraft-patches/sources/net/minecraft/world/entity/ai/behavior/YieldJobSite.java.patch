@@ -13,7 +13,7 @@
 -                            .findFirst()
 -                            .ifPresent(nearbyVillager -> {
 +                        // Canvas start - remove streams
-+                        for (LivingEntity living : i.get(nearestEntities)) {
++                        for (LivingEntity living : io.canvasmc.canvas.world.entities.Neighbors.ofKinds(i.<java.util.List<LivingEntity>>get(nearestEntities), kind -> kind.isA(Villager.class))) { // Canvas - only ask those who can matter
 +                            if (living instanceof Villager villager &&
 +                                living != body && villager.isAlive() &&
 +                                nearbyWantsJobsite(poiType.get(), villager, poiPos)

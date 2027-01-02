@@ -18,6 +18,19 @@
      @Override
      protected PoiSection getOrCreate(final long pos) {
          final int chunkX = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkSectionX(pos);
+@@ -139,6 +_,12 @@
+         final int maxY = ca.spottedleaf.moonrise.common.util.WorldUtil.getMaxSection(this.world);
+ 
+         ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.world, chunkX, chunkZ, "Unloading poi chunk off-main");
++        // Canvas start - remember the kinds around
++        final io.papermc.paper.threadedregions.RegionizedWorldData region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        if (region != null && region.world == this.world) {
++            region.canvas$renewPoiStamp();
++        }
++        // Canvas end - remember the kinds around
+         for (int sectionY = minY; sectionY <= maxY; ++sectionY) {
+             final long sectionPos = SectionPos.asLong(chunkX, sectionY, chunkZ);
+             this.updateDistanceTracking(sectionPos);
 @@ -411,7 +_,10 @@
      }
  

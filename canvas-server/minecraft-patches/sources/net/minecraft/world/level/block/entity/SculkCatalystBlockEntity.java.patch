@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/SculkCatalystBlockEntity.java
+@@ -66,6 +_,15 @@
+     }
+ 
+     public static class CatalystListener implements GameEventListener {
++        // Canvas start - turn away events nobody waits for
++        private static final net.minecraft.core.HolderSet<GameEvent> CANVAS$EVENTS = net.minecraft.core.HolderSet.direct(GameEvent.ENTITY_DIE);
++
++        @Override
++        public Object canvas$interest() {
++            return CANVAS$EVENTS;
++        }
++        // Canvas end - turn away events nobody waits for
++
+         public static final int PULSE_TICKS = 8;
+         private final SculkSpreader sculkSpreader;
+         private final BlockState blockState;

@@ -150,6 +150,117 @@
          }
  
          // uh oh! we might have multiple records that match the distance sorting!
+@@ -333,7 +_,7 @@
+     private static boolean anyNearestCandidate(
+         final PoiManager poiStorage,
+         final Predicate<Holder<PoiType>> villagePlaceType,
+-        final Predicate<? super PoiRecord> occupancyFilter,
++        final PoiManager.Occupancy occupancy,
+         final BlockPos sourcePosition,
+         final int range,
+         final double maxDistanceSquared,
+@@ -349,6 +_,15 @@
+         final int radiusZ = Math.max(centerZ - lowerZ, upperZ - centerZ);
+         final int maxRadius = Math.max(radiusX, radiusZ);
+ 
++        // Canvas start - remember the kinds around
++        if (maxRadius <= canvas$AROUND) {
++            final long around = canvas$typesAround(poiStorage.moonrise$getWorld(), centerX, centerZ, occupancy);
++            if (around == 0L || around != -1L && (around & io.canvasmc.canvas.util.PoiTypeMasks.matching(villagePlaceType)) == 0L) {
++                return false;
++            }
++        }
++        // Canvas end - remember the kinds around
++
+         for (int radius = 0; radius <= maxRadius; ++radius) {
+             for (int chunkX = centerX - radius; chunkX <= centerX + radius; ++chunkX) {
+                 final int stepZ = radius == 0 || chunkX == centerX - radius || chunkX == centerX + radius
+@@ -362,7 +_,7 @@
+                     if (anyNearestCandidateInChunk(
+                         poiStorage,
+                         villagePlaceType,
+-                        occupancyFilter,
++                        occupancy,
+                         sourcePosition,
+                         range,
+                         maxDistanceSquared,
+@@ -379,10 +_,49 @@
+         return false;
+     }
+ 
++    // Canvas start - remember the kinds around
++    private static final int canvas$AROUND = 3; // as far as villagers look for a home
++
++    // every bit is set when one of the chunks can't be read from here, or isn't loaded
++    private static long canvas$typesAround(final net.minecraft.server.level.ServerLevel world, final int centerX, final int centerZ, final PoiManager.Occupancy occupancy) {
++        final io.papermc.paper.threadedregions.RegionizedWorldData region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        if (region == null || region.world != world || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, centerX, centerZ)) {
++            return -1L;
++        }
++
++        final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager chunks = world.moonrise$getChunkTaskScheduler().chunkHolderManager;
++        final ca.spottedleaf.moonrise.patches.chunk_system.level.poi.PoiChunk center = chunks.getPoiChunkIfLoaded(centerX, centerZ, true);
++        if (center == null) {
++            return -1L;
++        }
++        if (center.canvas$knowsAround(region.canvas$poiStamp())) {
++            return center.canvas$typesAround(occupancy);
++        }
++
++        long types = 0L;
++        long withSpace = 0L;
++        long occupied = 0L;
++        for (int chunkX = centerX - canvas$AROUND; chunkX <= centerX + canvas$AROUND; ++chunkX) {
++            for (int chunkZ = centerZ - canvas$AROUND; chunkZ <= centerZ + canvas$AROUND; ++chunkZ) {
++                final ca.spottedleaf.moonrise.patches.chunk_system.level.poi.PoiChunk poiChunk =
++                    ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, chunkX, chunkZ) ? chunks.getPoiChunkIfLoaded(chunkX, chunkZ, true) : null;
++                if (poiChunk == null) {
++                    return -1L;
++                }
++                types |= poiChunk.canvas$types(PoiManager.Occupancy.ANY);
++                withSpace |= poiChunk.canvas$types(PoiManager.Occupancy.HAS_SPACE);
++                occupied |= poiChunk.canvas$types(PoiManager.Occupancy.IS_OCCUPIED);
++            }
++        }
++        center.canvas$setAround(region.canvas$poiStamp(), types, withSpace, occupied);
++        return center.canvas$typesAround(occupancy);
++    }
++    // Canvas end - remember the kinds around
++
+     private static boolean anyNearestCandidateInChunk(
+         final PoiManager poiStorage,
+         final Predicate<Holder<PoiType>> villagePlaceType,
+-        final Predicate<? super PoiRecord> occupancyFilter,
++        final PoiManager.Occupancy occupancy,
+         final BlockPos sourcePosition,
+         final int range,
+         final double maxDistanceSquared,
+@@ -423,13 +_,14 @@
+             return load;
+         }
+ 
+-        if (poiChunk.isEmpty()) {
++        if (poiChunk.canvas$types(occupancy) == 0L) {
+             return false;
+         }
+ 
++        final Predicate<? super PoiRecord> occupancyFilter = occupancy.getTest();
+         for (int sectionY = minSecY; sectionY <= maxSecY; ++sectionY) {
+             final PoiSection poiSection = poiChunk.getSection(sectionY);
+-            if (poiSection == null || poiSection.byType.isEmpty()) {
++            if (poiSection == null || poiSection.canvas$types(occupancy) == 0L) {
+                 continue;
+             }
+ 
+@@ -479,7 +_,7 @@
+                                              final List<PoiRecord> ret) {
+         final Predicate<? super PoiRecord> occupancyFilter = occupancy.getTest();
+         // Canvas start - optimize nearest poi search
+-        if (!anyNearestCandidate(poiStorage, villagePlaceType, occupancyFilter, sourcePosition, range, maxDistanceSquared, load)) {
++        if (!anyNearestCandidate(poiStorage, villagePlaceType, occupancy, sourcePosition, range, maxDistanceSquared, load)) {
+             return;
+         }
+         // Canvas end - optimize nearest poi search
 @@ -498,67 +_,42 @@
          final int centerX = sourcePosition.getX() >> 4;
          final int centerY = Math.clamp(sourcePosition.getY() >> 4, lowerY, upperY);

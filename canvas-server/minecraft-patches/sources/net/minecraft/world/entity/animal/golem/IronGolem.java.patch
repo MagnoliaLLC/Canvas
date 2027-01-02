@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/entity/animal/golem/IronGolem.java
++++ b/net/minecraft/world/entity/animal/golem/IronGolem.java
+@@ -80,6 +_,7 @@
+             .addGoal(
+                 3,
+                 new NearestAttackableTargetGoal<>(this, Mob.class, 5, false, false, (target, var1) -> target instanceof Enemy && !(target instanceof Creeper))
++                    .canvas$ofKinds(kind -> kind.isA(Enemy.class) && !kind.isA(Creeper.class)) // Canvas - only ask those who can matter
+             );
+         this.targetSelector.addGoal(4, new ResetUniversalAngerTargetGoal<>(this, false));
+     }

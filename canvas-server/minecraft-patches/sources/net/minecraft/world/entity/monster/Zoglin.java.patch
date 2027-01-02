@@ -1,0 +1,10 @@
+--- a/net/minecraft/world/entity/monster/Zoglin.java
++++ b/net/minecraft/world/entity/monster/Zoglin.java
+@@ -134,6 +_,7 @@
+         return mob.getBrain()
+             .getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES)
+             .orElse(NearestVisibleLivingEntities.empty())
++            .canvas$ofKinds(kind -> !kind.is(EntityTypes.ZOGLIN) && !kind.is(EntityTypes.CREEPER)) // Canvas - only ask those who can matter
+             .findClosest(target -> !target.is(EntityTypes.ZOGLIN) && !target.is(EntityTypes.CREEPER) && Sensor.isEntityAttackable(level, mob, target));
+     }
+ 

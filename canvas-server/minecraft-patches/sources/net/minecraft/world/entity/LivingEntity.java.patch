@@ -200,6 +200,15 @@
      }
  
      private void updateGlowingStatus() {
+@@ -1071,7 +_,7 @@
+             visibilityPercent *= 0.7 * coverPercentage;
+         }
+ 
+-        if (targetingEntity != null) {
++        if (targetingEntity != null && this.equipment.canvas$mayHide()) { // Canvas - remember if anything worn changes how well its wearer is seen
+             for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+                 ItemStack item = this.getItemBySlot(slot);
+                 MobVisibility mobVisibility = item.get(DataComponents.MOB_VISIBILITY);
 @@ -1359,6 +_,11 @@
  
      private void refreshDirtyAttributes() {
@@ -221,15 +230,45 @@
      }
  
      // Paper start - Check for NaN
-@@ -2291,7 +_,7 @@
+@@ -1959,6 +_,7 @@
+                 this.deathDropItems = null;
+                 if (deathEvent.isCancelled()) {
+                     this.dead = false;
++                    this.canvas$tellLife(); // Canvas - keep entity boxes together
+                     this.postDeathEventTasks.clear();
+                     this.setHealth((float) deathEvent.getReviveHealth());
+                     return;
+@@ -1983,6 +_,7 @@
+ 
+     protected void handleKillingBlow() {
+         this.dead = true;
++        this.canvas$tellLife(); // Canvas - keep entity boxes together
+     }
+ 
+     protected void createWitherRose(final @Nullable LivingEntity killer) {
+@@ -2291,8 +_,20 @@
  
      @Override
      public boolean isAlive() {
 -        return !this.isRemoved() && this.getHealth() > 0.0F && !this.dead; // Paper - Check this.dead
+-    }
 +        return !this.dead && !this.isRemoved() && this.getHealth() > 0.0F; // Paper - Check this.dead // Canvas - cheapest check first
-     }
++    }
++
++    // Canvas start - keep entity boxes together
++    @Override
++    protected final byte canvas$life() {
++        if (!this.canvas$kind.tellsLife()) {
++            return io.canvasmc.canvas.world.entities.EntityBoxes.UNTOLD;
++        }
++        return !this.dead && !this.isRemoved() && this.canvas$health > 0.0F
++            ? io.canvasmc.canvas.world.entities.EntityBoxes.ALIVE
++            : io.canvasmc.canvas.world.entities.EntityBoxes.DEAD;
++    }
++    // Canvas end - keep entity boxes together
  
      public boolean isLookingAtMe(
+         final LivingEntity target,
 @@ -2304,11 +_,7 @@
          Vec3 look = target.getViewVector(1.0F).normalize();
  
@@ -621,6 +660,19 @@
      }
  
      @Override
+@@ -4102,6 +_,12 @@
+             return false;
+         }
+ 
++        // Canvas start - tell clear lines of sight without walking along them
++        if (blockCollidingContext == ClipContext.Block.COLLIDER && fluidCollidingContext == ClipContext.Fluid.NONE
++            && io.canvasmc.canvas.world.chunk.SightLine.isClear(this.level(), this.getX(), this.getEyeY(), this.getZ(), target.getX(), eyeHeight, target.getZ())) {
++            return true;
++        }
++        // Canvas end - tell clear lines of sight without walking along them
+         Vec3 from = new Vec3(this.getX(), this.getEyeY(), this.getZ());
+         Vec3 to = new Vec3(target.getX(), eyeHeight, target.getZ());
+         // Paper - diff on change - used in CraftLivingEntity#hasLineOfSight(Location) and CraftWorld#lineOfSightExists
 @@ -4139,8 +_,9 @@
  
      @Override
@@ -632,15 +684,24 @@
              && this.isAlive()
              && !this.isSpectator()
              && this.collides // Paper - setCollidable API
-@@ -4150,7 +_,7 @@
+@@ -4150,8 +_,15 @@
      // CraftBukkit start - collidable API
      @Override
      public boolean canCollideWithBukkit(Entity entity) {
 -        return this.isPushable() && this.collides != this.collidableExemptions.contains(entity.getUUID());
-+        return this.isPushable() && this.collides != (!this.collidableExemptions.isEmpty() && this.collidableExemptions.contains(entity.getUUID())); // Canvas - optimize entity pushing
-     }
+-    }
++        return this.isPushable() && this.canvas$collidesWith(entity); // Canvas - optimize entity pushing
++    }
++
++    // Canvas start - ask the pusher once
++    @Override
++    public boolean canvas$collidesWith(final Entity entity) {
++        return this.collides != (!this.collidableExemptions.isEmpty() && this.collidableExemptions.contains(entity.getUUID()));
++    }
++    // Canvas end - ask the pusher once
      // CraftBukkit end
  
+     @Override
 @@ -4203,11 +_,11 @@
      public abstract HumanoidArm getMainArm();
  
@@ -674,13 +735,14 @@
          return entity;
      }
  
-@@ -4325,7 +_,13 @@
+@@ -4325,7 +_,14 @@
      @Override
      public void onSyncedDataUpdated(final EntityDataAccessor<?> accessor) {
          super.onSyncedDataUpdated(accessor);
 +        // Canvas start - cache living entity health
 +        if (DATA_HEALTH_ID.equals(accessor)) {
 +            this.canvas$health = this.entityData.get(DATA_HEALTH_ID);
++            this.canvas$tellLife(); // Canvas - keep entity boxes together
 +        }
 +        // Canvas end - cache living entity health
          if (SLEEPING_POS_ID.equals(accessor)) {

@@ -1,11 +1,16 @@
 --- a/net/minecraft/world/entity/EntitySelector.java
 +++ b/net/minecraft/world/entity/EntitySelector.java
-@@ -49,7 +_,7 @@
+@@ -45,11 +_,12 @@
+     public static Predicate<Entity> pushableBy(final Entity entity) {
+         Team ownTeam = entity.getTeam();
+         Team.CollisionRule ownCollisionRule = ownTeam == null ? Team.CollisionRule.ALWAYS : ownTeam.getCollisionRule();
++        final boolean pushable = entity.isPushable(); // Canvas - ask the pusher once - nothing about it changes while it looks around
+         return ownCollisionRule == Team.CollisionRule.NEVER
              ? Predicates.alwaysFalse()
              : NO_SPECTATORS.and(
                  input -> {
 -                    if (!input.isPushable() || !input.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(input)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule
-+                    if (!input.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(input)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule // Canvas - canCollideWithBukkit already checks isPushable
++                    if (!input.canCollideWithBukkit(entity) || !pushable || !entity.canvas$collidesWith(input)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule // Canvas - canCollideWithBukkit already checks isPushable // Canvas - ask the pusher once
                          return false;
                      }
  

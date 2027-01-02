@@ -1,0 +1,12 @@
+--- a/net/minecraft/world/entity/ai/sensing/AdultSensorAnyType.java
++++ b/net/minecraft/world/entity/ai/sensing/AdultSensorAnyType.java
+@@ -9,7 +_,8 @@
+ public class AdultSensorAnyType extends AdultSensor {
+     @Override
+     protected void setNearestVisibleAdult(final LivingEntity body, final NearestVisibleLivingEntities visibleLivingEntities) {
+-        Optional<LivingEntity> adult = visibleLivingEntities.findClosest(entity -> entity.is(EntityTypeTags.FOLLOWABLE_FRIENDLY_MOBS) && !entity.isBaby());
++        Optional<LivingEntity> adult = visibleLivingEntities.canvas$ofKinds(kind -> kind.is(EntityTypeTags.FOLLOWABLE_FRIENDLY_MOBS)) // Canvas - only ask those who can matter
++            .findClosest(entity -> entity.is(EntityTypeTags.FOLLOWABLE_FRIENDLY_MOBS) && !entity.isBaby());
+         body.getBrain().setMemory(MemoryModuleType.NEAREST_VISIBLE_ADULT, adult);
+     }
+ }

@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/entity/animal/allay/Allay.java
++++ b/net/minecraft/world/entity/animal/allay/Allay.java
+@@ -522,7 +_,16 @@
+         return this.vibrationUser;
+     }
+ 
++    private static final net.minecraft.core.HolderSet<GameEvent> CANVAS$JUKEBOX_EVENTS = net.minecraft.core.HolderSet.direct(GameEvent.JUKEBOX_PLAY, GameEvent.JUKEBOX_STOP_PLAY); // Canvas - turn away events nobody waits for
++
+     private class JukeboxListener implements GameEventListener {
++        // Canvas start - turn away events nobody waits for
++        @Override
++        public Object canvas$interest() {
++            return CANVAS$JUKEBOX_EVENTS;
++        }
++        // Canvas end - turn away events nobody waits for
++
+         private final PositionSource listenerSource;
+         private final int listenerRadius;
+ 

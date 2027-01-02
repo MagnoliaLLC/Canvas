@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/ClipContext.java
++++ b/net/minecraft/world/level/ClipContext.java
+@@ -31,6 +_,12 @@
+         this.collisionContext = collisionContext;
+     }
+ 
++    // Canvas start - tell clear lines of sight without walking along them
++    final boolean canvas$isCollider() {
++        return this.block == ClipContext.Block.COLLIDER;
++    }
++    // Canvas end - tell clear lines of sight without walking along them
++
+     public Vec3 getTo() {
+         return this.to;
+     }

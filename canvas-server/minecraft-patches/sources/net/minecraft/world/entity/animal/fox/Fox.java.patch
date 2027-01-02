@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/entity/animal/fox/Fox.java
++++ b/net/minecraft/world/entity/animal/fox/Fox.java
+@@ -170,11 +_,11 @@
+     protected void registerGoals() {
+         this.landTargetGoal = new NearestAttackableTargetGoal<>(
+             this, Animal.class, 10, false, false, (target, level) -> target instanceof Chicken || target instanceof Rabbit
+-        );
++        ).canvas$ofKinds(kind -> kind.isA(Chicken.class) || kind.isA(Rabbit.class)); // Canvas - only ask those who can matter
+         this.turtleEggTargetGoal = new NearestAttackableTargetGoal<>(this, Turtle.class, 10, false, false, Turtle.BABY_ON_LAND_SELECTOR);
+         this.fishTargetGoal = new NearestAttackableTargetGoal<>(
+             this, AbstractFish.class, 20, false, false, (target, level) -> target instanceof AbstractSchoolingFish
+-        );
++        ).canvas$ofKinds(kind -> kind.isA(AbstractSchoolingFish.class)); // Canvas - only ask those who can matter
+         this.goalSelector.addGoal(0, new Fox.FoxFloatGoal());
+         this.goalSelector.addGoal(0, new ClimbOnTopOfPowderSnowGoal(this, this.level()));
+         this.goalSelector.addGoal(1, new Fox.FaceplantGoal());

@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/entity/ai/sensing/AdultSensor.java
++++ b/net/minecraft/world/entity/ai/sensing/AdultSensor.java
+@@ -22,7 +_,7 @@
+     }
+ 
+     protected void setNearestVisibleAdult(final LivingEntity body, final NearestVisibleLivingEntities visibleLivingEntities) {
+-        Optional<LivingEntity> adult = visibleLivingEntities.findClosest(entity -> entity.getType() == body.getType() && !entity.isBaby());
++        Optional<LivingEntity> adult = visibleLivingEntities.canvas$ofType(body.getType()).findClosest(entity -> entity.getType() == body.getType() && !entity.isBaby()); // Canvas - only ask those who can matter
+         body.getBrain().setMemory(MemoryModuleType.NEAREST_VISIBLE_ADULT, adult);
+     }
+ }

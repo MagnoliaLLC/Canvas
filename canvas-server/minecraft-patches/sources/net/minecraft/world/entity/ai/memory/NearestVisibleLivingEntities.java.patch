@@ -8,7 +8,7 @@
  
      private NearestVisibleLivingEntities() {
          this.nearbyEntities = List.of();
-@@ -23,10 +_,56 @@
+@@ -23,10 +_,76 @@
  
      public NearestVisibleLivingEntities(final ServerLevel level, final LivingEntity body, final List<LivingEntity> livingEntities) {
          this.nearbyEntities = livingEntities;
@@ -26,6 +26,27 @@
 +        // Canvas end - optimize brain
 +    }
 +
++    // Canvas start - look at a crowd at once
++    // about to ask for this many of them, one after the other
++    public void canvas$lookAtMany(final LivingEntity body, final NearestVisibleLivingEntities asked) {
++        if (asked.nearbyEntities.isEmpty()) {
++            return;
++        }
++        if (this.canvas$lineOfSight == null) {
++            this.canvas$lineOfSight = new Object2BooleanOpenHashMap<>(asked.nearbyEntities.size());
++        }
++        if (body instanceof final net.minecraft.world.entity.Mob mob) {
++            mob.getSensing().canvas$view = new io.canvasmc.canvas.world.chunk.ClearView();
++        }
++    }
++
++    public void canvas$lookedAtMany(final LivingEntity body) {
++        if (body instanceof final net.minecraft.world.entity.Mob mob) {
++            mob.getSensing().canvas$view = null;
++        }
++    }
++    // Canvas end - look at a crowd at once
++
 +    // Canvas start - search nearby entities by type
 +    private NearestVisibleLivingEntities(final List<LivingEntity> livingEntities, final Predicate<LivingEntity> lineOfSightTest) {
 +        this.nearbyEntities = livingEntities;
@@ -34,8 +55,8 @@
 +
 +    private java.util.@org.jspecify.annotations.Nullable Map<Object, NearestVisibleLivingEntities> canvas$narrowed;
 +
-+    // these stay the same until the sensor looks again, and an entity never changes its type
-+    private NearestVisibleLivingEntities canvas$narrow(final Object key, final Predicate<LivingEntity> filter) {
++    // these stay the same until the sensor looks again, and an entity never changes its kind
++    public NearestVisibleLivingEntities canvas$ofKinds(final Object key, final Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds) {
 +        if (this.nearbyEntities.isEmpty()) {
 +            return this;
 +        }
@@ -45,30 +66,29 @@
 +
 +        NearestVisibleLivingEntities narrowed = this.canvas$narrowed.get(key);
 +        if (narrowed == null) {
-+            final List<LivingEntity> found = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(0);
-+            for (final LivingEntity entity : this.nearbyEntities) {
-+                if (filter.test(entity)) {
-+                    found.add(entity);
-+                }
-+            }
-+            narrowed = found.isEmpty() ? EMPTY : new NearestVisibleLivingEntities(found, this.lineOfSightTest);
++            narrowed = this.canvas$ofKinds(kinds);
 +            this.canvas$narrowed.put(key, narrowed);
 +        }
 +        return narrowed;
 +    }
 +
++    public NearestVisibleLivingEntities canvas$ofKinds(final Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds) {
++        final List<LivingEntity> found = io.canvasmc.canvas.world.entities.Neighbors.ofKinds(this.nearbyEntities, kinds);
++        return found == this.nearbyEntities ? this : found.isEmpty() ? EMPTY : new NearestVisibleLivingEntities(found, this.lineOfSightTest);
++    }
++
 +    public NearestVisibleLivingEntities canvas$ofType(final net.minecraft.world.entity.EntityType<?> type) {
-+        return this.canvas$narrow(type, entity -> entity.is(type));
++        return this.canvas$ofKinds(type, kind -> kind.is(type));
 +    }
 +
 +    public NearestVisibleLivingEntities canvas$ofCategory(final net.minecraft.world.entity.MobCategory category) {
-+        return this.canvas$narrow(category, entity -> category.equals(entity.getType().getCategory()));
++        return this.canvas$ofKinds(category, kind -> category == kind.type().getCategory());
 +    }
 +    // Canvas end - search nearby entities by type
  
      public static NearestVisibleLivingEntities empty() {
          return EMPTY;
-@@ -38,11 +_,26 @@
+@@ -38,11 +_,31 @@
      }
  
      public Optional<LivingEntity> findClosest(final Predicate<LivingEntity> filter) {
@@ -80,6 +100,11 @@
 +        if (this.nearbyEntities.isEmpty()) {
 +            return Optional.empty();
 +        }
++        // Canvas start - share what is known about entities
++        if (this.nearbyEntities instanceof final io.canvasmc.canvas.world.entities.Neighbors neighbors) {
++            return Optional.ofNullable(neighbors.nearest(entity -> filter.test(entity) && this.lineOfSightTest.test(entity)));
++        }
++        // Canvas end - share what is known about entities
 +
 +        for (int i = 0; i < this.nearbyEntities.size(); i++) {
 +            LivingEntity entity = this.nearbyEntities.get(i);

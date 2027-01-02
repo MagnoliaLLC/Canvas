@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/level/gameevent/GameEventListener.java
++++ b/net/minecraft/world/level/gameevent/GameEventListener.java
+@@ -11,6 +_,13 @@
+ 
+     boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context, Vec3 sourcePosition);
+ 
++    // Canvas start - turn away events nobody waits for
++    // a tag or set holding every event this does something about, always the same one, null if that isn't known
++    default @org.jspecify.annotations.Nullable Object canvas$interest() {
++        return null;
++    }
++    // Canvas end - turn away events nobody waits for
++
+     default GameEventListener.DeliveryMode getDeliveryMode() {
+         return GameEventListener.DeliveryMode.UNSPECIFIED;
+     }

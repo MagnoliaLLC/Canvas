@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/level/ServerEntityGetter.java
 +++ b/net/minecraft/server/level/ServerEntityGetter.java
-@@ -15,18 +_,39 @@
+@@ -15,19 +_,58 @@
  public interface ServerEntityGetter extends EntityGetter {
      ServerLevel getLevel();
  
@@ -39,10 +39,39 @@
  
      default @Nullable Player getNearestPlayer(final TargetingConditions targetConditions, final double x, final double y, final double z) {
 -        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, null, x, y, z); // Folia - region threading
+-    }
 +        return this.canvas$getNearestPlayer(targetConditions, null, x, y, z, -1.0); // Folia - region threading // Canvas - optimize entity lookups
-     }
++    }
++
++    // Canvas start - only ask those who can matter
++    // who the one below gives for everyone of the class in the box
++    default <T extends LivingEntity> @Nullable T canvas$getNearestEntity(
++        final Class<? extends T> type,
++        final java.util.function.Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds,
++        final TargetingConditions targetConditions,
++        final @Nullable LivingEntity source,
++        final double x,
++        final double y,
++        final double z,
++        final AABB bb
++    ) {
++        return this.getLevel().moonrise$getEntityLookup().canvas$getNearest(
++            type, new io.canvasmc.canvas.world.entities.NearestSearch<T>(bb, x, y, z, kinds, entity -> targetConditions.test(this.getLevel(), source, entity))
++        );
++    }
++    // Canvas end - only ask those who can matter
  
      default <T extends LivingEntity> @Nullable T getNearestEntity(
+         final Class<? extends T> type,
+@@ -38,7 +_,7 @@
+         final double z,
+         final AABB bb
+     ) {
+-        return this.getNearestEntity(this.getEntitiesOfClass(type, bb, entity -> true), targetConditions, source, x, y, z);
++        return this.canvas$getNearestEntity(type, kind -> true, targetConditions, source, x, y, z, bb); // Canvas - only ask those who can matter
+     }
+ 
+     default @Nullable LivingEntity getNearestEntity(
 @@ -54,9 +_,11 @@
          LivingEntity nearestEntity = null;
  
@@ -89,3 +118,20 @@
              if (bb.contains(player.getX(), player.getY(), player.getZ()) && targetConditions.test(this.getLevel(), source, player)) {
                  foundPlayers.add(player);
              }
+@@ -120,15 +_,6 @@
+     default <T extends LivingEntity> List<T> getNearbyEntities(
+         final Class<T> type, final TargetingConditions targetConditions, final LivingEntity source, final AABB bb
+     ) {
+-        List<T> nearby = this.getEntitiesOfClass(type, bb, entityx -> true);
+-        List<T> entities = new ArrayList<>();
+-
+-        for (T entity : nearby) {
+-            if (targetConditions.test(this.getLevel(), source, entity)) {
+-                entities.add(entity);
+-            }
+-        }
+-
+-        return entities;
++        return this.getEntitiesOfClass(type, bb, entity -> targetConditions.test(this.getLevel(), source, entity)); // Canvas - only ask those who can matter
+     }
+ }

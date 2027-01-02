@@ -1,0 +1,24 @@
+--- a/net/minecraft/world/entity/ai/sensing/NearestVisibleLivingEntitySensor.java
++++ b/net/minecraft/world/entity/ai/sensing/NearestVisibleLivingEntitySensor.java
+@@ -12,6 +_,12 @@
+ 
+     protected abstract MemoryModuleType<LivingEntity> getMemoryToSet();
+ 
++    // Canvas start - only ask those who can matter
++    protected boolean canvas$mayMatch(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return true;
++    }
++    // Canvas end - only ask those who can matter
++
+     @Override
+     public Set<MemoryModuleType<?>> requires() {
+         return Set.of(this.getMemoryToSet(), MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES);
+@@ -23,7 +_,7 @@
+     }
+ 
+     private Optional<LivingEntity> getNearestEntity(final ServerLevel level, final LivingEntity body) {
+-        return this.getVisibleEntities(body).flatMap(livingEntities -> livingEntities.findClosest(mob -> this.isMatchingEntity(level, body, mob)));
++        return this.getVisibleEntities(body).flatMap(livingEntities -> livingEntities.canvas$ofKinds(this::canvas$mayMatch).findClosest(mob -> this.isMatchingEntity(level, body, mob)));
+     }
+ 
+     protected Optional<NearestVisibleLivingEntities> getVisibleEntities(final LivingEntity body) {

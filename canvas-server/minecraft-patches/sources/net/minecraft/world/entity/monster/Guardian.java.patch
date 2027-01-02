@@ -1,0 +1,12 @@
+--- a/net/minecraft/world/entity/monster/Guardian.java
++++ b/net/minecraft/world/entity/monster/Guardian.java
+@@ -81,7 +_,8 @@
+         this.goalSelector.addGoal(9, new RandomLookAroundGoal(this));
+         this.randomStrollGoal.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+         goal.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+-        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 10, true, false, new Guardian.GuardianAttackSelector(this)));
++        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 10, true, false, new Guardian.GuardianAttackSelector(this))
++            .canvas$ofKinds(kind -> kind.isA(Player.class) || kind.isA(Squid.class) || kind.isA(Axolotl.class))); // Canvas - only ask those who can matter
+     }
+ 
+     public static AttributeSupplier.Builder createAttributes() {

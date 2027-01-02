@@ -89,7 +89,7 @@
                              return;
                          }
                      }
-@@ -866,6 +_,140 @@
+@@ -866,6 +_,190 @@
              }
          }
      }
@@ -227,6 +227,56 @@
 +        return false;
 +    }
 +    // Canvas end - optimize pushing
++
++    // Canvas start - share what is known about entities
++    private static final int CANVAS$LIVING = io.canvasmc.canvas.util.EntityClassIndex.of(net.minecraft.world.entity.LivingEntity.class);
++
++    public io.canvasmc.canvas.world.entities.Neighbors canvas$getNeighbors(final net.minecraft.world.entity.LivingEntity body, final AABB box, final int expected) {
++        final io.canvasmc.canvas.world.entities.Neighbors neighbors = new io.canvasmc.canvas.world.entities.Neighbors(expected);
++        this.canvas$forEachSlices(box, slices -> slices.canvas$addNeighbors(CANVAS$LIVING, body, box, neighbors));
++        return neighbors;
++    }
++
++    // gives what the search for the class does where the predicate fails everything that isn't of these kinds
++    public <T extends Entity> void canvas$getEntitiesOfKinds(final Class<T> clazz, final Predicate<io.canvasmc.canvas.world.entities.EntityKind> kinds,
++                                                             final AABB box, final List<? super T> into, final Predicate<? super T> predicate) {
++        final int classIndex = io.canvasmc.canvas.util.EntityClassIndex.of(clazz);
++        this.canvas$forEachSlices(box, slices -> slices.canvas$getEntitiesOfKinds(classIndex, clazz, kinds, box, into, predicate));
++    }
++
++    public <T extends Entity> @org.jspecify.annotations.Nullable T canvas$getNearest(final Class<? extends T> clazz, final io.canvasmc.canvas.world.entities.NearestSearch<T> search) {
++        final int classIndex = io.canvasmc.canvas.util.EntityClassIndex.of(clazz);
++        this.canvas$forEachSlices(search.box(), slices -> slices.canvas$look(classIndex, clazz, search));
++        return search.nearest();
++    }
++
++    private void canvas$forEachSlices(final AABB box, final java.util.function.Consumer<ChunkEntitySlices> action) {
++        final int minChunkX = (Mth.floor(box.minX) - 2) >> 4;
++        final int minChunkZ = (Mth.floor(box.minZ) - 2) >> 4;
++        final int maxChunkX = (Mth.floor(box.maxX) + 2) >> 4;
++        final int maxChunkZ = (Mth.floor(box.maxZ) + 2) >> 4;
++
++        for (int regionZ = minChunkZ >> REGION_SHIFT; regionZ <= maxChunkZ >> REGION_SHIFT; ++regionZ) {
++            for (int regionX = minChunkX >> REGION_SHIFT; regionX <= maxChunkX >> REGION_SHIFT; ++regionX) {
++                final ChunkSlicesRegion region = this.getRegion(regionX, regionZ);
++                if (region == null) {
++                    continue;
++                }
++
++                final int firstX = regionX << REGION_SHIFT;
++                final int firstZ = regionZ << REGION_SHIFT;
++                for (int chunkZ = Math.max(minChunkZ, firstZ), lastZ = Math.min(maxChunkZ, firstZ + REGION_MASK); chunkZ <= lastZ; ++chunkZ) {
++                    for (int chunkX = Math.max(minChunkX, firstX), lastX = Math.min(maxChunkX, firstX + REGION_MASK); chunkX <= lastX; ++chunkX) {
++                        final ChunkEntitySlices slices = region.get((chunkX & REGION_MASK) | ((chunkZ & REGION_MASK) << REGION_SHIFT));
++                        if (slices != null && slices.status.isOrAfter(FullChunkStatus.FULL)) {
++                            action.accept(slices);
++                        }
++                    }
++                }
++            }
++        }
++    }
++    // Canvas end - share what is known about entities
  
      public void entitySectionLoad(final int chunkX, final int chunkZ, final ChunkEntitySlices slices) {
          this.checkThread(chunkX, chunkZ, "Cannot load in entity section off-main");

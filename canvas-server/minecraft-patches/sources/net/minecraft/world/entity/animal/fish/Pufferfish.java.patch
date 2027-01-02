@@ -1,5 +1,33 @@
 --- a/net/minecraft/world/entity/animal/fish/Pufferfish.java
 +++ b/net/minecraft/world/entity/animal/fish/Pufferfish.java
+@@ -37,6 +_,11 @@
+         .ignoreInvisibilityTesting()
+         .ignoreLineOfSight()
+         .selector(SCARY_MOB);
++    // Canvas start - only ask those who can matter
++    private static boolean canvas$mayScare(final io.canvasmc.canvas.world.entities.EntityKind kind) {
++        return !kind.is(EntityTypeTags.NOT_SCARY_FOR_PUFFERFISH);
++    }
++    // Canvas end - only ask those who can matter
+     public static final int STATE_SMALL = 0;
+     public static final int STATE_MID = 1;
+     public static final int STATE_FULL = 2;
+@@ -138,8 +_,13 @@
+     public void aiStep() {
+         super.aiStep();
+         if (this.level() instanceof ServerLevel level && this.isAlive() && this.getPuffState() > 0) {
+-            for (Mob mob : this.level()
+-                .getEntitiesOfClass(Mob.class, this.getBoundingBox().inflate(0.3), target -> TARGETING_CONDITIONS.test(level, this, target))) {
++            // Canvas start - only ask those who can matter
++            final List<Mob> scary = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++            level.moonrise$getEntityLookup().canvas$getEntitiesOfKinds(
++                Mob.class, Pufferfish::canvas$mayScare, this.getBoundingBox().inflate(0.3), scary, target -> TARGETING_CONDITIONS.test(level, this, target)
++            );
++            for (Mob mob : scary) {
++            // Canvas end - only ask those who can matter
+                 if (mob.isAlive()) {
+                     this.touch(level, mob);
+                 }
 @@ -163,6 +_,7 @@
              int puffState = this.getPuffState();
              if (player instanceof ServerPlayer serverPlayer
@@ -8,3 +36,25 @@
                  && player.hurtServer(serverPlayer.level(), this.damageSources().mobAttack(this), 1 + puffState)) {
                  if (!this.isSilent()) {
                      serverPlayer.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.PUFFER_FISH_STING, 0.0F));
+@@ -210,13 +_,14 @@
+ 
+         @Override
+         public boolean canUse() {
+-            List<LivingEntity> entities = this.fish
+-                .level()
+-                .getEntitiesOfClass(
+-                    LivingEntity.class,
+-                    this.fish.getBoundingBox().inflate(2.0),
+-                    target -> Pufferfish.TARGETING_CONDITIONS.test(getServerLevel(this.fish), this.fish, target)
+-                );
++            // Canvas start - only ask those who can matter
++            final ServerLevel level = getServerLevel(this.fish);
++            final List<LivingEntity> entities = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++            level.moonrise$getEntityLookup().canvas$getEntitiesOfKinds(
++                LivingEntity.class, Pufferfish::canvas$mayScare, this.fish.getBoundingBox().inflate(2.0), entities,
++                target -> Pufferfish.TARGETING_CONDITIONS.test(level, this.fish, target)
++            );
++            // Canvas end - only ask those who can matter
+             return !entities.isEmpty();
+         }
+ 
