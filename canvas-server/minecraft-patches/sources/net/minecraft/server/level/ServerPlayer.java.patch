@@ -8,8 +8,11 @@
      public final ContainerSynchronizer containerSynchronizer = new ContainerSynchronizer() {
          private final LoadingCache<TypedDataComponent<?>, Integer> cache = CacheBuilder.newBuilder()
              .maximumSize(256L)
-@@ -532,13 +_,16 @@
+@@ -530,15 +_,19 @@
+     public double maxHealthCache;
+     public boolean joining = true;
      public volatile boolean sentListPacket = false; // Canvas - fix folia visibility api
++    public volatile long canvas$listedAt = Long.MAX_VALUE; // Canvas - write announcements once - the last line from before it was sent the player list
      public boolean suppressTrackerForLogin = false; // Paper - Fire PlayerJoinEvent when Player is actually ready
      // CraftBukkit end
 +    public final io.canvasmc.canvas.world.RegionResourceBar.DisplayManager canvas$tpsBarDisplay = io.canvasmc.canvas.world.RegionResourceBar.DisplayManager.createNew(this, net.kyori.adventure.bossbar.BossBar.Color.BLUE); // Canvas - tpsbar
@@ -209,6 +212,36 @@
          if (restoreAll) {
              // this.getAttributes().assignPermanentModifiers(oldPlayer.getAttributes()); // CraftBukkit
              this.setHealth(oldPlayer.getHealth());
+@@ -3374,10 +_,14 @@
+ 
+     public void sendSystemMessage(final Component message, final boolean overlay) {
+         if (this.acceptsSystemMessages(overlay)) {
+-            this.connection
+-                .send(
+-                    new ClientboundSystemChatPacket(message, overlay),
+-                    PacketSendListener.exceptionallySend(
++            // Canvas start - write announcements once
++            this.connection.send(new ClientboundSystemChatPacket(message, overlay), this.canvas$undelivered(message));
++        }
++    }
++
++    public io.netty.channel.ChannelFutureListener canvas$undelivered(final Component message) {
++                    return PacketSendListener.exceptionallySend(
++            // Canvas end - write announcements once
+                         () -> {
+                             if (this.acceptsSystemMessages(false)) {
+                                 int truncatedMessageSize = 256;
+@@ -3390,9 +_,7 @@
+                                 return null;
+                             }
+                         }
+-                    )
+-                );
+-        }
++                    ); // Canvas - write announcements once
+     }
+ 
+     public void sendChatMessage(final OutgoingChatMessage message, final boolean filtered, final ChatType.Bound chatType) {
 @@ -3450,6 +_,7 @@
          this.language = information.language();
          this.adventure$locale = java.util.Objects.requireNonNullElse(net.kyori.adventure.translation.Translator.parseLocale(this.language), java.util.Locale.US); // Paper
@@ -217,6 +250,20 @@
          this.chatVisibility = information.chatVisibility();
          this.canChatColor = information.chatColors();
          this.textFilteringEnabled = information.textFilteringEnabled();
+@@ -3487,11 +_,11 @@
+         return this.chatVisibility;
+     }
+ 
+-    private boolean acceptsSystemMessages(final boolean overlay) {
++    public boolean acceptsSystemMessages(final boolean overlay) {
+         return this.chatVisibility != ChatVisiblity.HIDDEN || overlay;
+     }
+ 
+-    private boolean acceptsChatMessages() {
++    public boolean acceptsChatMessages() {
+         return this.chatVisibility == ChatVisiblity.FULL;
+     }
+ 
 @@ -3947,6 +_,7 @@
  
      public void setShoulderEntityLeft(final CompoundTag tag) {

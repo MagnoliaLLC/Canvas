@@ -1,5 +1,13 @@
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -241,6 +_,7 @@
+     private boolean hasPlayedBefore = false;
+     private final ConversationTracker conversationTracker = new ConversationTracker();
+     private final io.canvasmc.canvas.util.ViewerVisibility invertedVisibilityEntities = new io.canvasmc.canvas.util.ViewerVisibility(); // Canvas - fix folia visibility api
++    public static volatile boolean canvas$unlists; // Canvas - write announcements once - if a player was ever taken off another's list
+     private final Set<UUID> unlistedEntities = java.util.concurrent.ConcurrentHashMap.newKeySet(); // Paper - Add Listing API for Player // Canvas - fix folia visibility api
+     private static final Map<Plugin, WeakReference<Plugin>> pluginWeakReferences = java.util.Collections.synchronizedMap(new WeakHashMap<>()); // Canvas - fix folia visibility api
+     private int hash = 0;
 @@ -349,7 +_,7 @@
  
      @Override
@@ -18,6 +26,23 @@
      }
  
      private boolean resetVisibility(org.bukkit.entity.Entity entity, boolean visible) {
+@@ -1979,11 +_,15 @@
+         }
+     }
+ 
+-    public void sendJoiningInfo(ServerPlayer joining) {
++    public void sendJoiningInfo(ServerPlayer joining, boolean announced) { // Canvas - write announcements once
+         this.invertedVisibilityEntities.apply(joining.getUUID(), () -> joining.visibleByDefault, visible -> {
+             if (this.getHandle() == joining || visible) {
+                 this.getHandle().connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(joining), this.getHandle()));
++            // Canvas start - write announcements once
++            } else if (announced) {
++                this.getHandle().connection.send(new ClientboundPlayerInfoRemovePacket(List.of(joining.getUUID())));
+             }
++            // Canvas end - write announcements once
+ 
+             return true;
+         });
 @@ -2051,11 +_,16 @@
          });
      }
@@ -108,3 +133,11 @@
      public boolean canSeePlayer(UUID uuid) {
          org.bukkit.entity.Entity entity = this.getServer().getPlayer(uuid);
  
+@@ -2233,6 +_,7 @@
+         // Canvas start - fix folia visibility api
+         final UUID uuid = other.getUniqueId();
+         final boolean[] unlisted = new boolean[1];
++        canvas$unlists = true; // Canvas - write announcements once - before it is sent
+         this.invertedVisibilityEntities.run(uuid, () -> {
+             if (this.unlistedEntities.add(uuid)) {
+                 this.getHandle().connection.send(ClientboundPlayerInfoUpdatePacket.updateListed(uuid, false));

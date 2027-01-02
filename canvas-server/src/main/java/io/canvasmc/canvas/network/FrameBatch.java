@@ -160,6 +160,45 @@ public final class FrameBatch {
         }
     }
 
+    /**
+     * Adds what was announced, and writes it if nothing gathers
+     *
+     * @param route
+     *     where the channel takes the bytes
+     * @param line
+     *     the line
+     *
+     * @return {@code true} if it was added, {@code false} if it has to take the ordinary way
+     */
+    public boolean add(final BroadcastWriter.Route route, final Announcements.Line line) {
+        if (!route.framed() || NetworkModule.active() != null) {
+            return false;
+        }
+
+        this.follow(route);
+        final Locale locale = PacketEncoder.canvas$locale(route.encoder());
+        final byte[] frame = line.frame(route.threshold(), locale);
+        if (frame != null) {
+            this.frames.writeBytes(frame);
+        } else {
+            final int start = this.frames.writerIndex();
+            try {
+                this.encodeAnew(route, line.packet());
+            } catch (final Exception exception) {
+                this.frames.setIndex(0, start);
+                return false;
+            }
+            final int offset = this.frames.arrayOffset();
+            line.keep(route.threshold(), locale, Arrays.copyOfRange(this.frames.array(), offset + start, offset + this.frames.writerIndex()));
+        }
+
+        this.unheard = true;
+        if (!this.gathers || this.frames.writerIndex() > MOST_BYTES) {
+            this.write();
+        }
+        return true;
+    }
+
     private void follow(final BroadcastWriter.Route route) {
         if (this.route != route) {
             this.write();

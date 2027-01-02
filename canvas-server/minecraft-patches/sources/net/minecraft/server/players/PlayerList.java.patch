@@ -31,16 +31,36 @@
              )
          );
          player.getBukkitEntity().sendSupportedChannels(); // CraftBukkit
-@@ -302,6 +_,7 @@
+@@ -302,6 +_,8 @@
          // player.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(this.players)); // CraftBukkit - replaced with loop below
          connection.flushChannel(); // Canvas - region threading - from here on others can write to the channel directly, the login packet must be ahead of them
          this.players.add(player);
++        this.canvas$announcements.join(player); // Canvas - write announcements once
 +        this.canvas$pushToBuckets(player); // Canvas - optimize playerlist tick
          this.playersByName.put(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT), player); // Spigot
          this.playersByUUID.put(player.getUUID(), player);
          this.server.invalidateConsoleCommandData(); // Paper - Console command view
-@@ -349,7 +_,7 @@
-             entityplayer1.getBukkitEntity().sendJoiningInfo(player);
+@@ -338,6 +_,14 @@
+ 
+         // CraftBukkit start - sendAll above replaced with this loop
+         player.sentListPacket = true; // Canvas - fix folia visibility api
++        // Canvas start - write announcements once
++        player.canvas$listedAt = this.canvas$announcements.last().index(); // the list is read after this
++        final boolean announced = canvas$isListedForAll(player);
++        if (announced) {
++            this.canvas$announcements.send(ClientboundPlayerInfoUpdatePacket.createSinglePlayerInitializing(player, true), io.canvasmc.canvas.network.Announcements.Audience.PLAYER_LIST);
++        }
++        final boolean announcedToAll = announced && canvas$isListedForAll(player); // a plugin may have hidden it since
++        // Canvas end - write announcements once
+ 
+         final List<ServerPlayer> onlinePlayers = com.google.common.collect.Lists.newArrayListWithExpectedSize(this.players.size() - 1); // Paper - Use single player info update packet on join
+         for (ServerPlayer entityplayer1 : this.players) { // Folia - region threading
+@@ -346,10 +_,10 @@
+                 continue;
+             }
+ 
+-            entityplayer1.getBukkitEntity().sendJoiningInfo(player);
++            if (!announcedToAll) entityplayer1.getBukkitEntity().sendJoiningInfo(player, announced); // Canvas - write announcements once
              // Canvas end - fix folia visibility api
  
 -            if (entityplayer1 == player || !bukkitPlayer.canSee(entityplayer1.getBukkitEntity())) { // Paper - Use single player info update packet on join; Don't include joining player
@@ -75,15 +95,26 @@
      }
  
      public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player) { // Paper - return Component
-@@ -576,6 +_,7 @@
+@@ -576,6 +_,8 @@
          player.getBukkitEntity().packetProcessor.close(); // Folia - region threading
          player.getAdvancements().clearTriggers();
          this.players.remove(player);
++        this.canvas$announcements.leave(player); // Canvas - write announcements once
 +        this.canvas$removeFromBuckets(player); // Canvas - optimize playerlist tick
          this.playersByName.remove(player.getScoreboardName().toLowerCase(java.util.Locale.ROOT)); // Spigot
          this.server.invalidateConsoleCommandData(); // Paper - Console command view
          this.server.getCustomBossEvents().onPlayerDisconnect(player);
-@@ -597,9 +_,11 @@
+@@ -593,13 +_,21 @@
+         // CraftBukkit start
+         // this.broadcastAll(new ClientboundPlayerInfoRemovePacket(List.of(player.getUUID())));
+         ClientboundPlayerInfoRemovePacket packet = new ClientboundPlayerInfoRemovePacket(List.of(player.getUUID()));
++        // Canvas start - write announcements once
++        final boolean listed = canvas$isListedForAll(player);
++        if (listed) {
++            this.canvas$announcements.send(packet, io.canvasmc.canvas.network.Announcements.Audience.PLAYER_LIST);
++        }
++        if (!listed || !canvas$isListedForAll(player)) // Canvas end - write announcements once
+         for (ServerPlayer otherPlayer : this.players) { // Folia - region threading
  
              otherPlayer.getBukkitEntity().sendQuittingInfo(player, packet); // Canvas - fix folia visibility api
          }
@@ -95,10 +126,21 @@
          return playerQuitEvent.quitMessage(); // Paper - Adventure
      }
  
-@@ -816,6 +_,18 @@
+@@ -815,7 +_,29 @@
+         this.sendPlayerPermissionLevel(player, permissions, recalculatePermissions); // Paper - avoid recalculating permissions if possible
      }
  
++    // Canvas start - write announcements once
++    public final io.canvasmc.canvas.network.Announcements canvas$announcements = new io.canvasmc.canvas.network.Announcements();
++
++    // if everyone may be sent the same about it
++    private static boolean canvas$isListedForAll(final ServerPlayer player) {
++        return player.visibleByDefault && !io.canvasmc.canvas.util.ViewerVisibility.isHidden(player.getUUID()) && !org.bukkit.craftbukkit.entity.CraftPlayer.canvas$unlists;
++    }
++    // Canvas end - write announcements once
++
      public void tick() {
++        this.canvas$announcements.tick(); // Canvas - write announcements once
 +        // Canvas start - optimize playerlist tick
 +        if (io.canvasmc.canvas.GlobalConfiguration.getInstance().networking.alternativePlayerListTick) {
 +            if (this.sendAllPlayerInfoIn % CANVAS$INFO_BUCKETS_AT_ONCE == 0) {
@@ -212,6 +254,19 @@
  
      // CraftBukkit start - add a world/entity limited version
      public void broadcastAll(Packet packet, net.minecraft.world.entity.player.Player entityhuman) {
+@@ -857,6 +_,12 @@
+     // CraftBukkit end
+ 
+     public void broadcastAll(final Packet<?> packet) {
++        // Canvas start - write announcements once
++        if (io.canvasmc.canvas.network.Announcements.takes(packet)) {
++            this.canvas$announcements.send(packet, io.canvasmc.canvas.network.Announcements.Audience.EVERYONE);
++            return;
++        }
++        // Canvas end - write announcements once
+         for (ServerPlayer player : this.players) {
+             player.connection.send(packet);
+         }
 @@ -1017,6 +_,12 @@
          return !this.isUsingWhitelist() || this.ops.contains(nameAndId) || this.whitelist.contains(nameAndId);
      }
@@ -318,9 +373,43 @@
                  continue;
              }
              // Folia end - region threading
-@@ -1313,6 +_,7 @@
+@@ -1252,7 +_,10 @@
      }
  
+     public void broadcastSystemMessage(final Component message, final boolean overlay) {
+-        this.broadcastSystemMessage(message, player -> message, overlay);
++        // Canvas start - write announcements once
++        this.server.sendSystemMessage(message);
++        this.canvas$announcements.send(new net.minecraft.network.protocol.game.ClientboundSystemChatPacket(message, overlay), io.canvasmc.canvas.network.Announcements.Audience.SYSTEM_MESSAGES);
++        // Canvas end - write announcements once
+     }
+ 
+     public void broadcastSystemMessage(final Component message, final Function<ServerPlayer, Component> playerMessages, final boolean overlay) {
+@@ -1289,6 +_,12 @@
+         // Paper end
+         boolean trusted = this.verifyChatTrusted(message);
+         this.server.logChatMessage((unsignedFunction == null ? message.decoratedContent() : unsignedFunction.apply(this.server.console)), chatType, trusted ? null : "Not Secure"); // Paper
++        // Canvas start - write announcements once
++        if (unsignedFunction == null && senderPlayer != null && canvas$isSameForAll(message, senderPlayer)) {
++            this.canvas$announcements.send(io.canvasmc.canvas.network.UnsignedChat.of(message, chatType), io.canvasmc.canvas.network.Announcements.Audience.CHAT);
++            return;
++        }
++        // Canvas end - write announcements once
+         OutgoingChatMessage tracked = OutgoingChatMessage.create(message);
+         boolean wasFullyFiltered = false;
+ 
+@@ -1312,7 +_,16 @@
+         }
+     }
+ 
++    // Canvas start - write announcements once
++    private static boolean canvas$isSameForAll(final PlayerChatMessage message, final ServerPlayer sender) {
++        return io.canvasmc.canvas.GlobalConfiguration.getInstance().chat.disableChatReporting && !message.isSystem() && !message.hasSignature() && message.filterMask().isEmpty()
++            && message.link().sender().equals(sender.getUUID()) && !sender.hasDisconnected()
++            && sender.visibleByDefault && !io.canvasmc.canvas.util.ViewerVisibility.isHidden(sender.getUUID());
++    }
++    // Canvas end - write announcements once
++
      public boolean verifyChatTrusted(final PlayerChatMessage message) {
 +        if (io.canvasmc.canvas.GlobalConfiguration.getInstance().chat.disableChatReporting) return true; // Canvas - no chat reports
          return message.hasSignature() && !message.hasExpiredServer(Instant.now());

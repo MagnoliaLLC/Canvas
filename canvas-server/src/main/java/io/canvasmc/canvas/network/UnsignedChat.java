@@ -2,6 +2,7 @@ package io.canvasmc.canvas.network;
 
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import org.jspecify.annotations.Nullable;
@@ -20,6 +21,21 @@ public final class UnsignedChat {
         this.chatType = chatType;
         this.content = content;
         this.packet = new ClientboundSystemChatPacket(chatType.decorate(content instanceof final Component component ? component : Component.literal((String) content)), false);
+    }
+
+    /**
+     * Gets the system message for what a player says, for it to be announced
+     *
+     * @param message
+     *     what the player says
+     * @param chatType
+     *     how it is shown
+     *
+     * @return the system message
+     */
+    public static ClientboundSystemChatPacket of(final PlayerChatMessage message, final ChatType.Bound chatType) {
+        final Component unsigned = message.unsignedContent();
+        return new UnsignedChat(chatType, unsigned != null ? unsigned : message.signedContent()).packet;
     }
 
     /**

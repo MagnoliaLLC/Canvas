@@ -32,7 +32,7 @@
              if (!deferProcessing) this.flushQueue(); // Canvas - batch connection packet writes - defer queue processing while suspended
              // Paper end - Optimize network
          }
-@@ -538,9 +_,102 @@
+@@ -538,9 +_,103 @@
          if (this.channel.eventLoop().inEventLoop()) {
              this.doSendPacket(packet, listener, flush);
          } else {
@@ -93,6 +93,7 @@
 +     *     if all of it is flushed too, the packets that aren't ready yet once they are
 +     */
 +    public void canvas$writeQueued(final boolean flush) {
++        this.canvas$queueAnnouncements(); // Canvas - write announcements once
 +        final boolean ours = this.processQueue();
 +        if (!flush || !this.isConnected()) {
 +            return;
@@ -110,7 +111,7 @@
 +
 +    // a range is flushed by whoever ends it
 +    private static boolean canWaitUnflushed(final @Nullable WrappedConsumer queued) {
-+        return queued == null || queued instanceof BroadcastAction;
++        return queued == null || queued instanceof BroadcastAction || queued instanceof AnnouncementAction; // Canvas - write announcements once
 +    }
 +    // Canvas end - optimize flush calls with region threading
 +
@@ -264,9 +265,11 @@
      }
      // Canvas end - batch queued packet writes
      // Paper end - Optimize network
-@@ -715,6 +_,9 @@
+@@ -714,7 +_,11 @@
+     private static final int MAX_PER_TICK = io.papermc.paper.configuration.GlobalConfiguration.get().misc.maxJoinsPerTick; // Paper - Buffer joins to world
      private static int joinAttemptsThisTick; // Paper - Buffer joins to world
      private static int currTick; // Paper - Buffer joins to world
++
      public void tick() {
 +        // Canvas start - only flush what is queued
 +        if (this.canvas$unflushed && !(this.packetListener instanceof final net.minecraft.server.network.ServerCommonPacketListenerImpl listener
@@ -325,6 +328,23 @@
  
      public boolean isConnecting() {
          return this.channel == null;
+@@ -999,7 +_,7 @@
+     public void setupCompression(final int threshold, final boolean validateDecompressed) {
+         if (threshold >= 0) {
+             // Paper start - Use crumple compression
+-            final io.papermc.crumple.compression.CrumpleCompressor compressor = io.papermc.crumple.Crumple.compress().factory().create(io.papermc.paper.configuration.GlobalConfiguration.get().misc.compressionLevel.or(-1));
++            final io.papermc.crumple.compression.CrumpleCompressor compressor = io.canvasmc.canvas.network.ThreadCompressor.of(io.papermc.paper.configuration.GlobalConfiguration.get().misc.compressionLevel.or(-1)); // Canvas - share compressors
+             this.setupInboundCompression(compressor, threshold, validateDecompressed);
+             this.setupOutboundCompression(compressor, threshold);
+             // Paper end - Use crumple compression
+@@ -1138,6 +_,7 @@
+                 }
+             }
+         }
++        this.canvas$forgetHeard(); // Canvas - write announcements once
+ 
+         for (final Connection.PacketSendAction queuedPacket : queuedPackets) {
+             final Packet<?> packet = queuedPacket.packet;
 @@ -1196,7 +_,7 @@
  
      private static class WrappedConsumer implements Consumer<Connection> {
