@@ -114,8 +114,13 @@ public final class FrameBatch {
         this.follow(route);
         final int start = this.frames.writerIndex();
         try {
-            if (packet instanceof BundlePacket<?>) {
-                route.unpacker().canvas$unpack(packet, unpacked -> this.encode(route, unpacked));
+            if (packet instanceof final BundlePacket<?> bundle) {
+                final Iterable<?> packets = bundle.subPackets();
+                if (packets instanceof final SharedPairing pairing && pairing.isRepeated()) {
+                    this.encodeShared(route, bundle, pairing);
+                } else {
+                    route.unpacker().canvas$unpack(packet, unpacked -> this.encode(route, unpacked));
+                }
             } else {
                 this.encode(route, packet);
             }
@@ -264,6 +269,20 @@ public final class FrameBatch {
         } else {
             this.frames.writeBytes(last.frame);
         }
+    }
+
+    private void encodeShared(final BroadcastWriter.Route route, final BundlePacket<?> bundle, final SharedPairing pairing) {
+        final Locale locale = PacketEncoder.canvas$locale(route.encoder());
+        final byte[] frame = pairing.frame(route.threshold(), locale);
+        if (frame != null) {
+            this.frames.writeBytes(frame);
+            return;
+        }
+
+        final int start = this.frames.writerIndex();
+        route.unpacker().canvas$unpack(bundle, unpacked -> this.encodeAnew(route, unpacked));
+        final int offset = this.frames.arrayOffset();
+        pairing.keep(route.threshold(), locale, Arrays.copyOfRange(this.frames.array(), offset + start, offset + this.frames.writerIndex()));
     }
 
     private void encodeAnew(final BroadcastWriter.Route route, final Packet<?> packet) {

@@ -251,15 +251,16 @@
          if (trackedEntity != null) {
              trackedEntity.broadcastRemoved();
          }
-@@ -1059,6 +_,7 @@
+@@ -1059,6 +_,8 @@
          final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = worldData.getNearbyPlayers();
          worldData.iteratingTrackerEntities = true;
          // Folia & Canvas end - region threading
 +        final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner heldSends = net.minecraft.network.Connection.canvas$holdSends(); // Canvas - coalesce tracker sends
++        worldData.canvas$pairings.start(); // Canvas - show entities to everyone with the same packets
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
              final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
-@@ -1068,18 +_,71 @@
+@@ -1068,18 +_,72 @@
                  if (tracker == null) {
                      continue;
                  }
@@ -272,6 +273,7 @@
 +            }
 +            // Canvas end - calculate who sees whom on helper threads
          } finally {
++            worldData.canvas$pairings.end(); // Canvas - show entities to everyone with the same packets
              worldData.iteratingTrackerEntities = false; // Folia - region threading
 -        }
 -    }

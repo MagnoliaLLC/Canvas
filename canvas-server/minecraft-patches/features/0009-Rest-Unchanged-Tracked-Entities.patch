@@ -171,12 +171,12 @@ index 8d1068200684f8a905a8996fd4cf3cac9f12f724..05886c2cf09615ebdb5518725800b7e5
          private final LongOpenHashSet fakeChunks = new LongOpenHashSet();
          // Canvas end - extended view distance
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935224d9a31 100644
+index 28fc3e154af631a964bf4f00abf14aa10e2bd096..6e774d72a6640d4eaaf3ea5c07b97520d9aa97fe 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1092,15 +1092,38 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
-         // Folia & Canvas end - region threading
+@@ -1093,15 +1093,38 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner heldSends = net.minecraft.network.Connection.canvas$holdSends(); // Canvas - coalesce tracker sends
+         worldData.canvas$pairings.start(); // Canvas - show entities to everyone with the same packets
          try {
 +            this.canvas$checkViewers(worldData, nearbyPlayers); // Canvas - rest unchanged tracked entities
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
@@ -219,7 +219,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
              }
              for (int i = 0; i < len; ++i) {
                  canvas$pair(nearbyPlayers, trackerEntitiesRaw[i]);
-@@ -1164,6 +1187,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1166,6 +1189,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData();
          worldData.iteratingTrackerEntities = true;
          // Canvas end - region threading
@@ -231,7 +231,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
          final io.papermc.paper.threadedregions.TickRegionScheduler.TickThreadRunner heldSends = net.minecraft.network.Connection.canvas$holdSends(); // Canvas - coalesce tracker sends
          try {
              final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Canvas - region threading
-@@ -1174,10 +1202,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1176,10 +1204,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  if (tracker == null) {
                      continue;
                  }
@@ -259,7 +259,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
              }
          } finally {
              worldData.iteratingTrackerEntities = false; // Canvas - region threading
-@@ -1191,6 +1234,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1193,6 +1236,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          }
          // Canvas end - only tick entities which could do something
      }
@@ -279,7 +279,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
      // Paper end - optimise entity tracker
  
      protected void tick() {
-@@ -1325,6 +1381,31 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1327,6 +1383,31 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private boolean sectionPosChanged;
          public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(2); // Paper - Perf: optimise map impl // Canvas - reduce entity memory
          private final Set<ServerPlayerConnection> canvas$refusedBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(0); // Canvas - fix canceled entity tracking
@@ -311,7 +311,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
  
          // Paper start - optimise entity tracker
          private long lastChunkUpdate = -1L;
-@@ -1351,13 +1432,16 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1353,13 +1434,16 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          @Override
          public final void moonrise$tick(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
@@ -328,7 +328,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
                  return;
              }
  
-@@ -1369,9 +1453,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1371,9 +1455,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
              final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
  
@@ -340,7 +340,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
              }
  
              if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
-@@ -1399,13 +1485,18 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1401,13 +1487,18 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                      }
                  }
                  // Canvas end - only copy seenBy when purging
@@ -361,7 +361,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
              boolean foundToRemove = false;
              for (final ServerPlayerConnection conn : this.seenBy) {
                  if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer())) {
-@@ -1430,7 +1521,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1432,7 +1523,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          public final void moonrise$clearPlayers() {
              this.lastChunkUpdate = -1;
              this.lastTrackedChunk = null;
@@ -375,7 +375,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
              if (this.seenBy.isEmpty()) {
                  return;
              }
-@@ -1451,8 +1547,169 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1453,8 +1549,169 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              this.entity = entity;
              this.range = range;
              this.lastSectionPos = SectionPos.of(entity);
@@ -545,7 +545,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
          @Override
          public boolean equals(final Object obj) {
              return obj instanceof ChunkMap.TrackedEntity trackedEntity && trackedEntity.entity.getId() == this.entity.getId();
-@@ -1497,12 +1754,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1499,12 +1756,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              if (this.seenBy.isEmpty() && this.canvas$refusedBy.isEmpty()) return; // Canvas - optimize entity tracker
              org.spigotmc.AsyncCatcher.catchOp("player tracker clear"); // Spigot
              if (this.seenBy.remove(player.connection)) {
@@ -561,7 +561,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
              }
          }
  
-@@ -1521,6 +1779,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1523,6 +1781,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                      visibleRange = Math.min(visibleRange, player.entityInteractionRange() + interaction.getBbWidth() + INTERACTION_TRACKING_MARGIN);
                  }
                  // Canvas end - optimize interaction tracking
@@ -569,7 +569,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
                  double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
                  double rangeSquared = visibleRange * visibleRange;
                  // Paper start - Configurable entity tracking range by Y
-@@ -1551,6 +1810,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1553,6 +1812,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                          // Paper start - entity tracking events
                          if (io.papermc.paper.event.player.PlayerTrackEntityEvent.getHandlerList().getRegisteredListeners().length == 0 || new io.papermc.paper.event.player.PlayerTrackEntityEvent(player.getBukkitEntity(), this.entity.getBukkitEntity()).callEvent()) {
                          this.seenBy.add(player.connection); // Canvas - fix canceled entity tracking
@@ -577,7 +577,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
                          this.serverEntity.addPairing(player);
                          if (this.seenBy.size() == 1) {
                              ChunkMap.this.level.debugSynchronizers().registerEntity(this.entity);
-@@ -1560,6 +1820,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1562,6 +1822,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                          // Canvas start - fix canceled entity tracking
                          } else {
                              this.canvas$refusedBy.add(player.connection); // Canvas - fix canceled entity tracking
@@ -586,7 +586,7 @@ index c855686ac2b8c0e599b86b79ebeddb65a969e5a5..3a6b20d076246a06fd49fea7ea71b935
                          // Canvas end - fix canceled entity tracking
                          // Paper end - entity tracking events
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 6a1b0a9812a4a25bd86fe139e1725b07af0b4555..2cd28fbab7deb4c1c04935218b661125ff64cb32 100644
+index 1334c7d7e03952c8a2845143ba1c7efd3a317231..4bfba8b7977f26616bbaf287dd0db34024ff0753 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -346,6 +346,98 @@ public class ServerEntity {

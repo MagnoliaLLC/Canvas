@@ -6,7 +6,6 @@ import io.netty.channel.EventLoop;
 import io.papermc.paper.threadedregions.RegionizedWorldData;
 import io.papermc.paper.threadedregions.TickRegionScheduler;
 import java.lang.invoke.VarHandle;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -160,14 +159,13 @@ public final class Announcements {
     /**
      * A packet that was announced.
      */
-    public static final class Line {
+    public static final class Line extends KeptFrames {
         private static final VarHandle NEXT = ConcurrentUtil.getVarHandle(Line.class, "next", Line.class);
 
         private final @Nullable Packet<?> packet; // null for the first
         private final Audience audience;
         private long index; // final once another line leads here
         private volatile @Nullable Line next;
-        private volatile @Nullable Frame frames;
 
         private Line(final @Nullable Packet<?> packet, final Audience audience) {
             this.packet = packet;
@@ -229,22 +227,5 @@ public final class Announcements {
         public @Nullable ChannelFutureListener listener(final ServerPlayer player) {
             return this.packet instanceof final ClientboundSystemChatPacket message && this.audience == Audience.SYSTEM_MESSAGES ? player.canvas$undelivered(message.content()) : null;
         }
-
-        byte @Nullable [] frame(final int threshold, final @Nullable Locale locale) {
-            for (Frame frame = this.frames; frame != null; frame = frame.next) {
-                if (frame.threshold == threshold && Objects.equals(frame.locale, locale)) {
-                    return frame.bytes;
-                }
-            }
-            return null;
-        }
-
-        // several event loops may keep the same one, or lose another's, for it to be written anew
-        void keep(final int threshold, final @Nullable Locale locale, final byte[] bytes) {
-            this.frames = new Frame(threshold, locale, bytes, this.frames);
-        }
-    }
-
-    private record Frame(int threshold, @Nullable Locale locale, byte[] bytes, @Nullable Frame next) {
     }
 }

@@ -170,6 +170,25 @@
      private @Nullable MovementPacket<ClientGamePacketListener> createMovePacket(
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
      ) {
+@@ -366,9 +_,17 @@
+     }
+ 
+     public void addPairing(final ServerPlayer player) {
++        // Canvas start - show entities to everyone with the same packets
++        final io.canvasmc.canvas.network.SharedPairings pairings = this.level.getCurrentWorldData().canvas$pairings;
++        final io.canvasmc.canvas.network.SharedPairing shared = pairings.get(this.entity);
++        if (shared != null) {
++            player.connection.send(new ClientboundBundlePacket(shared));
++        } else {
+         List<Packet<? super ClientGamePacketListener>> packets = new ArrayList<>();
+         this.sendPairingData(player, packets::add);
+-        player.connection.send(new ClientboundBundlePacket(packets));
++        player.connection.send(new ClientboundBundlePacket(pairings.share(this.entity, packets)));
++        }
++        // Canvas end - show entities to everyone with the same packets
+         this.entity.startSeenByPlayer(player);
+         // Paper start - Rework map holder tracking - send the framed map right away instead of at the viewer's next map update
+         if (this.entity instanceof ItemFrame) {
 @@ -416,6 +_,26 @@
      }
      // Paper end - Rework map holder tracking
