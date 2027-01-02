@@ -13,13 +13,24 @@
      private final ServerLevel world;
      private final ChunkTaskScheduler taskScheduler;
      // Folia start - region threading
-@@ -476,7 +_,45 @@
+@@ -172,6 +_,10 @@
+         this.taskScheduler = taskScheduler;
+         this.ticketLockArea = new ReentrantAreaLock(taskScheduler.getChunkSystemLockShift());
+         this.unloadQueue = new ChunkUnloadQueue(((ChunkSystemServerLevel)world).moonrise$getRegionChunkShift());
++        // Canvas start - only create chunk holders that are needed
++        this.canvas$idleQueue = new ChunkUnloadQueue(((ChunkSystemServerLevel)world).moonrise$getRegionChunkShift());
++        this.canvas$generating = new ChunkUnloadQueue(((ChunkSystemServerLevel)world).moonrise$getRegionChunkShift());
++        // Canvas end - only create chunk holders that are needed
+     }
+ 
+     public boolean processTicketUpdates(final int chunkX, final int chunkZ) {
+@@ -476,7 +_,111 @@
          }
      }
  
 +    // Canvas start - only create chunk holders that are needed
 +    // full chunks track the full status of the chunks this close to them, every chunk further out is only used to generate
-+    private static final int CANVAS$MAX_REQUIRED_LEVEL = ChunkLevel.byStatus(FullChunkStatus.FULL) + NewChunkHolder.NEIGHBOUR_RADIUS;
++    static final int CANVAS$MAX_REQUIRED_LEVEL = ChunkLevel.byStatus(FullChunkStatus.FULL) + NewChunkHolder.NEIGHBOUR_RADIUS;
 +
 +    // must hold ticket lock and scheduling lock in the radius
 +    void canvas$createChunkHolders(final int chunkX, final int chunkZ, final int radius, final List<ChunkProgressionTask> scheduledTasks,
@@ -37,13 +48,79 @@
 +                    throw new IllegalStateException("Chunk " + new ChunkPos(x, z) + " is needed to generate " + new ChunkPos(chunkX, chunkZ) + " but has no ticket level");
 +                }
 +
-+                // one without a level was made to load entities or points of interest, and its ticket may be gone again
++                // one without a level was made to load entities or points of interest, or was idle, and may be about to unload
 +                if (holder == null) {
 +                    holder = this.createChunkHolder(key);
 +                    this.chunkHolders.put(key, holder);
 +                }
 +                holder.updateTicketLevel(level);
 +                holder.processTicketLevelUpdate(scheduledTasks, changedFullStatus);
++            }
++        }
++    }
++
++    private static final int CANVAS$IDLE_SWEEP_TICKS = 20;
++    private static final int CANVAS$IDLE_SWEEP_PARTS = 5;
++    private static final int CANVAS$IDLE_SWEEPS = 3;
++
++    // chunk holders which are only used to generate others
++    final ChunkUnloadQueue canvas$idleQueue;
++    // those which generate or wait to, whose neighbours have to stay or they may never get to it
++    final ChunkUnloadQueue canvas$generating;
++
++    private boolean canvas$isGeneratingNear(final int sectionX, final int sectionZ) {
++        final int shift = this.canvas$generating.coordinateShift;
++        final int radius = (ChunkTaskScheduler.getMaxAccessRadius() + (1 << shift) - 1) >> shift;
++        for (int z = sectionZ - radius; z <= sectionZ + radius; ++z) {
++            for (int x = sectionX - radius; x <= sectionX + radius; ++x) {
++                if (this.canvas$generating.getSectionUnsynchronized(x, z) != null) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    // unloads those nothing has used for 10 seconds, they are created again when a chunk near them generates
++    private void canvas$unloadIdle() {
++        final long sweep = io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() / CANVAS$IDLE_SWEEP_TICKS;
++        if (io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() % CANVAS$IDLE_SWEEP_TICKS != 0) {
++            return;
++        }
++
++        final int shift = this.canvas$idleQueue.coordinateShift;
++        final List<ChunkProgressionTask> scheduledTasks = new ArrayList<>();
++        final List<NewChunkHolder> changedFullStatus = new ArrayList<>();
++        for (final ChunkUnloadQueue.SectionToUnload sectionRef : this.canvas$idleQueue.retrieveForCurrentRegion()) {
++            if (sectionRef.order() % CANVAS$IDLE_SWEEP_PARTS != sweep % CANVAS$IDLE_SWEEP_PARTS) {
++                continue;
++            }
++
++            final int lowerX = sectionRef.sectionX() << shift;
++            final int lowerZ = sectionRef.sectionZ() << shift;
++            final ReentrantAreaLock.Node ticketLock = this.ticketLockArea.lock(lowerX, lowerZ);
++            try {
++                final ReentrantAreaLock.Node schedulingLock = this.taskScheduler.schedulingLockArea.lock(lowerX, lowerZ);
++                try {
++                    final ChunkUnloadQueue.UnloadSection section = this.canvas$idleQueue.getSectionUnsynchronized(sectionRef.sectionX(), sectionRef.sectionZ());
++                    if (section == null) {
++                        continue;
++                    }
++
++                    final boolean isNeeded = this.canvas$isGeneratingNear(sectionRef.sectionX(), sectionRef.sectionZ());
++                    for (final long key : section.chunks.toLongArray()) {
++                        final NewChunkHolder holder = this.chunkHolders.get(key);
++                        final boolean isSource = (this.ticketLevelPropagator.canvas$getSourceAndLevel(CoordinateUtils.getChunkX(key), CoordinateUtils.getChunkZ(key)) >>> 8) != 0;
++                        if (!isSource && holder.canvas$isIdle(isNeeded, CANVAS$IDLE_SWEEPS)) {
++                            holder.updateTicketLevel(MAX_TICKET_LEVEL + 1);
++                            holder.processTicketLevelUpdate(scheduledTasks, changedFullStatus);
++                        }
++                    }
++                } finally {
++                    this.taskScheduler.schedulingLockArea.unlock(schedulingLock);
++                }
++            } finally {
++                this.ticketLockArea.unlock(ticketLock);
 +            }
 +        }
 +    }
@@ -59,12 +136,13 @@
          @Override
          protected void processLevelUpdates(final Long2ByteLinkedOpenHashMap updates) {
              // first the necessary chunkholders must be created, so just update the ticket levels
-@@ -486,7 +_,7 @@
+@@ -486,7 +_,8 @@
                  final int newLevel = convertBetweenTicketLevels((int)entry.getByteValue());
  
                  NewChunkHolder current = ChunkHolderManager.this.chunkHolders.get(key);
 -                if (current == null && newLevel > MAX_TICKET_LEVEL) {
-+                if (current == null && (newLevel > MAX_TICKET_LEVEL || (newLevel > CANVAS$MAX_REQUIRED_LEVEL && !this.canvas$isSource(key)))) { // Canvas - only create chunk holders that are needed
++                final boolean isUnloaded = current == null || current.getCurrentTicketLevel() > MAX_TICKET_LEVEL; // Canvas - only create chunk holders that are needed
++                if (isUnloaded && (newLevel > MAX_TICKET_LEVEL || (newLevel > CANVAS$MAX_REQUIRED_LEVEL && !this.canvas$isSource(key)))) { // Canvas - only create chunk holders that are needed
                      // not loaded and it shouldn't be loaded!
                      iterator.remove();
                      continue;
@@ -298,7 +376,7 @@
      public void raisePriority(final int x, final int z, final Priority priority) {
          final NewChunkHolder chunkHolder = this.getChunkHolder(x, z);
          if (chunkHolder != null) {
-@@ -1348,6 +_,7 @@
+@@ -1348,10 +_,12 @@
      // note: never call while inside the chunk system, this will absolutely break everything
      public void processUnloads() {
          TickThread.ensureTickThread("Cannot unload chunks off-main");
@@ -306,6 +384,11 @@
  
          if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
              throw new IllegalStateException("Cannot unload chunks recursively");
+         }
++        this.canvas$unloadIdle(); // Canvas - only create chunk holders that are needed
+         final int sectionShift = this.unloadQueue.coordinateShift; // sectionShift <= lock shift
+         final List<ChunkUnloadQueue.SectionToUnload> unloadSectionsForRegion = this.unloadQueue.retrieveForCurrentRegion(); // Folia - region threading
+         int unloadCountTentative = 0;
 @@ -1444,6 +_,7 @@
                          if (state == null) {
                              // can unload immediately

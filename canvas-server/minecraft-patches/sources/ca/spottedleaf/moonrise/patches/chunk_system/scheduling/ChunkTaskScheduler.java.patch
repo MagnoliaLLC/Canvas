@@ -67,7 +67,7 @@
 +    // Canvas start - only create chunk holders that are needed
 +    private static boolean canvas$isMissingNeighbour(final NewChunkHolder[] near) {
 +        for (final NewChunkHolder holder : near) {
-+            if (holder == null) {
++            if (holder == null || holder.getCurrentTicketLevel() > ChunkHolderManager.MAX_TICKET_LEVEL) {
 +                return true;
 +            }
 +        }

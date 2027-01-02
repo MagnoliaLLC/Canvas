@@ -85,6 +85,28 @@
          this.neighboursWaitingForUs.put(neighbour, requiredStatus);
          if (wasEmpty) {
              this.checkUnload();
+@@ -709,6 +_,21 @@
+             return "ticket_level";
+         }
+ 
++        // Canvas start - only create chunk holders that are needed
++        return this.canvas$getUse();
++    }
++
++    private boolean canvas$inIdleQueue;
++    private int canvas$idleSweeps;
++
++    // must hold scheduling lock
++    boolean canvas$isIdle(final boolean needed, final int sweeps) {
++        this.canvas$idleSweeps = !needed && this.canvas$getUse() == null ? this.canvas$idleSweeps + 1 : 0;
++        return this.canvas$idleSweeps >= sweeps;
++    }
++
++    private String canvas$getUse() {
++        // Canvas end - only create chunk holders that are needed
+         // are we being used by another chunk for generation?
+         if (this.totalNeighboursUsingThisChunk != 0) {
+             return "neighbours_generating";
 @@ -843,10 +_,8 @@
          // chunk state
          this.currentChunk = null;
@@ -122,6 +144,44 @@
                  this.checkUnload();
              }
          }
+@@ -994,7 +_,7 @@
+                 // need to cancel all tasks
+                 // note: requested status must be set to null here before cancellation, to indicate to the
+                 // completion logic that we do not want rescheduling to occur
+-                this.requestedGenStatus = null;
++                this.canvas$setRequestedGenStatus(null); // Canvas - only create chunk holders that are needed
+                 this.cancelGenTask();
+             } else {
+                 final ChunkStatus toCancel = ((ChunkSystemChunkStatus)maxGenerationStatusNew).moonrise$getNextStatus();
+@@ -1005,7 +_,7 @@
+                     // clamp requested status to the maximum
+                     if (this.currentGenStatus != null && this.currentGenStatus.isOrAfter(maxGenerationStatusNew)) {
+                         // already generated to status, so we must cancel
+-                        this.requestedGenStatus = null;
++                        this.canvas$setRequestedGenStatus(null); // Canvas - only create chunk holders that are needed
+                         this.cancelGenTask();
+                     } else {
+                         // not generated to status, so we may have to cancel
+@@ -1059,6 +_,19 @@
+             this.checkUnload();
+         }
+ 
++        // Canvas start - only create chunk holders that are needed
++        final boolean onlyGenerates = newLevel > ChunkHolderManager.CANVAS$MAX_REQUIRED_LEVEL && !newUnloaded;
++        if (this.canvas$inIdleQueue != onlyGenerates) {
++            this.canvas$inIdleQueue = onlyGenerates;
++            this.canvas$idleSweeps = 0;
++            if (onlyGenerates) {
++                this.scheduler.chunkHolderManager.canvas$idleQueue.addChunk(this.chunkX, this.chunkZ);
++            } else {
++                this.scheduler.chunkHolderManager.canvas$idleQueue.removeChunk(this.chunkX, this.chunkZ);
++            }
++        }
++        // Canvas end - only create chunk holders that are needed
++
+         // Don't really have a choice but to place this hook here
+         PlatformHooks.get().onChunkHolderTicketChange(this.world, this.vanillaChunkHolder, oldLevel, newLevel);
+     }
 @@ -1195,8 +_,16 @@
  
      private boolean processingFullStatus = false;
@@ -139,7 +199,33 @@
      }
  
      // only to be called on the main thread, no locks need to be held
-@@ -1329,6 +_,13 @@
+@@ -1316,19 +_,38 @@
+             return false;
+         }
+         if (this.requestedGenStatus == null || !this.requestedGenStatus.isOrAfter(toStatus)) {
+-            this.requestedGenStatus = toStatus;
++            this.canvas$setRequestedGenStatus(toStatus); // Canvas - only create chunk holders that are needed
+         }
+         return true;
+     }
+ 
+     public void setGenerationTarget(final ChunkStatus toStatus) {
++        this.canvas$setRequestedGenStatus(toStatus); // Canvas - only create chunk holders that are needed
++    }
++
++    // Canvas start - only create chunk holders that are needed
++    // must hold scheduling lock
++    private void canvas$setRequestedGenStatus(final ChunkStatus toStatus) {
++        if (this.requestedGenStatus == null && toStatus != null) {
++            this.scheduler.chunkHolderManager.canvas$generating.addChunk(this.chunkX, this.chunkZ);
++        } else if (this.requestedGenStatus != null && toStatus == null) {
++            this.scheduler.chunkHolderManager.canvas$generating.removeChunk(this.chunkX, this.chunkZ);
++        }
+         this.requestedGenStatus = toStatus;
+     }
++    // Canvas end - only create chunk holders that are needed
+ 
+     public boolean hasGenerationTask() {
          return this.generationTask != null;
      }
  
@@ -213,6 +299,15 @@
          if (newChunk != null || (this.requestedGenStatus == null || !this.requestedGenStatus.isOrAfter(newStatus))) {
              this.completeStatusConsumers(newStatus, newChunk);
          }
+@@ -1420,7 +_,7 @@
+             // however, because generationTask is only set to null on _completion_, the scheduler leaves
+             // the rescheduling logic to us here
+             final ChunkStatus requestedGenStatus = this.requestedGenStatus;
+-            this.requestedGenStatus = null;
++            this.canvas$setRequestedGenStatus(null); // Canvas - only create chunk holders that are needed
+             if (requestedGenStatus != null) {
+                 // it looks like it has been requested, so we must reschedule
+                 if (!this.neighboursWaitingForUs.isEmpty()) {
 @@ -1462,7 +_,7 @@
                          chunkHolder.checkUnload();
                      }
@@ -238,6 +333,15 @@
  
          if (newStatus == ChunkStatus.FULL) {
              this.lockPriority();
+@@ -1545,7 +_,7 @@
+         } else {
+             // we're done now
+             if (requestedGenStatus != null) {
+-                this.requestedGenStatus = null;
++                this.canvas$setRequestedGenStatus(null); // Canvas - only create chunk holders that are needed
+             }
+             // reached final stage, so stop scheduling now
+             this.setPriority(null);
 @@ -1688,6 +_,11 @@
          }
  
