@@ -1,6 +1,16 @@
 --- a/src/main/java/io/papermc/paper/world/worldgen/OptionallyFlatBedrockCondition.java
 +++ b/src/main/java/io/papermc/paper/world/worldgen/OptionallyFlatBedrockCondition.java
-@@ -68,8 +_,7 @@
+@@ -60,16 +_,17 @@
+             protected boolean compute() {
+                 final int blockY = this.context.blockY();
+                 if (blockY <= trueAtAndBelowY) {
++                    this.canvas$downTo = Integer.MIN_VALUE; // Canvas - apply surface rules to stretches of stone
+                     return true;
+                 }
+ 
+                 if (blockY >= falseAtAndAboveY) {
++                    this.canvas$downTo = Math.max(falseAtAndAboveY, trueAtAndBelowY + 1); // Canvas - apply surface rules to stretches of stone
+                     return false;
                  }
  
                  final double probability = Mth.map(blockY, trueAtAndBelowY, falseAtAndAboveY, 1.0, 0.0);

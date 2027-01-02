@@ -44,7 +44,7 @@
              final short position = (short)(x | (z << 4) | (y << (4+4)));
  
              if (oldTicking) {
-@@ -165,6 +_,12 @@
+@@ -165,10 +_,53 @@
          }
  
          this.updateBlockCallback(sectionX, sectionY, sectionZ, state, previous); // Paper - block counting
@@ -56,6 +56,47 @@
 +        this.canvas$updateTickingBlockCount(); // Canvas - optimize random tick
  
          return previous;
+     }
+ 
++    // Canvas start - apply surface rules to stretches of stone
++    public void canvas$fillColumn(final int x, final int minY, final int maxY, final int z, final BlockState state) {
++        final boolean needsCallback = state.isRandomlyTicking() || ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.isSpecialCollidingBlock(state);
++        if (needsCallback || this.canvas$shapes != null) {
++            for (int y = maxY; y >= minY; y--) {
++                this.setBlockState(x, y, z, state, false);
++            }
++            return;
++        }
++
++        final int id = this.states.canvas$idForFill(state);
++        final PalettedContainer.Data<BlockState> data = this.states.data;
++        int filled = 0;
++
++        for (int y = maxY; y >= minY; y--) {
++            final int index = y << 8 | z << 4 | x;
++            final int previous = data.storage().get(index);
++            if (previous != id && !PalettedContainer.readPalette(data, previous).isAir()) {
++                this.setBlockState(x, y, z, state, false);
++            } else if (previous != id) {
++                data.storage().set(index, id);
++                filled++;
++            }
++        }
++
++        if (!state.isAir()) {
++            this.nonEmptyBlockCount += (short)filled;
++            if (!state.getFluidState().isEmpty()) {
++                this.fluidCount += (short)filled;
++                if (state.getFluidState().isRandomlyTicking()) {
++                    this.tickingFluidCount += (short)filled;
++                }
++            }
++        }
++    }
++    // Canvas end - apply surface rules to stretches of stone
++
+     public boolean hasOnlyAir() {
+         return this.nonEmptyBlockCount == 0;
      }
 @@ -197,7 +_,7 @@
          this.tickingBlockCount = (short)0;

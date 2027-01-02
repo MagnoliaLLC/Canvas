@@ -12,6 +12,7 @@ public final class GenerationBuffers {
     private int[] columnMinY = new int[0];
     private int[] columnMaxY = new int[0];
     private double[] biomeFiddle = new double[0];
+    private final double[] biomeCorners = new double[3 * 4 * 8];
 
     private GenerationBuffers() {}
 
@@ -82,5 +83,14 @@ public final class GenerationBuffers {
             this.biomeFiddle = new double[length];
         }
         return this.biomeFiddle;
+    }
+
+    /**
+     * Gets the array for how far the places of a cell are from the corners around it
+     *
+     * @return the array, with a value for each axis, place on it and corner
+     */
+    public double[] biomeCorners() {
+        return this.biomeCorners;
     }
 }

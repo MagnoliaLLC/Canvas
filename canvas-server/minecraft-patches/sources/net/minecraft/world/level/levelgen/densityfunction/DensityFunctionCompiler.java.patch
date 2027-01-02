@@ -1,0 +1,40 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/DensityFunctionCompiler.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/DensityFunctionCompiler.java
+@@ -55,6 +_,24 @@
+         }
+     }
+ 
++    // Canvas start - work out densities by cell
++    private final Map<DensityFunction, java.util.Optional<io.canvasmc.canvas.world.levelgen.CellDensity>> canvas$cellDensities = new ConcurrentHashMap<>();
++
++    public io.canvasmc.canvas.world.levelgen.@org.jspecify.annotations.Nullable CellDensity canvas$byCell(final DensityFunction function) {
++        return this.canvas$cellDensities.computeIfAbsent(function, toCompile -> {
++            this.compileLock.lock();
++
++            try {
++                return java.util.Optional.ofNullable(io.canvasmc.canvas.world.levelgen.CellDensity.of(
++                    this.optimizerRule.rewrite(toCompile), this.context, compiled -> compiled instanceof PreparedCache cache ? cache.canvas$input : compiled
++                ));
++            } finally {
++                this.compileLock.unlock();
++            }
++        }).orElse(null);
++    }
++    // Canvas end - work out densities by cell
++
+     private DensityFunction reuseOrPrepareCache(final CacheFunction cache) {
+         DensityFunctionCompiler.PreparedCache prepared = this.preparedCaches.get(cache.input());
+         if (prepared == null) {
+@@ -69,10 +_,10 @@
+         int id = this.nextCacheId++;
+         DensityFunction input = this.optimizerRule.rewrite(cache.input());
+         CachingDensitySampler cachingSampler = new CachingDensitySampler(id, input.compileSampler(this.context));
+-        return new DensityFunctionCompiler.PreparedCache(id, input.range(), input.domainAxes(), cachingSampler);
++        return new DensityFunctionCompiler.PreparedCache(id, input.range(), input.domainAxes(), cachingSampler, input); // Canvas - work out densities by cell
+     }
+ 
+-    private record PreparedCache(int id, @Override Interval range, @Override @DensityFunction.Axes int domainAxes, DensitySampler cachingSampler)
++    private record PreparedCache(int id, @Override Interval range, @Override @DensityFunction.Axes int domainAxes, DensitySampler cachingSampler, DensityFunction canvas$input) // Canvas - work out densities by cell
+         implements DensityFunction {
+         @Override
+         public DensitySampler compileSampler(final DensityFunction.CompileContext context) {

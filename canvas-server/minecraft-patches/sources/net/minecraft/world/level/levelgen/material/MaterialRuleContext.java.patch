@@ -1,5 +1,83 @@
 --- a/net/minecraft/world/level/levelgen/material/MaterialRuleContext.java
 +++ b/net/minecraft/world/level/levelgen/material/MaterialRuleContext.java
+@@ -57,6 +_,19 @@
+     private int stoneDepthBelow;
+     private int stoneDepthAbove;
+     public final net.minecraft.server.level.ServerLevel serverLevel; // Paper - Flat bedrock generator settings
++    // Canvas start - apply surface rules to stretches of stone
++    private long canvas$stretch;
++    private int canvas$biomeDownTo;
++    public int canvas$sameDownTo; // the lowest height down to which everything asked for so far is the same as at this block
++
++    public void canvas$sameDownTo(final int blockY) {
++        this.canvas$sameDownTo = Math.max(this.canvas$sameDownTo, blockY);
++    }
++
++    public int canvas$biomeDownTo() {
++        return this.canvas$biomeDownTo;
++    }
++    // Canvas end - apply surface rules to stretches of stone
+ 
+     // Paper start - optimise chunk generation
+     private ca.spottedleaf.moonrise.patches.chunk_gen.buffer_alloc.ThreadLocalFixedDensityBufferCache allocator;
+@@ -111,6 +_,10 @@
+     public void updateXZ(final int blockX, final int blockZ, final int surfaceGradientX, final int surfaceGradientZ) {
+         this.lastUpdateXZ++;
+         this.lastUpdateY++;
++        // Canvas start - apply surface rules to stretches of stone
++        this.canvas$stretch++;
++        this.biome = null;
++        // Canvas end - apply surface rules to stretches of stone
+         this.blockX = blockX;
+         this.blockZ = blockZ;
+         this.surfaceGradientX = surfaceGradientX;
+@@ -120,7 +_,14 @@
+ 
+     public void updateY(final int stoneDepthAbove, final int stoneDepthBelow, final int waterHeight, final int blockY) {
+         this.lastUpdateY++;
+-        this.biome = null;
++        // Canvas start - apply surface rules to stretches of stone
++        if (waterHeight != this.waterHeight
++            || blockY + stoneDepthAbove != this.blockY + this.stoneDepthAbove
++            || blockY - stoneDepthBelow != this.blockY - this.stoneDepthBelow) {
++            this.canvas$stretch++;
++        }
++        this.canvas$sameDownTo = Integer.MIN_VALUE;
++        // Canvas end - apply surface rules to stretches of stone
+         this.blockY = blockY;
+         this.waterHeight = waterHeight;
+         this.stoneDepthBelow = stoneDepthBelow;
+@@ -137,11 +_,20 @@
+     }
+ 
+     public Holder<Biome> getBiome() {
+-        if (this.biome == null) {
++        // Canvas start - apply surface rules to stretches of stone
++        if (this.biome == null || this.blockY < this.canvas$biomeDownTo) {
+             this.biome = this.biomeGetter.getBiome(this.blockX, this.blockY, this.blockZ);
++            final int lowest = Math.max(this.blockY & ~15, this.blockY - this.stoneDepthBelow + 1);
++            int downTo = this.blockY;
++            while (downTo > lowest && this.biomeGetter.getBiome(this.blockX, downTo - 1, this.blockZ) == this.biome) {
++                downTo--;
++            }
++            this.canvas$biomeDownTo = downTo;
+         }
+ 
++        this.canvas$sameDownTo(this.canvas$biomeDownTo);
+         return this.biome;
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ 
+     public int getSeaLevel() {
+@@ -228,7 +_,7 @@
+         MaterialRuleContext.PrefillableDensityGetter densities = this.densityGetterCache.computeIfAbsent(function, f -> {
+             boolean is2d = (f.domainAxes() & DensityFunction.AXIS_Y) == 0;
+             DensitySampler.Bound sampler = this.densitySamplers.get(f);
+-            return new MaterialRuleContext.PrefillableDensityGetter(sampler, is2d, is2d ? this.expectedVolume2d : this.expectedVolume);
++            return new MaterialRuleContext.PrefillableDensityGetter(sampler, is2d, is2d ? this.expectedVolume2d : this.expectedVolume, f); // Canvas - work out densities by cell
+         });
+         if (prefill) {
+             densities.prefillIfNeeded();
 @@ -292,7 +_,7 @@
      public abstract static class LazyXZCondition implements ConditionEvaluator {
          protected final MaterialRuleContext context;
@@ -31,19 +109,23 @@
          }
  
          protected abstract boolean compute();
-@@ -321,7 +_,7 @@
+@@ -321,27 +_,26 @@
      public abstract static class LazyYCondition implements ConditionEvaluator {
          protected final MaterialRuleContext context;
          private long lastUpdate;
 -        private @Nullable Boolean result;
 +        private boolean result; // Canvas - optimize surface rules
++        protected int canvas$downTo; // Canvas - apply surface rules to stretches of stone - the lowest height with the same result, only this block unless compute says otherwise
  
          protected LazyYCondition(final MaterialRuleContext context) {
              this.context = context;
-@@ -331,17 +_,13 @@
+-            this.lastUpdate = context.lastUpdateY - 1L;
++            this.lastUpdate = context.canvas$stretch - 1L; // Canvas - apply surface rules to stretches of stone
+         }
+ 
          @Override
          public boolean test() {
-             long lastContextUpdate = this.context.lastUpdateY;
+-            long lastContextUpdate = this.context.lastUpdateY;
 -            if (lastContextUpdate == this.lastUpdate) {
 -                if (this.result == null) {
 -                    throw new IllegalStateException("Update triggered but the result is null");
@@ -51,14 +133,82 @@
 -                    return this.result;
 -                }
 -            } else {
++            long lastContextUpdate = this.context.canvas$stretch; // Canvas - apply surface rules to stretches of stone
 +            // Canvas start - optimize surface rules
-+            if (lastContextUpdate != this.lastUpdate) {
++            if (lastContextUpdate != this.lastUpdate || this.context.blockY < this.canvas$downTo) { // Canvas - apply surface rules to stretches of stone
                  this.lastUpdate = lastContextUpdate;
++                this.canvas$downTo = this.context.blockY; // Canvas - apply surface rules to stretches of stone
                  this.result = this.compute();
 -                return this.result;
              }
++            this.context.canvas$sameDownTo(this.canvas$downTo); // Canvas - apply surface rules to stretches of stone
 +            return this.result;
 +            // Canvas end - optimize surface rules
          }
  
          protected abstract boolean compute();
+@@ -354,8 +_,13 @@
+         private @Nullable DensityBuffer prefillBuffer;
+         private long lastUpdate;
+         private float lastValue;
++        // Canvas start - work out densities by cell
++        private final DensityFunction canvas$function;
++        private io.canvasmc.canvas.world.levelgen.CellDensity.@Nullable Cells canvas$cells;
++        // Canvas end - work out densities by cell
+ 
+-        private PrefillableDensityGetter(final DensitySampler.Bound sampler, final boolean is2d, final DensityVolume prefillVolume) {
++        private PrefillableDensityGetter(final DensitySampler.Bound sampler, final boolean is2d, final DensityVolume prefillVolume, final DensityFunction canvas$function) { // Canvas - work out densities by cell
++            this.canvas$function = canvas$function; // Canvas - work out densities by cell
+             this.sampler = sampler;
+             this.is2d = is2d;
+             this.prefillVolume = prefillVolume;
+@@ -363,7 +_,12 @@
+         }
+ 
+         public void prefillIfNeeded() {
+-            if (this.prefillBuffer == null) {
++            // Canvas start - work out densities by cell
++            if (this.canvas$cells == null && this.prefillBuffer == null && !this.is2d) {
++                this.canvas$cells = MaterialRuleContext.this.densitySamplers.canvas$byCell(this.canvas$function, this.prefillVolume);
++            }
++            if (this.canvas$cells == null && this.prefillBuffer == null) {
++            // Canvas end - work out densities by cell
+                 // Paper start - optimise chunk generation
+                 // The allocations here are huge (typically 16x16x(1/2 world height)), and avoidable with pooling.
+                 final ca.spottedleaf.moonrise.patches.chunk_gen.buffer_alloc.ThreadLocalFixedDensityBufferCache allocator = MaterialRuleContext.this.allocator;
+@@ -375,6 +_,14 @@
+ 
+         @Override
+         public float get() {
++            // Canvas start - work out densities by cell
++            if (this.canvas$cells != null && this.prefillVolume.indexOfBlock(MaterialRuleContext.this.blockX, MaterialRuleContext.this.blockY, MaterialRuleContext.this.blockZ) != DensityVolume.NO_BLOCK) {
++                final int x = MaterialRuleContext.this.blockX - this.prefillVolume.minBlockX();
++                final int y = MaterialRuleContext.this.blockY - this.prefillVolume.minBlockY();
++                final int z = MaterialRuleContext.this.blockZ - this.prefillVolume.minBlockZ();
++                return this.canvas$cells.at(x, y, z);
++            }
++            // Canvas end - work out densities by cell
+             if (this.prefillBuffer != null) {
+                 int blockY = this.is2d ? 0 : MaterialRuleContext.this.blockY;
+                 int index = this.prefillVolume.indexOfBlock(MaterialRuleContext.this.blockX, blockY, MaterialRuleContext.this.blockZ);
+@@ -391,5 +_,20 @@
+ 
+             return this.lastValue;
+         }
++
++        // Canvas start - apply surface rules to stretches of stone
++        @Override
++        public int canvas$notPositiveDownTo() {
++            final int blockY = MaterialRuleContext.this.blockY;
++            if (this.canvas$cells == null || this.prefillVolume.indexOfBlock(MaterialRuleContext.this.blockX, blockY, MaterialRuleContext.this.blockZ) == DensityVolume.NO_BLOCK) {
++                return this.get() <= 0.0F ? blockY : blockY + 1;
++            }
++
++            final int minBlockY = this.prefillVolume.minBlockY();
++            return minBlockY + this.canvas$cells.emptyDownTo(
++                MaterialRuleContext.this.blockX - this.prefillVolume.minBlockX(), blockY - minBlockY, MaterialRuleContext.this.blockZ - this.prefillVolume.minBlockZ()
++            );
++        }
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ }

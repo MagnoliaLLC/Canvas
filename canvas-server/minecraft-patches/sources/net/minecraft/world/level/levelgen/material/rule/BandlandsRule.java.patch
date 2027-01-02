@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/BandlandsRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/BandlandsRule.java
+@@ -15,6 +_,11 @@
+ 
+     @Override
+     public RuleEvaluator compile(final MaterialRuleContext context) {
+-        return context::getBand;
++        // Canvas start - apply surface rules to stretches of stone
++        return (blockX, blockY, blockZ) -> {
++            context.canvas$sameDownTo(blockY);
++            return context.getBand(blockX, blockY, blockZ);
++        };
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ }

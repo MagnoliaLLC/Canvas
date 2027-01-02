@@ -1,0 +1,31 @@
+--- a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
++++ b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
+@@ -65,13 +_,23 @@
+         int seaLevel = settings.seaLevel();
+         Aquifer.FluidStatus seaStatus = new Aquifer.FluidStatus(seaLevel, settings.defaultFluid());
+         Aquifer.FluidStatus emptyStatus = new Aquifer.FluidStatus(DimensionType.MIN_Y * 2, Blocks.AIR.defaultBlockState());
+-        return (x, y, z) -> {
+-            if (SharedConstants.DEBUG_DISABLE_FLUID_GENERATION) {
+-                return emptyStatus;
+-            } else {
+-                return y < Math.min(-54, seaLevel) ? lavaStatus : seaStatus;
++        // Canvas start - work out densities by cell
++        return new Aquifer.FluidPicker() {
++            @Override
++            public Aquifer.FluidStatus computeFluid(final int x, final int y, final int z) {
++                if (SharedConstants.DEBUG_DISABLE_FLUID_GENERATION) {
++                    return emptyStatus;
++                } else {
++                    return y < Math.min(-54, seaLevel) ? lavaStatus : seaStatus;
++                }
++            }
++
++            @Override
++            public int canvas$airFrom() {
++                return seaLevel;
+             }
+         };
++        // Canvas end - work out densities by cell
+     }
+ 
+     @Override

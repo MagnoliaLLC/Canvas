@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/chunk/CarvingMask.java
++++ b/net/minecraft/world/level/chunk/CarvingMask.java
+@@ -79,6 +_,14 @@
+             int indexY = y - CarvingMask.this.minY;
+             return indexY >= 0 && indexY < CarvingMask.this.height && CarvingMask.this.mask.get(this.baseIndex + indexY);
+         }
++
++        // Canvas start - apply surface rules to stretches of stone
++        public int canvas$lowestUncarved(final int fromY, final int toY) {
++            final int indexY = Math.min(fromY - CarvingMask.this.minY, CarvingMask.this.height - 1);
++            final int carved = indexY < 0 ? -1 : CarvingMask.this.mask.previousSetBit(this.baseIndex + indexY);
++            return carved < this.baseIndex ? toY : Math.max(toY, carved - this.baseIndex + CarvingMask.this.minY + 1);
++        }
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ 
+     @FunctionalInterface

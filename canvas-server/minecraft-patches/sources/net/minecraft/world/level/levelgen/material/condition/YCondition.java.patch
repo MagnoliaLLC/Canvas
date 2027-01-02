@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/YCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/YCondition.java
+@@ -26,8 +_,12 @@
+         return new MaterialRuleContext.LazyYCondition(ruleContext) {
+             @Override
+             protected boolean compute() {
+-                return this.context.blockY() + (YCondition.this.addStoneDepth ? this.context.stoneDepthAbove() : 0)
+-                    >= this.context.resolveAnchorY(YCondition.this.anchor) + this.context.surfaceDepth() * YCondition.this.surfaceDepthMultiplier;
++                // Canvas start - apply surface rules to stretches of stone
++                final int minHeight = this.context.resolveAnchorY(YCondition.this.anchor) + this.context.surfaceDepth() * YCondition.this.surfaceDepthMultiplier;
++                final boolean result = this.context.blockY() + (YCondition.this.addStoneDepth ? this.context.stoneDepthAbove() : 0) >= minHeight;
++                this.canvas$downTo = result && !YCondition.this.addStoneDepth ? minHeight : Integer.MIN_VALUE;
++                return result;
++                // Canvas end - apply surface rules to stretches of stone
+             }
+         };
+     }

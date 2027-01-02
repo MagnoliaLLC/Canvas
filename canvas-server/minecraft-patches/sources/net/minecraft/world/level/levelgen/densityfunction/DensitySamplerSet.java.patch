@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/DensitySamplerSet.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/DensitySamplerSet.java
+@@ -7,4 +_,16 @@
+     default float sampleValue(final DensityFunction function, final int blockX, final int blockY, final int blockZ) {
+         return this.get(function).sampleValue(blockX, blockY, blockZ);
+     }
++
++    // Canvas start - work out densities by cell
++    default io.canvasmc.canvas.world.levelgen.CellDensity.@org.jspecify.annotations.Nullable Cells canvas$byCell(final DensityFunction function, final DensityVolume volume) {
++        return null;
++    }
++    // Canvas end - work out densities by cell
++
++    // Canvas start - share fluids between chunks
++    default java.util.concurrent.atomic.@org.jspecify.annotations.Nullable AtomicReferenceArray<net.minecraft.world.level.levelgen.Aquifer.CanvasLocatedFluid> canvas$sharedFluids() {
++        return null;
++    }
++    // Canvas end - share fluids between chunks
+ }

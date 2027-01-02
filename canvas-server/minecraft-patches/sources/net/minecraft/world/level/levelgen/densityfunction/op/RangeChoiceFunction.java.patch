@@ -1,0 +1,44 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/op/RangeChoiceFunction.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/op/RangeChoiceFunction.java
+@@ -89,35 +_,23 @@
+             return input >= this.minInclusive && input < this.maxExclusive;
+         }
+ 
+-        private DensitySampler selectSampler(final boolean firstInRange) {
+-            return firstInRange ? this.whenInRange : this.whenOutOfRange;
+-        }
+-
+         @Override
+         public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
+             try (ScopedDensityBuffer inputBuffer = context.acquireBuffer(volume)) {
+                 this.input.sampleVolume(context, inputBuffer, volume);
+-                boolean firstInRange = this.isInRange(inputBuffer.get(0));
+-                this.selectSampler(firstInRange).sampleVolume(context, outputBuffer, volume);
+-                int i = 1;
+-
+-                while (i < inputBuffer.size() && firstInRange == this.isInRange(inputBuffer.get(i))) {
+-                    i++;
+-                }
+-
+-                if (i == inputBuffer.size()) {
+-                    return;
+-                }
++                // Canvas start - only sample what is used
++                io.canvasmc.canvas.world.levelgen.DensityLayers.sampleIf(this.whenInRange, context, outputBuffer, volume, inputBuffer, this.minInclusive, this.maxExclusive, true);
+ 
+                 try (ScopedDensityBuffer otherBuffer = context.acquireBuffer(volume)) {
+-                    this.selectSampler(!firstInRange).sampleVolume(context, otherBuffer, volume);
++                    io.canvasmc.canvas.world.levelgen.DensityLayers.sampleIf(this.whenOutOfRange, context, otherBuffer, volume, inputBuffer, this.minInclusive, this.maxExclusive, false);
+ 
+-                    for (; i < inputBuffer.size(); i++) {
+-                        if (firstInRange != this.isInRange(inputBuffer.get(i))) {
++                    for (int i = 0; i < inputBuffer.size(); i++) {
++                        if (!this.isInRange(inputBuffer.get(i))) {
+                             outputBuffer.set(i, otherBuffer.get(i));
+                         }
+                     }
+                 }
++                // Canvas end - only sample what is used
+             }
+         }
+ 

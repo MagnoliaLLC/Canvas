@@ -1,0 +1,46 @@
+--- a/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
++++ b/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
+@@ -216,6 +_,27 @@
+                         }
+                     }
+ 
++                    // Canvas start - apply surface rules to stretches of stone
++                    if (!carved && !carvedTopBlock) {
++                        int lowestY = Math.max(this.ruleContext.canvas$sameDownTo, Math.max(minGenerationY, column.blockY(Math.max(nextCeilingY, 0))));
++                        if (carvingColumn != null) {
++                            lowestY = carvingColumn.canvas$lowestUncarved(blockY, lowestY);
++                        }
++                        lowestY = Math.min(lowestY, blockY);
++                        if (block != null) {
++                            canvas$fillBlocks(chunk, localX, lowestY, blockY, localZ, block);
++                            if (!block.getFluidState().isEmpty()) {
++                                for (int fluidY = blockY; fluidY >= lowestY; fluidY--) {
++                                    chunk.markPosForPostProcessing(mutablePos.setY(fluidY));
++                                }
++                            }
++                        }
++                        solidAboveDepth += blockY - lowestY;
++                        y -= blockY - lowestY;
++                        continue;
++                    }
++                    // Canvas end - apply surface rules to stretches of stone
++
+                     if (carvedTopBlock) {
+                         if (block != null && block.is(Blocks.DIRT)) {
+                             this.ruleContext.updateY(1, solidBelowDepth, fluidHeight, blockY);
+@@ -240,6 +_,15 @@
+         LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(blockY));
+         section.setBlockState(x, SectionPos.sectionRelative(blockY), z, block, false);
+     }
++
++    // Canvas start - apply surface rules to stretches of stone
++    private static void canvas$fillBlocks(final ChunkAccess chunk, final int x, final int minBlockY, final int maxBlockY, final int z, final BlockState block) {
++        for (int top = maxBlockY; top >= minBlockY; top = (top & ~15) - 1) {
++            final int bottom = Math.max(top & ~15, minBlockY);
++            chunk.getSection(chunk.getSectionIndex(top)).canvas$fillColumn(x, bottom & 15, top & 15, z, block);
++        }
++    }
++    // Canvas end - apply surface rules to stretches of stone
+ 
+     // Paper start - custom chunk generator support - support legacy noise generation
+     // Mojang merged noise directly into a per-column generation. The legacy chunk generator however

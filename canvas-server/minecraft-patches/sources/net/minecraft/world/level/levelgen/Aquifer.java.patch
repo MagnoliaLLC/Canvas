@@ -8,7 +8,56 @@
  import org.jspecify.annotations.Nullable;
  
  public interface Aquifer {
-@@ -124,6 +_,15 @@
+@@ -36,6 +_,13 @@
+             public boolean shouldScheduleFluidUpdate() {
+                 return false;
+             }
++
++            // Canvas start - work out densities by cell
++            @Override
++            public int canvas$airFrom() {
++                return fluidRule.canvas$airFrom();
++            }
++            // Canvas end - work out densities by cell
+         };
+     }
+ 
+@@ -43,6 +_,12 @@
+ 
+     boolean shouldScheduleFluidUpdate();
+ 
++    // Canvas start - work out densities by cell
++    default int canvas$airFrom() {
++        return Integer.MAX_VALUE;
++    }
++    // Canvas end - work out densities by cell
++
+     record Config(
+         DensityFunction barrierNoise,
+         DensityFunction fluidLevelFloodednessNoise,
+@@ -86,6 +_,12 @@
+ 
+     interface FluidPicker {
+         Aquifer.FluidStatus computeFluid(final int blockX, final int blockY, final int blockZ);
++
++        // Canvas start - work out densities by cell
++        default int canvas$airFrom() {
++            return Integer.MAX_VALUE;
++        }
++        // Canvas end - work out densities by cell
+     }
+ 
+     record FluidStatus(int fluidLevel, BlockState fluidType) {
+@@ -94,6 +_,8 @@
+         }
+     }
+ 
++    record CanvasLocatedFluid(long location, FluidStatus fluid) {} // Canvas - share fluids between chunks
++
+     class NoiseBasedAquifer implements Aquifer {
+         private static final int X_RANGE = 10;
+         private static final int Y_RANGE = 9;
+@@ -124,6 +_,17 @@
          private final PositionalRandomFactory positionalRandomFactory;
          private final Aquifer.@Nullable FluidStatus[] aquiferCache;
          private final long[] aquiferLocationCache;
@@ -20,11 +69,29 @@
 +        private final int[] canvas$cellY = new int[12];
 +        private final int[] canvas$cellHorizDistSqr = new int[12];
 +        private double canvas$barrierNoiseValue;
++        private final byte[] canvas$sameFluid;
 +        // Canvas end - optimize aquifer generation
++        private final java.util.concurrent.atomic.@Nullable AtomicReferenceArray<Aquifer.CanvasLocatedFluid> canvas$sharedFluids; // Canvas - share fluids between chunks
          private final Aquifer.FluidPicker globalFluidPicker;
          private final DensitySampler.Bound exclusion;
          private boolean shouldScheduleFluidUpdate;
-@@ -235,6 +_,44 @@
+@@ -153,6 +_,7 @@
+             this.exclusion = cachingSamplers.get(config.exclusion());
+             this.surfaceLevel = cachingSamplers.get(config.surfaceLevel());
+             this.positionalRandomFactory = positionalRandomFactory;
++            this.canvas$sharedFluids = cachingSamplers.canvas$sharedFluids(); // Canvas - share fluids between chunks
+             this.minGridX = gridX(volume.minBlockX() + -5) + 0;
+             this.globalFluidPicker = globalFluidPicker;
+             int maxGridX = gridX(volume.maxBlockX() + -5) + 1;
+@@ -166,6 +_,7 @@
+             int totalGridSize = this.gridSizeX * gridSizeY * this.gridSizeZ;
+             this.aquiferCache = new Aquifer.FluidStatus[totalGridSize];
+             this.aquiferLocationCache = new long[totalGridSize];
++            this.canvas$sameFluid = new byte[totalGridSize]; // Canvas - optimize aquifer generation
+             Arrays.fill(this.aquiferLocationCache, Long.MAX_VALUE);
+             int maxAdjustedSurfaceLevel = this.adjustSurfaceLevel(
+                 this.maxSurfaceLevel(fromGridX(this.minGridX, 0), fromGridZ(this.minGridZ, 0), fromGridX(maxGridX, 9), fromGridZ(maxGridZ, 9))
+@@ -235,6 +_,52 @@
              int xAnchor = gridX(blockX + -5);
              int yAnchor = gridY(blockY + 1);
              int zAnchor = gridZ(blockZ + -5);
@@ -64,6 +131,14 @@
 +                this.canvas$cachedX = blockX;
 +                this.canvas$cachedYAnchor = yAnchor;
 +                this.canvas$cachedZ = blockZ;
++            }
++
++            if (this.canvas$sameFluidAround(xAnchor, yAnchor, zAnchor)) {
++                final BlockState fluid = this.getAquiferStatus(cellIndex[0]).at(blockY);
++                if (!fluid.is(Blocks.WATER) || !this.globalFluidPicker.computeFluid(blockX, blockY - 1, blockZ).at(blockY - 1).is(Blocks.LAVA)) {
++                    this.shouldScheduleFluidUpdate = false;
++                    return SharedConstants.DEBUG_DISABLE_FLUID_GENERATION ? Blocks.AIR.defaultBlockState() : fluid;
++                }
 +            }
 +
              int distanceSqr1 = Integer.MAX_VALUE;
@@ -195,6 +270,40 @@
  
                  boolean mayFlow12 = !closestStatus1.equals(closestStatus2);
                  boolean mayFlow23 = similarity23 >= FLOWING_UPDATE_SIMULARITY && !closestStatus2.equals(closestStatus3);
+@@ -368,6 +_,33 @@
+             return this.shouldScheduleFluidUpdate;
+         }
+ 
++        // Canvas start - work out densities by cell
++        @Override
++        public int canvas$airFrom() {
++            return Math.max(this.globalFluidPicker.canvas$airFrom(), this.skipSamplingAboveY + 1);
++        }
++
++        private boolean canvas$sameFluidAround(final int xAnchor, final int yAnchor, final int zAnchor) {
++            final int anchor = this.getIndex(xAnchor, yAnchor, zAnchor);
++            byte same = this.canvas$sameFluid[anchor];
++            if (same == 0) {
++                same = this.canvas$findSameFluid() ? (byte) 1 : (byte) 2;
++                this.canvas$sameFluid[anchor] = same;
++            }
++            return same == 1;
++        }
++
++        private boolean canvas$findSameFluid() {
++            final Aquifer.FluidStatus status = this.getAquiferStatus(this.canvas$cellIndex[0]);
++            for (int slot = 1; slot < 12; ++slot) {
++                if (!status.equals(this.getAquiferStatus(this.canvas$cellIndex[slot]))) {
++                    return false;
++                }
++            }
++            return true;
++        }
++        // Canvas end - work out densities by cell
++
+         private static double similarity(final int distanceSqr1, final int distanceSqr2) {
+             double threshold = 25.0;
+             return 1.0 - (distanceSqr2 - distanceSqr1) / 25.0;
 @@ -377,8 +_,7 @@
              final int blockX,
              final int blockY,
@@ -224,3 +333,22 @@
                  } else {
                      noiseValue = 0.0;
                  }
+@@ -468,6 +_,18 @@
+             }
+ 
+             long location = this.aquiferLocationCache[index];
++            // Canvas start - share fluids between chunks
++            if (this.canvas$sharedFluids != null) {
++                final int slot = (int) it.unimi.dsi.fastutil.HashCommon.mix(location) & this.canvas$sharedFluids.length() - 1;
++                Aquifer.CanvasLocatedFluid shared = this.canvas$sharedFluids.getAcquire(slot);
++                if (shared == null || shared.location() != location) {
++                    shared = new Aquifer.CanvasLocatedFluid(location, this.computeFluid(BlockPos.getX(location), BlockPos.getY(location), BlockPos.getZ(location)));
++                    this.canvas$sharedFluids.setRelease(slot, shared);
++                }
++                this.aquiferCache[index] = shared.fluid();
++                return shared.fluid();
++            }
++            // Canvas end - share fluids between chunks
+             Aquifer.FluidStatus status = this.computeFluid(BlockPos.getX(location), BlockPos.getY(location), BlockPos.getZ(location));
+             this.aquiferCache[index] = status;
+             return status;

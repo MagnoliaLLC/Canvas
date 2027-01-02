@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/SamplerContext.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/SamplerContext.java
+@@ -63,6 +_,11 @@
+             input.sampleVolume(this, outputBuffer, volume);
+         } else {
+             if (cell.buffer == null || !volume.equals(cell.volume)) {
++                // Canvas start - only sample what is used
++                if (cell.buffer != null && io.canvasmc.canvas.world.levelgen.DensityLayers.copy(cell.buffer, cell.volume, outputBuffer, volume)) {
++                    return;
++                }
++                // Canvas end - only sample what is used
+                 try (Zone zone = TracyClient.isAvailable() ? TracyClient.beginZone("cacheMiss", false) : null) {
+                     if (zone != null) {
+                         if (cell.buffer != null) {

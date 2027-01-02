@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/levelgen/material/condition/BiomeCondition.java
 +++ b/net/minecraft/world/level/levelgen/material/condition/BiomeCondition.java
-@@ -25,11 +_,11 @@
+@@ -25,18 +_,22 @@
          Set<Holder<Biome>> possibleBiomes = ruleContext.possibleBiomes();
          if (possibleBiomes != null) {
              if (this.canNeverMatch(possibleBiomes)) {
@@ -14,3 +14,15 @@
              }
          }
  
+         return new MaterialRuleContext.LazyYCondition(ruleContext) {
+             @Override
+             protected boolean compute() {
+-                return BiomeCondition.this.biomes.contains(this.context.getBiome());
++                // Canvas start - apply surface rules to stretches of stone
++                final Holder<Biome> biome = this.context.getBiome();
++                this.canvas$downTo = this.context.canvas$biomeDownTo();
++                return BiomeCondition.this.biomes.contains(biome);
++                // Canvas end - apply surface rules to stretches of stone
+             }
+         };
+     }

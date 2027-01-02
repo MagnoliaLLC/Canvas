@@ -1,0 +1,25 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/WaterCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/WaterCondition.java
+@@ -25,9 +_,19 @@
+         return new MaterialRuleContext.LazyYCondition(ruleContext) {
+             @Override
+             protected boolean compute() {
+-                return this.context.waterHeight() == Integer.MIN_VALUE
+-                    || this.context.blockY() + (WaterCondition.this.addStoneDepth ? this.context.stoneDepthAbove() : 0)
+-                        >= this.context.waterHeight() + WaterCondition.this.offset + this.context.surfaceDepth() * WaterCondition.this.surfaceDepthMultiplier;
++                // Canvas start - apply surface rules to stretches of stone
++                this.canvas$downTo = Integer.MIN_VALUE;
++                if (this.context.waterHeight() == Integer.MIN_VALUE) {
++                    return true;
++                }
++
++                final int minHeight = this.context.waterHeight() + WaterCondition.this.offset + this.context.surfaceDepth() * WaterCondition.this.surfaceDepthMultiplier;
++                final boolean result = this.context.blockY() + (WaterCondition.this.addStoneDepth ? this.context.stoneDepthAbove() : 0) >= minHeight;
++                if (result && !WaterCondition.this.addStoneDepth) {
++                    this.canvas$downTo = minHeight;
++                }
++                return result;
++                // Canvas end - apply surface rules to stretches of stone
+             }
+         };
+     }

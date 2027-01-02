@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/TemperatureCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/TemperatureCondition.java
+@@ -15,6 +_,11 @@
+ 
+     @Override
+     public ConditionEvaluator compile(final MaterialRuleContext context) {
+-        return () -> context.getBiome().value().coldEnoughToSnow(context.blockPos(), context.getSeaLevel());
++        // Canvas start - apply surface rules to stretches of stone
++        return () -> {
++            context.canvas$sameDownTo(context.blockY());
++            return context.getBiome().value().coldEnoughToSnow(context.blockPos(), context.getSeaLevel());
++        };
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ }

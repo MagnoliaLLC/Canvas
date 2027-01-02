@@ -1,6 +1,16 @@
 --- a/net/minecraft/world/level/levelgen/material/condition/VerticalGradientCondition.java
 +++ b/net/minecraft/world/level/levelgen/material/condition/VerticalGradientCondition.java
-@@ -42,8 +_,7 @@
+@@ -34,16 +_,17 @@
+             protected boolean compute() {
+                 int blockY = this.context.blockY();
+                 if (blockY <= trueAtAndBelow) {
++                    this.canvas$downTo = Integer.MIN_VALUE; // Canvas - apply surface rules to stretches of stone
+                     return true;
+                 }
+ 
+                 if (blockY >= falseAtAndAbove) {
++                    this.canvas$downTo = Math.max(falseAtAndAbove, trueAtAndBelow + 1); // Canvas - apply surface rules to stretches of stone
+                     return false;
                  }
  
                  double probability = Mth.map(blockY, trueAtAndBelow, falseAtAndAbove, 1.0, 0.0);

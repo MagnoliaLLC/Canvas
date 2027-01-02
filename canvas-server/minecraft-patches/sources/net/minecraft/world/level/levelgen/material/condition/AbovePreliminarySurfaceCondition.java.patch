@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/AbovePreliminarySurfaceCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/AbovePreliminarySurfaceCondition.java
+@@ -15,6 +_,14 @@
+ 
+     @Override
+     public ConditionEvaluator compile(final MaterialRuleContext context) {
+-        return () -> context.blockY() >= context.getMinSurfaceLevel();
++        // Canvas start - apply surface rules to stretches of stone
++        return () -> {
++            final boolean above = context.blockY() >= context.getMinSurfaceLevel();
++            if (above) {
++                context.canvas$sameDownTo(context.getMinSurfaceLevel());
++            }
++            return above;
++        };
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ }

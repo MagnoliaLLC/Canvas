@@ -1,11 +1,138 @@
 --- a/net/minecraft/world/level/biome/CachedChunkBiomeResolver.java
 +++ b/net/minecraft/world/level/biome/CachedChunkBiomeResolver.java
-@@ -30,7 +_,7 @@
+@@ -23,6 +_,10 @@
+     private final int minQuartX;
+     private final int minQuartY;
+     private final int minQuartZ;
++    // Canvas start - only look up what the borders of biomes need
++    private final long biomeZoomSeed;
++    private final double[] corners;
++    // Canvas end - only look up what the borders of biomes need
+ 
+     public CachedChunkBiomeResolver(final ChunkAccess chunk, final NoiseBiomeResolver noiseBiomeResolver, final long biomeZoomSeed) {
+         this.minQuartX = QuartPos.fromSection(chunk.getPos().x()) - 1;
+@@ -30,7 +_,12 @@
          this.minQuartZ = QuartPos.fromSection(chunk.getPos().z()) - 1;
          this.ySize = chunk.getSectionsCount() * 4 + 2;
          this.noiseBiomes = new Holder[6 * this.ySize * 6];
 -        this.fiddle = new double[6 * this.ySize * 6 * 3];
 +        this.fiddle = io.canvasmc.canvas.world.chunk.GenerationBuffers.local().biomeFiddle(6 * this.ySize * 6 * 3); // Canvas - allocate less while choosing biomes - only one is used at a time
++        // Canvas start - only look up what the borders of biomes need
++        this.biomeZoomSeed = biomeZoomSeed;
++        this.corners = io.canvasmc.canvas.world.chunk.GenerationBuffers.local().biomeCorners();
++        java.util.Arrays.fill(this.fiddle, 0, 6 * this.ySize * 6 * 3, Double.NaN);
++        // Canvas end - only look up what the borders of biomes need
          this.fill(noiseBiomeResolver, biomeZoomSeed);
      }
  
+@@ -43,17 +_,61 @@
+                     int quartY = this.minQuartY + y;
+                     int quartZ = this.minQuartZ + z;
+                     this.noiseBiomes[index] = noiseBiomeResolver.getNoiseBiome(quartX, quartY, quartZ);
+-                    int fiddleIndex = getFiddleIndex(index);
+-                    long fiddleSeed = BiomeManager.prepareFiddleSeed(seed, quartX, quartY, quartZ);
+-                    this.fiddle[fiddleIndex + 0] = BiomeManager.getFiddle(fiddleSeed);
+-                    fiddleSeed = BiomeManager.nextFiddleSeed(seed, fiddleSeed);
+-                    this.fiddle[fiddleIndex + 1] = BiomeManager.getFiddle(fiddleSeed);
+-                    fiddleSeed = BiomeManager.nextFiddleSeed(seed, fiddleSeed);
+-                    this.fiddle[fiddleIndex + 2] = BiomeManager.getFiddle(fiddleSeed);
+                 }
+             }
+         }
+     }
++
++    // Canvas start - only look up what the borders of biomes need
++    private int canvas$getFiddleIndex(final int x, final int y, final int z) {
++        final int fiddleIndex = getFiddleIndex(this.getIndex(x, y, z));
++        if (Double.isNaN(this.fiddle[fiddleIndex])) {
++            long fiddleSeed = BiomeManager.prepareFiddleSeed(this.biomeZoomSeed, this.minQuartX + x, this.minQuartY + y, this.minQuartZ + z);
++            this.fiddle[fiddleIndex + 0] = BiomeManager.getFiddle(fiddleSeed);
++            fiddleSeed = BiomeManager.nextFiddleSeed(this.biomeZoomSeed, fiddleSeed);
++            this.fiddle[fiddleIndex + 1] = BiomeManager.getFiddle(fiddleSeed);
++            fiddleSeed = BiomeManager.nextFiddleSeed(this.biomeZoomSeed, fiddleSeed);
++            this.fiddle[fiddleIndex + 2] = BiomeManager.getFiddle(fiddleSeed);
++        }
++
++        return fiddleIndex;
++    }
++
++    // For each place in a cell along each axis, how far it is from each corner
++    private void canvas$measureCorners(final int parentX, final int parentY, final int parentZ) {
++        for (int i = 0; i < 8; i++) {
++            final int x = i >> 2;
++            final int y = i >> 1 & 1;
++            final int z = i & 1;
++            final int fiddleIndex = this.canvas$getFiddleIndex(parentX + x, parentY + y, parentZ + z);
++
++            for (int in = 0; in < 4; in++) {
++                this.corners[in * 8 + i] = Mth.square(in / 4.0 - x + this.fiddle[fiddleIndex + 0]);
++                this.corners[32 + in * 8 + i] = Mth.square(in / 4.0 - y + this.fiddle[fiddleIndex + 1]);
++                this.corners[64 + in * 8 + i] = Mth.square(in / 4.0 - z + this.fiddle[fiddleIndex + 2]);
++            }
++        }
++    }
++
++    private int canvas$nearestCorner(final int inX, final int inY, final int inZ) {
++        final double[] corners = this.corners;
++        final int x = inX * 8;
++        final int y = 32 + inY * 8;
++        final int z = 64 + inZ * 8;
++        int nearest = 0;
++        double minDistance = Double.POSITIVE_INFINITY;
++
++        for (int i = 0; i < 8; i++) {
++            final double distance = corners[x + i] + corners[y + i] + corners[z + i];
++            if (minDistance > distance) {
++                nearest = i;
++                minDistance = distance;
++            }
++        }
++
++        return nearest;
++    }
++    // Canvas end - only look up what the borders of biomes need
+ 
+     private static int getFiddleIndex(final int index) {
+         return 3 * index;
+@@ -149,13 +_,21 @@
+         final int toZ,
+         final int toY
+     ) {
++        // Canvas start - only look up what the borders of biomes need
++        final int parentX = (offsetX + fromX - 2 >> 2) - this.minQuartX;
++        final int parentY = (offsetY + fromY - 2 >> 2) - this.minQuartY;
++        final int parentZ = (offsetZ + fromZ - 2 >> 2) - this.minQuartZ;
++        this.canvas$measureCorners(parentX, parentY, parentZ);
++
+         for (int x = fromX; x <= toX; x++) {
+             for (int z = fromZ; z <= toZ; z++) {
+                 for (int y = fromY; y <= toY; y++) {
+-                    newBiomes.setUnchecked(x, y, z, this.getBiome(offsetX + x, offsetY + y, offsetZ + z));
++                    final int corner = this.canvas$nearestCorner(x - 2 & 3, y - 2 & 3, z - 2 & 3);
++                    newBiomes.setUnchecked(x, y, z, this.getNoiseBiome(parentX + (corner >> 2), parentY + (corner >> 1 & 1), parentZ + (corner & 1)));
+                 }
+             }
+         }
++        // Canvas end - only look up what the borders of biomes need
+     }
+ 
+     @Override
+@@ -182,7 +_,7 @@
+             double distanceX = xEven ? fractX : fractX - 1.0;
+             double distanceY = yEven ? fractY : fractY - 1.0;
+             double distanceZ = zEven ? fractZ : fractZ - 1.0;
+-            double next = this.getFiddledDistance(this.getIndex(cornerX, cornerY, cornerZ), distanceX, distanceY, distanceZ);
++            double next = this.getFiddledDistance(this.canvas$getFiddleIndex(cornerX, cornerY, cornerZ), distanceX, distanceY, distanceZ); // Canvas - only look up what the borders of biomes need
+             if (minFiddledDistance > next) {
+                 minI = i;
+                 minFiddledDistance = next;
+@@ -195,8 +_,7 @@
+         return this.getNoiseBiome(biomeX, biomeY, biomeZ);
+     }
+ 
+-    private double getFiddledDistance(final int index, final double distanceX, final double distanceY, final double distanceZ) {
+-        int fiddleIndex = getFiddleIndex(index);
++    private double getFiddledDistance(final int fiddleIndex, final double distanceX, final double distanceY, final double distanceZ) { // Canvas - only look up what the borders of biomes need
+         return Mth.square(distanceX + this.fiddle[fiddleIndex + 0])
+             + Mth.square(distanceY + this.fiddle[fiddleIndex + 1])
+             + Mth.square(distanceZ + this.fiddle[fiddleIndex + 2]);

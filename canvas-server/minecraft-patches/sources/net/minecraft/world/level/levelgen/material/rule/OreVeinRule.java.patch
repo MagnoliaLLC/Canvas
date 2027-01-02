@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/OreVeinRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/OreVeinRule.java
+@@ -50,10 +_,14 @@
+         MaterialRules.DensityGetter fillerGapSampler = context.getDensitiesInChunk(this.fillerGap, false);
+         PositionalRandomFactory randomFactory = context.getOrCreateRandomFactory(Identifier.withDefaultNamespace("ore"));
+         return (blockX, blockY, blockZ) -> {
+-            float density = densitySampler.get();
+-            if (density <= 0.0F) {
++            // Canvas start - apply surface rules to stretches of stone
++            final int notPositiveDownTo = densitySampler.canvas$notPositiveDownTo();
++            context.canvas$sameDownTo(Math.min(notPositiveDownTo, blockY));
++            if (notPositiveDownTo <= blockY) {
+                 return null;
+             } else {
++                float density = densitySampler.get();
++            // Canvas end - apply surface rules to stretches of stone
+                 RandomSource random = randomFactory.at(blockX, blockY, blockZ);
+                 if (random.nextFloat() > density) {
+                     return null;

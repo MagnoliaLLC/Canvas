@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/levelgen/material/MaterialRules.java
++++ b/net/minecraft/world/level/levelgen/material/MaterialRules.java
+@@ -173,8 +_,13 @@
+         Registry.register(registry, name, codec);
+     }
+ 
+-    @FunctionalInterface
++    // Canvas - apply surface rules to stretches of stone
+     public interface DensityGetter {
+         float get();
++
++        // Canvas start - apply surface rules to stretches of stone
++        // The lowest height down to which the density is not above zero, or one above the block if it is there
++        int canvas$notPositiveDownTo();
++        // Canvas end - apply surface rules to stretches of stone
+     }
+ }

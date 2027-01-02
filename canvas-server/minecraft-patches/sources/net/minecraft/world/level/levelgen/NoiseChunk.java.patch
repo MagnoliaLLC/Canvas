@@ -1,0 +1,117 @@
+--- a/net/minecraft/world/level/levelgen/NoiseChunk.java
++++ b/net/minecraft/world/level/levelgen/NoiseChunk.java
+@@ -20,7 +_,10 @@
+     private final DensityBufferPool bufferPool;
+     private final SamplerContext samplerContext;
+     private final DensitySamplerSet cachingSamplers;
+-    private final ScopedDensityBuffer densityBuffer;
++    // Canvas start - work out densities by cell
++    private final @Nullable ScopedDensityBuffer densityBuffer;
++    private final io.canvasmc.canvas.world.levelgen.CellDensity.@Nullable Cells canvas$cells;
++    // Canvas end - work out densities by cell
+     private final int[] columnMaxYs;
+     private final NoiseColumn mutableColumn;
+ 
+@@ -51,7 +_,10 @@
+         }
+ 
+         {
+-            this.densityBuffer = this.cachingSamplers.get(finalDensity).sampleVolume(volume);
++            // Canvas start - work out densities by cell
++            this.canvas$cells = this.cachingSamplers.canvas$byCell(finalDensity, volume);
++            this.densityBuffer = this.canvas$cells == null ? this.cachingSamplers.get(finalDensity).sampleVolume(volume) : null;
++            // Canvas end - work out densities by cell
+         }
+ 
+         {
+@@ -59,7 +_,11 @@
+ 
+             for (int z = 0; z < volume.sizeZ(); z++) {
+                 for (int x = 0; x < volume.sizeX(); x++) {
+-                    this.columnMaxYs[x + z * volume.sizeX()] = findColumnMaxY(volume, x, z, this.densityBuffer, this.aquifer);
++                    // Canvas start - work out densities by cell
++                    this.columnMaxYs[x + z * volume.sizeX()] = this.canvas$cells == null
++                        ? findColumnMaxY(volume, x, z, this.densityBuffer, this.aquifer)
++                        : canvas$findColumnMaxY(volume, x, z, this.canvas$cells, this.aquifer);
++                    // Canvas end - work out densities by cell
+                 }
+             }
+         }
+@@ -84,6 +_,41 @@
+         return -1;
+     }
+ 
++    // Canvas start - work out densities by cell
++    private static int canvas$findColumnMaxY(
++        final DensityVolume volume, final int x, final int z, final io.canvasmc.canvas.world.levelgen.CellDensity.Cells cells, final Aquifer aquifer
++    ) {
++        final int airFrom = (int) Math.clamp((long) aquifer.canvas$airFrom() - volume.minBlockY(), 0, volume.sizeY());
++        int y = Math.max(cells.emptyDownTo(x, volume.sizeY() - 1, z), airFrom) - 1;
++        while (y >= 0 && canvas$substance(volume, x, y, z, cells, aquifer) == NoiseColumn.AIR) {
++            y--;
++        }
++
++        return y;
++    }
++
++    private static @Nullable BlockState canvas$substance(
++        final DensityVolume volume, final int x, final int y, final int z, final io.canvasmc.canvas.world.levelgen.CellDensity.Cells cells, final Aquifer aquifer
++    ) {
++        final int blockX = volume.blockX(x);
++        final int blockY = volume.blockY(y);
++        final int blockZ = volume.blockZ(z);
++        final int cell = cells.cellOf(x, y, z);
++        if (cells.solid(cell)) {
++            return NoiseColumn.SOLID;
++        }
++
++        if (cells.empty(cell)) {
++            final BlockState noiseBlock = aquifer.computeSubstance(blockX, blockY, blockZ, cells.highest(cell));
++            if (noiseBlock != NoiseColumn.SOLID) {
++                return noiseBlock;
++            }
++        }
++
++        return aquifer.computeSubstance(blockX, blockY, blockZ, cells.at(x, y, z));
++    }
++    // Canvas end - work out densities by cell
++
+     public DensityVolume volume() {
+         return this.volume;
+     }
+@@ -113,9 +_,19 @@
+         int densityIndex = this.volume.indexUnchecked(x, 0, z);
+ 
+         for (int y = 0; y <= maxY; y++) {
+-            int blockY = this.volume.blockY(y);
+-            float density = this.densityBuffer.get(densityIndex++);
+-            BlockState noiseBlock = this.aquifer.computeSubstance(blockX, blockY, blockZ, density);
++            // Canvas start - work out densities by cell
++            final BlockState noiseBlock;
++            if (this.canvas$cells == null) {
++                noiseBlock = this.aquifer.computeSubstance(blockX, this.volume.blockY(y), blockZ, this.densityBuffer.get(densityIndex++));
++            } else if (this.canvas$cells.solid(this.canvas$cells.cellOf(x, y, z))) {
++                final int top = this.canvas$cells.topOfCell(y);
++                Arrays.fill(column.blocks, y, Math.min(top, maxY) + 1, NoiseColumn.SOLID);
++                y = top;
++                continue;
++            } else {
++                noiseBlock = canvas$substance(this.volume, x, y, z, this.canvas$cells, this.aquifer);
++            }
++            // Canvas end - work out densities by cell
+             if (noiseBlock != NoiseColumn.AIR) {
+                 column.blocks[y] = noiseBlock;
+                 if (noiseBlock != NoiseColumn.SOLID && this.aquifer.shouldScheduleFluidUpdate()) { // Paper - diff on change - net.minecraft.world.level.levelgen.ChunkTerrainBuilder.noiseColumnProviderFor
+@@ -152,7 +_,11 @@
+ 
+     @Override
+     public void close() {
+-        this.densityBuffer.close();
++        // Canvas start - work out densities by cell
++        if (this.densityBuffer != null) {
++            this.densityBuffer.close();
++        }
++        // Canvas end - work out densities by cell
+         this.samplerContext.clearCaches();
+         // Paper start - optimise chunk generation - use thread local allocator
+         if (!(this.bufferPool instanceof ca.spottedleaf.moonrise.patches.chunk_gen.buffer_alloc.ThreadLocalDensityBufferArena threadLocalDensityBufferArena)) {

@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/levelgen/material/rule/ConditionRule.java
 +++ b/net/minecraft/world/level/levelgen/material/rule/ConditionRule.java
-@@ -23,7 +_,40 @@
+@@ -23,7 +_,46 @@
      @Override
      public RuleEvaluator compile(final MaterialRuleContext context) {
          ConditionEvaluator ifTrue = this.ifTrue.compile(context);
@@ -23,21 +23,27 @@
 +            final ConditionEvaluator[] conditions = new ConditionEvaluator[nested.conditions.length + 1];
 +            conditions[0] = ifTrue;
 +            System.arraycopy(nested.conditions, 0, conditions, 1, nested.conditions.length);
-+            return new CanvasCondition(conditions, nested.thenRun);
++            return new CanvasCondition(context, conditions, nested.thenRun);
 +        }
 +
-+        return new CanvasCondition(new ConditionEvaluator[]{ifTrue}, thenRun);
++        return new CanvasCondition(context, new ConditionEvaluator[]{ifTrue}, thenRun);
 +    }
 +
-+    private record CanvasCondition(ConditionEvaluator[] conditions, RuleEvaluator thenRun) implements RuleEvaluator {
++    private record CanvasCondition(MaterialRuleContext context, ConditionEvaluator[] conditions, RuleEvaluator thenRun) implements RuleEvaluator {
 +        @Override
 +        public net.minecraft.world.level.block.state.@org.jspecify.annotations.Nullable BlockState tryApply(final int blockX, final int blockY, final int blockZ) {
 +            final ConditionEvaluator[] conditions = this.conditions;
++            // one condition that fails decides alone down to where the result is the same
++            final int before = this.context.canvas$sameDownTo;
++            int downTo = before;
 +            for (int i = 0, len = conditions.length; i < len; ++i) {
++                this.context.canvas$sameDownTo = before;
 +                if (!conditions[i].test()) {
 +                    return null;
 +                }
++                downTo = Math.max(downTo, this.context.canvas$sameDownTo);
 +            }
++            this.context.canvas$sameDownTo = downTo;
 +            return this.thenRun.tryApply(blockX, blockY, blockZ);
 +        }
 +    }

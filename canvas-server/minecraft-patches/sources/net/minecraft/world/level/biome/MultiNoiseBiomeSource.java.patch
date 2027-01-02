@@ -1,16 +1,17 @@
 --- a/net/minecraft/world/level/biome/MultiNoiseBiomeSource.java
 +++ b/net/minecraft/world/level/biome/MultiNoiseBiomeSource.java
-@@ -87,11 +_,19 @@
+@@ -87,11 +_,20 @@
          sampler.erosion().sampleVolume(erosion, volume);
          sampler.depth().sampleVolume(depth, volume);
          sampler.weirdness().sampleVolume(ridges, volume);
-+        final Climate.ParameterList<Holder<Biome>> parameters = this.parameters(); // Canvas - allocate less while choosing biomes
++        final Climate.RTree<Holder<Biome>>.ColumnSearch search = this.parameters().canvas$searchColumns(quartSizeX * quartSizeZ); // Canvas - search the biomes of a column once
          return (quartX, quartY, quartZ) -> {
              int index = volume.indexUnchecked(quartX - minQuartX, quartY - minQuartY, quartZ - minQuartZ);
 -            return this.getNoiseBiome(
 -                Climate.target(temperature.get(index), vegetation.get(index), continents.get(index), erosion.get(index), depth.get(index), ridges.get(index))
 +            // Canvas start - allocate less while choosing biomes
-+            return parameters.canvas$findValue(
++            return search.find(
++                index / quartSizeY, // Canvas - search the biomes of a column once
 +                Climate.quantizeCoord(temperature.get(index)),
 +                Climate.quantizeCoord(vegetation.get(index)),
 +                Climate.quantizeCoord(continents.get(index)),

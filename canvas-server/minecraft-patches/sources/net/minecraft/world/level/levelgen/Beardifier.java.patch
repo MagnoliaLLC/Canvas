@@ -1,0 +1,31 @@
+--- a/net/minecraft/world/level/levelgen/Beardifier.java
++++ b/net/minecraft/world/level/levelgen/Beardifier.java
+@@ -201,6 +_,28 @@
+     }
+     // Paper end - optimise chunk generation
+ 
++    // Canvas start - work out densities by cell
++    public boolean canvas$reaches(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
++        for (final Beardifier.Rigid rigid : this.piecesArray) {
++            final BoundingBox box = rigid.box();
++            final int groundY = box.minY() + rigid.groundLevelDelta();
++            if (maxX >= box.minX() - 12 && minX <= box.maxX() + 12
++                && maxZ >= box.minZ() - 12 && minZ <= box.maxZ() + 12
++                && maxY >= Math.min(box.minY(), groundY) - 12 && minY <= Math.max(box.maxY(), groundY) + 12) {
++                return true;
++            }
++        }
++        for (final JigsawJunction junction : this.junctionsArray) {
++            if (maxX >= junction.getSourceX() - 12 && minX <= junction.getSourceX() + 12
++                && maxZ >= junction.getSourceZ() - 12 && minZ <= junction.getSourceZ() + 12
++                && maxY >= junction.getSourceGroundY() - 12 && minY <= junction.getSourceGroundY() + 12) {
++                return true;
++            }
++        }
++        return false;
++    }
++    // Canvas end - work out densities by cell
++
+     private static float getBuryContribution(final float dx, final float dy, final float dz) {
+         float distanceSq = Mth.lengthSquared(dx, dy, dz);
+         return distanceSq >= 36.0F ? 0.0F : 1.0F - Mth.sqrt(distanceSq) / 6.0F;

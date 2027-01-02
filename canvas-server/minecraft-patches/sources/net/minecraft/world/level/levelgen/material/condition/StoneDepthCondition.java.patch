@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/StoneDepthCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/StoneDepthCondition.java
+@@ -34,7 +_,16 @@
+                 int secondarySurfaceDepth = StoneDepthCondition.this.secondaryDepthRange == 0
+                     ? 0
+                     : (int)Mth.map(this.context.getSurfaceSecondary(), -1.0, 1.0, 0.0, StoneDepthCondition.this.secondaryDepthRange);
+-                return stoneDepth <= 1 + StoneDepthCondition.this.offset + surfaceDepth + secondarySurfaceDepth;
++                // Canvas start - apply surface rules to stretches of stone
++                final int maxStoneDepth = 1 + StoneDepthCondition.this.offset + surfaceDepth + secondarySurfaceDepth;
++                final boolean result = stoneDepth <= maxStoneDepth;
++                if (ceiling) {
++                    this.canvas$downTo = result ? Integer.MIN_VALUE : this.context.blockY() - (stoneDepth - maxStoneDepth) + 1;
++                } else {
++                    this.canvas$downTo = result ? this.context.blockY() - (maxStoneDepth - stoneDepth) : Integer.MIN_VALUE;
++                }
++                return result;
++                // Canvas end - apply surface rules to stretches of stone
+             }
+         };
+     }

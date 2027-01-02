@@ -1,5 +1,37 @@
 --- a/net/minecraft/world/level/levelgen/RandomState.java
 +++ b/net/minecraft/world/level/levelgen/RandomState.java
+@@ -41,6 +_,7 @@
+     private final DensityFunctionCompiler densityFunctionCompiler;
+     private final ReentrantLock densityBufferPoolLock = new ReentrantLock();
+     private final List<DensityBufferPool> densityBufferPools = new ArrayList<>(16);
++    private final java.util.concurrent.atomic.AtomicReferenceArray<Aquifer.CanvasLocatedFluid> canvas$sharedFluids = new java.util.concurrent.atomic.AtomicReferenceArray<>(1 << 13); // Canvas - share fluids between chunks
+ 
+     @VisibleForTesting
+     public static RandomState createForTesting(final HolderGetter<NormalNoise> noises, final long seed, final NoiseGeneratorSettings generatorSettings) {
+@@ -130,6 +_,23 @@
+             public float sampleValue(final DensityFunction function, final int blockX, final int blockY, final int blockZ) {
+                 return RandomState.this.getSampler(function).sampleValue(context, blockX, blockY, blockZ);
+             }
++
++            // Canvas start - work out densities by cell
++            @Override
++            public io.canvasmc.canvas.world.levelgen.CellDensity.@org.jspecify.annotations.Nullable Cells canvas$byCell(final DensityFunction function, final net.minecraft.world.level.levelgen.densityfunction.DensityVolume volume) {
++                final io.canvasmc.canvas.world.levelgen.CellDensity density = RandomState.this.densityFunctionCompiler.canvas$byCell(function);
++                return density == null ? null : density.read(context, volume);
++            }
++            // Canvas end - work out densities by cell
++
++            // Canvas start - share fluids between chunks
++            @Override
++            public java.util.concurrent.atomic.@org.jspecify.annotations.Nullable AtomicReferenceArray<Aquifer.CanvasLocatedFluid> canvas$sharedFluids() {
++                final boolean sameForAllChunks = context.getField(net.minecraft.world.level.levelgen.blending.Blender.CONTEXT_KEY) == null
++                    && context.getFieldOrDefault(Beardifier.CONTEXT_KEY, Beardifier.EMPTY) == Beardifier.EMPTY;
++                return sameForAllChunks ? RandomState.this.canvas$sharedFluids : null;
++            }
++            // Canvas end - share fluids between chunks
+         };
+     }
+ 
 @@ -138,10 +_,22 @@
      }
  

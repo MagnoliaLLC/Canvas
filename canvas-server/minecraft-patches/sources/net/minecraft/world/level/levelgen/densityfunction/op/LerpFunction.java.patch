@@ -1,0 +1,33 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/op/LerpFunction.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/op/LerpFunction.java
+@@ -66,7 +_,7 @@
+             this.alpha.sampleVolume(context, outputBuffer, volume);
+ 
+             try (ScopedDensityBuffer secondBuffer = context.acquireBuffer(volume)) {
+-                this.second.sampleVolume(context, secondBuffer, volume);
++                io.canvasmc.canvas.world.levelgen.DensityLayers.sampleUnless(this.second, context, secondBuffer, volume, outputBuffer, 0.0F); // Canvas - only sample what is used
+ 
+                 for (int i = 0; i < outputBuffer.size(); i++) {
+                     float alpha = outputBuffer.get(i);
+@@ -101,7 +_,7 @@
+             this.alpha.sampleVolume(context, outputBuffer, volume);
+ 
+             try (ScopedDensityBuffer firstBuffer = context.acquireBuffer(volume)) {
+-                this.first.sampleVolume(context, firstBuffer, volume);
++                io.canvasmc.canvas.world.levelgen.DensityLayers.sampleUnless(this.first, context, firstBuffer, volume, outputBuffer, 1.0F); // Canvas - only sample what is used
+ 
+                 for (int i = 0; i < outputBuffer.size(); i++) {
+                     float alpha = outputBuffer.get(i);
+@@ -134,10 +_,10 @@
+             this.alpha.sampleVolume(context, outputBuffer, volume);
+ 
+             try (ScopedDensityBuffer firstBuffer = context.acquireBuffer(volume)) {
+-                this.first.sampleVolume(context, firstBuffer, volume);
++                io.canvasmc.canvas.world.levelgen.DensityLayers.sampleUnless(this.first, context, firstBuffer, volume, outputBuffer, 1.0F); // Canvas - only sample what is used
+ 
+                 try (ScopedDensityBuffer secondBuffer = context.acquireBuffer(volume)) {
+-                    this.second.sampleVolume(context, secondBuffer, volume);
++                    io.canvasmc.canvas.world.levelgen.DensityLayers.sampleUnless(this.second, context, secondBuffer, volume, outputBuffer, 0.0F); // Canvas - only sample what is used
+ 
+                     for (int i = 0; i < outputBuffer.size(); i++) {
+                         float alpha = outputBuffer.get(i);

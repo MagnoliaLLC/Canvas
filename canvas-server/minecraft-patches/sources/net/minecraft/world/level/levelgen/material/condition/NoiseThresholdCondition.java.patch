@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/NoiseThresholdCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/NoiseThresholdCondition.java
+@@ -29,6 +_,11 @@
+     public ConditionEvaluator compile(final MaterialRuleContext ruleContext) {
+         DoubleSupplier noise = ruleContext.getNoiseSampler(this.noise, this.is3d);
+         return () -> {
++            // Canvas start - apply surface rules to stretches of stone
++            if (this.is3d) {
++                ruleContext.canvas$sameDownTo(ruleContext.blockY());
++            }
++            // Canvas end - apply surface rules to stretches of stone
+             double value = noise.getAsDouble();
+             return value >= this.minThreshold && value <= this.maxThreshold;
+         };

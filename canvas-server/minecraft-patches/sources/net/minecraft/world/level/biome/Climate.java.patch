@@ -1,16 +1,14 @@
 --- a/net/minecraft/world/level/biome/Climate.java
 +++ b/net/minecraft/world/level/biome/Climate.java
-@@ -220,6 +_,14 @@
+@@ -220,6 +_,12 @@
              // Paper end - optimise chunk generation
          }
  
-+        // Canvas start - allocate less while choosing biomes
-+        public T canvas$findValue(
-+            final long temperature, final long humidity, final long continentalness, final long erosion, final long depth, final long weirdness
-+        ) {
-+            return this.index.canvas$findNearest(temperature, humidity, continentalness, erosion, depth, weirdness);
++        // Canvas start - search the biomes of a column once
++        public Climate.RTree<T>.ColumnSearch canvas$searchColumns(final int columns) {
++            return this.index.new ColumnSearch(columns);
 +        }
-+        // Canvas end - allocate less while choosing biomes
++        // Canvas end - search the biomes of a column once
 +
          @VisibleForTesting
          public T findValueBruteForce(final Climate.TargetPoint target) {
@@ -61,3 +59,165 @@
              if (ret.leaf != null) {
                  ret.distance = ret.leaf.distance(params);
              }
+@@ -353,8 +_,153 @@
+         }
+         // Paper end - optimise chunk generation
+ 
++        // Canvas start - search the biomes of a column once
++        private static final int DEPTH = 4;
++        private static final int MAX_DEPTHS = 8;
++        private final Climate.RTree.@Nullable Node<T>[] canvas$byDepth; // null if the leaves have too many different depths
++
++        private static <T> Climate.RTree.@Nullable Node<T>[] canvas$splitByDepth(final Climate.RTree.Node<T> root) {
++            final java.util.Set<Climate.Parameter> depths = new java.util.LinkedHashSet<>();
++            canvas$numberLeaves(root, 0, depths);
++            return depths.size() > MAX_DEPTHS ? null : depths.stream().map(depth -> canvas$withDepth(root, depth)).toArray(Climate.RTree.Node[]::new);
++        }
++
++        private static <T> int canvas$numberLeaves(final Climate.RTree.Node<T> node, int next, final java.util.Set<Climate.Parameter> depths) {
++            if (node instanceof Climate.RTree.Leaf<T> leaf) {
++                leaf.canvas$number = next;
++                depths.add(leaf.parameterSpace[DEPTH]);
++                return next + 1;
++            }
++
++            for (final Climate.RTree.Node<T> child : ((Climate.RTree.SubTree<T>)node).children) {
++                next = canvas$numberLeaves(child, next, depths);
++            }
++
++            return next;
++        }
++
++        private static <T> Climate.RTree.@Nullable Node<T> canvas$withDepth(final Climate.RTree.Node<T> node, final Climate.Parameter depth) {
++            if (!(node instanceof Climate.RTree.SubTree<T> subTree)) {
++                return node.parameterSpace[DEPTH].equals(depth) ? node : null;
++            }
++
++            final List<Climate.RTree.Node<T>> children = new ArrayList<>();
++
++            for (final Climate.RTree.Node<T> child : subTree.children) {
++                final Climate.RTree.Node<T> filtered = canvas$withDepth(child, depth);
++                if (filtered != null) {
++                    children.add(filtered);
++                }
++            }
++
++            if (children.isEmpty()) {
++                return null;
++            }
++
++            return children.size() == 1 ? children.getFirst() : new Climate.RTree.SubTree<>(children);
++        }
++
++        // Only the depth changes within a column, so the nearest leaf of each depth stays the same there
++        public final class ColumnSearch {
++            private final ca.spottedleaf.moonrise.patches.chunk_gen.climate_rtree.RTreeLeafDistance<T> last = RTree.this.lastReturned.get();
++            private final ca.spottedleaf.moonrise.patches.chunk_gen.climate_rtree.RTreeLeafDistance<T> found =
++                new ca.spottedleaf.moonrise.patches.chunk_gen.climate_rtree.RTreeLeafDistance<>(null, Long.MAX_VALUE);
++            private final long[] columns;
++            private final Climate.RTree.@Nullable Leaf<T>[] leaves;
++            private final long[] distances;
++
++            private ColumnSearch(final int columns) {
++                final int depths = RTree.this.canvas$byDepth == null ? 0 : RTree.this.canvas$byDepth.length;
++                this.columns = new long[columns * 5];
++                this.leaves = new Climate.RTree.Leaf[columns * depths];
++                this.distances = new long[columns * depths];
++            }
++
++            public T find(
++                final int column,
++                final long temperature,
++                final long humidity,
++                final long continentalness,
++                final long erosion,
++                final long depth,
++                final long weirdness
++            ) {
++                final Climate.RTree.Node<T>[] byDepth = RTree.this.canvas$byDepth;
++                if (byDepth == null) {
++                    return RTree.this.canvas$findNearest(temperature, humidity, continentalness, erosion, depth, weirdness);
++                }
++
++                final int from = column * byDepth.length;
++                final int key = column * 5;
++                final long[] columns = this.columns;
++                if (this.leaves[from] == null
++                    || columns[key] != temperature
++                    || columns[key + 1] != humidity
++                    || columns[key + 2] != continentalness
++                    || columns[key + 3] != erosion
++                    || columns[key + 4] != weirdness) {
++                    columns[key] = temperature;
++                    columns[key + 1] = humidity;
++                    columns[key + 2] = continentalness;
++                    columns[key + 3] = erosion;
++                    columns[key + 4] = weirdness;
++                    this.search(byDepth, from, key, depth);
++                }
++
++                Climate.RTree.Leaf<T> nearest = null;
++                long minDistance = Long.MAX_VALUE;
++
++                for (int i = from; i < from + byDepth.length; i++) {
++                    final Climate.RTree.Leaf<T> leaf = this.leaves[i];
++                    final long distance = this.distances[i] + Mth.square(leaf.parameterSpace[DEPTH].distance(depth));
++                    if (distance < minDistance || distance == minDistance && leaf.canvas$number < nearest.canvas$number) {
++                        nearest = leaf;
++                        minDistance = distance;
++                    }
++                }
++
++                final Climate.RTree.Leaf<T> last = this.last.leaf;
++                if (last == nearest || last != null && last.distance(this.params(key, depth)) == minDistance) {
++                    return last.value;
++                }
++
++                this.last.leaf = nearest;
++                return nearest.value;
++            }
++
++            private void search(final Climate.RTree.Node<T>[] byDepth, final int from, final int key, final long depth) {
++                final long[] params = this.params(key, depth);
++                final ca.spottedleaf.moonrise.patches.chunk_gen.climate_rtree.RTreeLeafDistance<T> found = this.found;
++
++                for (int i = 0; i < byDepth.length; i++) {
++                    final Climate.RTree.Leaf<T> nearby = this.leaves[i];
++                    found.leaf = null;
++                    found.distance = nearby == null ? Long.MAX_VALUE : nearby.distance(params) + 1L;
++                    if (byDepth[i] instanceof Climate.RTree.SubTree<T> subTree) {
++                        RTree.this.findNearest0(params, found, subTree);
++                    } else {
++                        found.leaf = (Climate.RTree.Leaf<T>)byDepth[i];
++                        found.distance = found.leaf.distance(params);
++                    }
++
++                    this.leaves[from + i] = found.leaf;
++                    this.distances[from + i] = found.distance - Mth.square(found.leaf.parameterSpace[DEPTH].distance(depth));
++                }
++            }
++
++            private long[] params(final int key, final long depth) {
++                final long[] params = this.found.parameterArray;
++                System.arraycopy(this.columns, key, params, 0, DEPTH);
++                params[DEPTH] = depth;
++                params[5] = this.columns[key + 4];
++                return params;
++            }
++        }
++        // Canvas end - search the biomes of a column once
++
+         private RTree(final Climate.RTree.Node<T> root) {
+             this.root = root;
++            this.canvas$byDepth = canvas$splitByDepth(root); // Canvas - search the biomes of a column once
+         }
+ 
+         public static <T> Climate.RTree<T> create(final List<Pair<Climate.ParameterPoint, T>> values) {
+@@ -504,6 +_,7 @@
+ 
+         public static final class Leaf<T> extends Climate.RTree.Node<T> { // Paper - optimise chunk generation - public
+             private final T value;
++            private int canvas$number; // Canvas - search the biomes of a column once
+ 
+             private Leaf(final Climate.ParameterPoint parameterPoint, final T value) {
+                 super(parameterPoint.parameterSpace());

@@ -1,0 +1,106 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/op/IntervalSelectFunction.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/op/IntervalSelectFunction.java
+@@ -101,44 +_,23 @@
+         public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
+             try (ScopedDensityBuffer inputBuffer = context.acquireBuffer(volume)) {
+                 this.input.sampleVolume(context, inputBuffer, volume);
+-                int firstSamplerIndex = this.selectSamplerIndex(inputBuffer.get(0));
+-                this.samplers[firstSamplerIndex].sampleVolume(context, outputBuffer, volume);
+-
+-                int i;
+-                for (i = 1; i < inputBuffer.size(); i++) {
+-                    int samplerIndex = this.selectSamplerIndex(inputBuffer.get(i));
+-                    if (samplerIndex != firstSamplerIndex) {
+-                        break;
+-                    }
+-                }
+-
+-                if (i == inputBuffer.size()) {
+-                    return;
+-                }
+-
+-                DensityBuffer[] buffers = new DensityBuffer[this.samplers.length];
+-                buffers[firstSamplerIndex] = outputBuffer;
+-
+-                try {
+-                    while (i < inputBuffer.size()) {
+-                        int samplerIndex = this.selectSamplerIndex(inputBuffer.get(i));
+-                        DensityBuffer buffer = buffers[samplerIndex];
+-                        if (buffer == null) {
+-                            buffer = context.acquireBuffer(volume);
+-                            buffers[samplerIndex] = buffer;
+-                            this.samplers[samplerIndex].sampleVolume(context, buffer, volume);
+-                        }
+-
+-                        outputBuffer.set(i, buffer.get(i));
+-                        i++;
+-                    }
+-                } finally {
+-                    for (DensityBuffer buffer : buffers) {
+-                        if (buffer != outputBuffer && buffer instanceof ScopedDensityBuffer scoped) {
+-                            scoped.close();
+-                        }
+-                    }
+-                }
++                // Canvas start - only sample what is used
++                final int last = this.samplers.length - 1;
++                io.canvasmc.canvas.world.levelgen.DensityLayers.sampleIf(this.samplers[last], context, outputBuffer, volume, inputBuffer, Float.NEGATIVE_INFINITY, this.thresholds[last - 1], false);
++
++                try (ScopedDensityBuffer otherBuffer = context.acquireBuffer(volume)) {
++                    for (int samplerIndex = 0; samplerIndex < last; samplerIndex++) {
++                        final float from = samplerIndex == 0 ? Float.NEGATIVE_INFINITY : this.thresholds[samplerIndex - 1];
++                        io.canvasmc.canvas.world.levelgen.DensityLayers.sampleIf(this.samplers[samplerIndex], context, otherBuffer, volume, inputBuffer, from, this.thresholds[samplerIndex], true);
++
++                        for (int i = 0; i < inputBuffer.size(); i++) {
++                            if (this.selectSamplerIndex(inputBuffer.get(i)) == samplerIndex) {
++                                outputBuffer.set(i, otherBuffer.get(i));
++                            }
++                        }
++                    }
++                }
++                // Canvas end - only sample what is used
+             }
+         }
+ 
+@@ -164,35 +_,23 @@
+             return input < this.threshold;
+         }
+ 
+-        private DensitySampler selectSampler(final boolean firstBelow) {
+-            return firstBelow ? this.ifBelow : this.ifAbove;
+-        }
+-
+         @Override
+         public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
+             try (ScopedDensityBuffer inputBuffer = context.acquireBuffer(volume)) {
+                 this.input.sampleVolume(context, inputBuffer, volume);
+-                boolean firstBelow = this.isBelow(inputBuffer.get(0));
+-                this.selectSampler(firstBelow).sampleVolume(context, outputBuffer, volume);
+-                int i = 1;
+-
+-                while (i < inputBuffer.size() && firstBelow == this.isBelow(inputBuffer.get(i))) {
+-                    i++;
+-                }
+-
+-                if (i == inputBuffer.size()) {
+-                    return;
+-                }
++                // Canvas start - only sample what is used
++                io.canvasmc.canvas.world.levelgen.DensityLayers.sampleIf(this.ifBelow, context, outputBuffer, volume, inputBuffer, Float.NEGATIVE_INFINITY, this.threshold, true);
+ 
+                 try (ScopedDensityBuffer otherBuffer = context.acquireBuffer(volume)) {
+-                    this.selectSampler(!firstBelow).sampleVolume(context, otherBuffer, volume);
++                    io.canvasmc.canvas.world.levelgen.DensityLayers.sampleIf(this.ifAbove, context, otherBuffer, volume, inputBuffer, Float.NEGATIVE_INFINITY, this.threshold, false);
+ 
+-                    for (; i < inputBuffer.size(); i++) {
+-                        if (firstBelow != this.isBelow(inputBuffer.get(i))) {
++                    for (int i = 0; i < inputBuffer.size(); i++) {
++                        if (!this.isBelow(inputBuffer.get(i))) {
+                             outputBuffer.set(i, otherBuffer.get(i));
+                         }
+                     }
+                 }
++                // Canvas end - only sample what is used
+             }
+         }
+ 
