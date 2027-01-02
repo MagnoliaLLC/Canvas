@@ -1,0 +1,72 @@
+--- a/alternate/current/wire/Node.java
++++ b/alternate/current/wire/Node.java
+@@ -1,12 +_,9 @@
+ package alternate.current.wire;
+ 
+-import java.util.Arrays;
+-
+ import alternate.current.wire.WireHandler.Directions;
+ 
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.server.level.ServerLevel;
+-import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+ /**
+@@ -26,7 +_,12 @@
+ 
+     BlockPos pos;
+     BlockState state;
+-    boolean invalid;
++    // Canvas start - keep wire nodes
++    long canvas$checked; // the check in which this was last compared with the world
++    boolean canvas$gone; // another node took its place, or none did
++    long canvas$signals; // see Signals
++    long canvas$formed; // the number of the last change of what wires connect to: whether this conducts, or which node is here
++    // Canvas end - keep wire nodes
+ 
+     private int flags;
+ 
+@@ -63,30 +_,20 @@
+         return pos.hashCode();
+     }
+ 
+-    Node set(BlockPos pos, BlockState state, boolean clearNeighbors) {
+-        if (state.is(Blocks.REDSTONE_WIRE)) {
+-            throw new IllegalStateException("Cannot update a regular Node to a WireNode!");
+-        }
+-
+-        if (clearNeighbors) {
+-            Arrays.fill(neighbors, null);
+-        }
+-
+-        this.pos = pos.immutable();
++    // Canvas start - keep wire nodes
++    /** Returns whether it stopped or started being a conductor. */
++    final boolean canvas$set(final BlockState state) {
++        if (state == this.state && !io.canvasmc.canvas.world.block.Signals.asksConductor(this.canvas$signals)) {
++            return false;
++        }
++        final boolean conducted = this.isConductor();
+         this.state = state;
+-        this.invalid = false;
+-
+-        this.flags = 0;
+-
+-        if (this.state.isRedstoneConductor(this.level, this.pos)) {
+-            this.flags |= CONDUCTOR;
+-        }
+-        if (this.state.isSignalSource()) {
+-            this.flags |= SOURCE;
+-        }
+-
+-        return this;
++        this.canvas$signals = io.canvasmc.canvas.world.block.Signals.of(state);
++        this.flags = (io.canvasmc.canvas.world.block.Signals.conducts(state, this.canvas$signals, this.level, this.pos) ? CONDUCTOR : 0)
++            | (state.isSignalSource() ? SOURCE : 0);
++        return conducted != this.isConductor();
+     }
++    // Canvas end - keep wire nodes
+ 
+     /**
+      * Determine the priority with which this node should be queued.

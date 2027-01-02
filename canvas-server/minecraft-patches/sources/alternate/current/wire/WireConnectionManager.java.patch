@@ -1,0 +1,72 @@
+--- a/alternate/current/wire/WireConnectionManager.java
++++ b/alternate/current/wire/WireConnectionManager.java
+@@ -1,7 +_,6 @@
+ package alternate.current.wire;
+ 
+ import java.util.Arrays;
+-import java.util.function.Consumer;
+ 
+ import alternate.current.wire.WireHandler.Directions;
+ import alternate.current.wire.WireHandler.NodeProvider;
+@@ -27,6 +_,7 @@
+     private int flowTotal;
+     /** The direction of flow based connections to other wires. */
+     int iFlowDir;
++    long canvas$formed; // Canvas - keep wire nodes - the last change known when they were looked for, or 0 if they never were
+ 
+     WireConnectionManager(WireNode owner) {
+         this.owner = owner;
+@@ -110,25 +_,35 @@
+         }
+     }
+ 
+-    /**
+-     * Iterate over all connections. Use this method if the iteration order is not
+-     * important.
+-     */
+-    void forEach(Consumer<WireConnection> consumer) {
+-        for (WireConnection c = head; c != null; c = c.next) {
+-            consumer.accept(c);
+-        }
+-    }
+-
+-    /**
+-     * Iterate over all connections. Use this method if the iteration order is
+-     * important.
+-     */
+-    void forEach(Consumer<WireConnection> consumer, UpdateOrder updateOrder, int iFlowDir) {
+-        for (int iDir : updateOrder.cardinalNeighbors(iFlowDir)) {
+-            for (WireConnection c = heads[iDir]; c != null && c.iDir == iDir; c = c.next) {
+-                consumer.accept(c);
++    // Canvas start - keep wire nodes
++    WireConnection canvas$first() {
++        return this.head;
++    }
++
++    /** The first connection in a direction, followed by the others in it. */
++    WireConnection canvas$first(final int iDir) {
++        return this.heads[iDir];
++    }
++
++    /** Whether looking for connections would find the same ones again, as nothing they depend on changed: the same walk as in set. */
++    boolean canvas$hold(final NodeProvider nodes) {
++        final long formed = this.canvas$formed;
++        if (formed == 0) {
++            return false;
++        }
++        final Node above = nodes.getNeighbor(this.owner, Directions.UP);
++        if (above.canvas$formed > formed || nodes.getNeighbor(this.owner, Directions.DOWN).canvas$formed > formed) {
++            return false;
++        }
++        for (int iDir = 0; iDir < Directions.HORIZONTAL.length; iDir++) {
++            final Node side = nodes.getNeighbor(this.owner, iDir);
++            if (side.canvas$formed > formed
++                || !side.isWire() && !side.isConductor() && nodes.getNeighbor(side, Directions.DOWN).canvas$formed > formed
++                || !side.isWire() && !above.isConductor() && nodes.getNeighbor(side, Directions.UP).canvas$formed > formed) {
++                return false;
+             }
+         }
++        return true;
+     }
++    // Canvas end - keep wire nodes
+ }

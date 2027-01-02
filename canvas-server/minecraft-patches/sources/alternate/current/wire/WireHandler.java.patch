@@ -1,0 +1,693 @@
+--- a/alternate/current/wire/WireHandler.java
++++ b/alternate/current/wire/WireHandler.java
+@@ -1,11 +_,7 @@
+ package alternate.current.wire;
+ 
+-import java.util.Iterator;
+ import java.util.Queue;
+ 
+-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+-import it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry;
+-import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
+ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+ 
+ import net.minecraft.core.BlockPos;
+@@ -236,7 +_,7 @@
+     private final ServerLevel level;
+ 
+     /** Map of wires and neighboring blocks. */
+-    private final Long2ObjectMap<Node> nodes;
++    private final Long2ObjectOpenHashMap<Node> nodes; // Canvas - keep wire nodes
+     /** Queue for the breadth-first search through the network. */
+     private final Queue<WireNode> search;
+     /** Queue of updates to wires and neighboring blocks. */
+@@ -244,12 +_,23 @@
+ 
+     private final NeighborUpdater neighborUpdater;
+ 
+-    // Rather than creating new nodes every time a network is updated we keep
+-    // a cache of nodes that can be re-used.
+-    private Node[] nodeCache;
+-    private int nodeCount;
+-
+-    /** Is this WireHandler currently working through the update queue? */
++    // Canvas start - keep wire nodes
++    // nodes stay linked to each other from one update to the next: each is compared with its block again when an update first
++    // comes to it, which is a read of the block in place of a new node and its place in the map
++    private static final int MOST_NODES = 1 << 17;
++    private static final int KEPT_TICKS = 6000;
++    private static final UpdateOrder[] ORDERS = UpdateOrder.values();
++    private static final byte[][][] AROUND = canvas$findAround();
++
++    private final NodeProvider neighbors = this::getNeighbor;
++    private long check; // nodes last compared with the world in an earlier one have to be again
++    private long firstCheck; // of the update running now: to it, nodes of earlier updates are as good as new ones
++    private long formed; // counts changes of what wires connect to, see Node
++    private long keptSince;
++    private boolean plain; // whether blocks can be read from their chunks
++    private net.minecraft.world.level.chunk.LevelChunk chunk; // the last one read, until other code ran
++    // Canvas end - keep wire nodes
++
+     private boolean updating;
+     /** The update order currently in use. */
+     private UpdateOrder updateOrder;
+@@ -262,119 +_,123 @@
+         this.updates = new PriorityQueue();
+ 
+         this.neighborUpdater = new InstantNeighborUpdater(this.level);
+-
+-        this.nodeCache = new Node[16];
+-        this.fillNodeCache(0, 16);
+-    }
+-
+-    private Node getOrAddNode(BlockPos pos) {
+-        // just pass in null, then the state will only be retrieved
+-        // if there is no node as this position yet
+-        return getOrAddNode(pos, null);
++    }
++
++    // Canvas start - keep wire nodes
++    /** The steps from a wire to the blocks it updates, in the order of each update order: the first, and the second or -1, three bits each. */
++    private static byte[][][] canvas$findAround() {
++        final byte[][][] around = new byte[ORDERS.length][Directions.HORIZONTAL.length][];
++        for (final UpdateOrder order : ORDERS) {
++            for (int forward = 0; forward < Directions.HORIZONTAL.length; forward++) {
++                final java.util.Map<Node, Integer> steps = new java.util.IdentityHashMap<>();
++                final Node wire = new Node(null);
++                final it.unimi.dsi.fastutil.bytes.ByteArrayList found = new it.unimi.dsi.fastutil.bytes.ByteArrayList();
++                order.forEachNeighbor((node, direction) -> {
++                    final Node neighbor = new Node(null);
++                    steps.put(neighbor, node == wire ? direction | 7 << 3 : steps.get(node) & 7 | direction << 3);
++                    return neighbor;
++                }, wire, forward, node -> found.add(steps.get(node).byteValue()));
++                around[order.ordinal()][forward] = found.toByteArray();
++            }
++        }
++        return around;
++    }
++
++    private BlockState canvas$read(final BlockPos pos) {
++        if (!this.plain) {
++            return this.level.getBlockState(pos);
++        }
++        net.minecraft.world.level.chunk.LevelChunk chunk = this.chunk;
++        if (chunk == null || chunk.locX != pos.getX() >> 4 || chunk.locZ != pos.getZ() >> 4) {
++            if (!io.canvasmc.canvas.world.block.Signals.usable(this.level, pos)) {
++                return this.level.getBlockState(pos);
++            }
++            chunk = this.chunk = io.canvasmc.canvas.world.block.Signals.chunk(this.level, pos.getX(), pos.getZ());
++        }
++        return chunk.getBlockStateFinal(pos.getX(), pos.getY(), pos.getZ());
+     }
+ 
+     /**
+      * Retrieve the {@link alternate.current.wire.Node Node} that represents the
+      * block at the given position in the level.
+-     */
+-    private Node getOrAddNode(BlockPos pos, BlockState state) {
+-        return nodes.compute(pos.asLong(), (key, node) -> {
+-            if (node == null) {
+-                // If there is not yet a node at this position, retrieve and
+-                // update one from the cache.
+-                return getNextNode(pos, state != null ? state : level.getBlockState(pos));
+-            }
+-            if (node.invalid) {
+-                return revalidateNode(node);
+-            }
+-
+-            return node;
+-        });
+-    }
+-
+-    /**
+-     * Remove and return the {@link alternate.current.wire.Node Node} at the given
+-     * position.
+-     */
+-    private Node removeNode(BlockPos pos) {
+-        return nodes.remove(pos.asLong());
+-    }
+-
+-    /**
+-     * Return a node that represents the given position and block state. If it is a
+-     * wire, then create a new {@link alternate.current.wire.WireNode WireNode}.
+-     * Otherwise, grab the next {@link alternate.current.wire.Node Node} from the
+-     * cache and update it.
+-     */
+-    private Node getNextNode(BlockPos pos, BlockState state) {
+-        return state.is(Blocks.REDSTONE_WIRE) ? new WireNode(level, pos, state) : getNextNode().set(pos, state, true);
+-    }
+-
+-    /**
+-     * Grab the first unused node from the cache. If all of the cache is already in
+-     * use, increase it in size first.
+-     */
+-    private Node getNextNode() {
+-        if (nodeCount == nodeCache.length) {
+-            increaseNodeCache();
+-        }
+-
+-        return nodeCache[nodeCount++];
+-    }
+-
+-    private void increaseNodeCache() {
+-        Node[] oldCache = nodeCache;
+-        nodeCache = new Node[oldCache.length << 1];
+-
+-        for (int index = 0; index < oldCache.length; index++) {
+-            nodeCache[index] = oldCache[index];
+-        }
+-
+-        fillNodeCache(oldCache.length, nodeCache.length);
+-    }
+-
+-    private void fillNodeCache(int start, int end) {
+-        for (int index = start; index < end; index++) {
+-            nodeCache[index] = new Node(level);
+-        }
+-    }
+-
+-    /**
+-     * Try to revalidate the given node by looking at the block state that is
+-     * occupying its position. If the given node is a wire but the block state is
+-     * not, or vice versa, a new node must be created/grabbed from the cache.
+-     * Otherwise, the node can be quickly revalidated with the new block state.
+-     */
+-    private Node revalidateNode(Node node) {
+-        if (!node.invalid) {
+-            return node;
+-        }
+-
+-        BlockPos pos = node.pos;
+-        BlockState state = level.getBlockState(pos);
+-
+-        boolean wasWire = node.isWire();
+-        boolean isWire = state.is(Blocks.REDSTONE_WIRE);
+-
+-        if (wasWire != isWire) {
+-            return getNextNode(pos, state);
+-        }
+-
+-        node.invalid = false;
+-
+-        if (isWire) {
+-            // No need to update the block state of this wire - it will grab
+-            // the current block state just before setting power anyway.
+-            WireNode wire = node.asWire();
+-
+-            wire.root = false;
+-            wire.discovered = false;
+-            wire.searched = false;
+-        } else {
+-            node.set(pos, state, false);
+-        }
+-
+-        return node;
++     *
++     * @param state the state of a new node, or null to read it
++     */
++    private Node getOrAddNode(final BlockPos pos, final BlockState state) {
++        final Node node = this.nodes.get(pos.asLong());
++        if (node == null) {
++            return this.canvas$addNode(pos, state != null ? state : this.canvas$read(pos));
++        }
++        return this.canvas$compare(node, state);
++    }
++
++    private Node canvas$addNode(final BlockPos pos, final BlockState state) {
++        final Node node;
++        if (state.is(Blocks.REDSTONE_WIRE)) {
++            node = new WireNode(this.level, pos, state);
++        } else {
++            node = new Node(this.level);
++            node.pos = pos.immutable();
++            node.canvas$set(state);
++        }
++        node.canvas$checked = this.check;
++        node.canvas$formed = ++this.formed;
++        final Node replaced = this.nodes.put(pos.asLong(), node);
++        if (replaced != null) {
++            replaced.canvas$gone = true;
++        }
++        return node;
++    }
++
++    /** Brings a node up to date with its block, or makes another one if it stopped or started being a wire. */
++    private Node canvas$compare(final Node node, final BlockState known) {
++        if (node.canvas$checked == this.check) {
++            return node;
++        }
++        final boolean earlier = node.canvas$checked < this.firstCheck;
++        final BlockState state = earlier && known != null ? known : this.canvas$read(node.pos);
++        if (node.isWire() != state.is(Blocks.REDSTONE_WIRE)) {
++            return this.canvas$addNode(node.pos, state);
++        }
++        node.canvas$checked = this.check;
++        if (!node.isWire()) {
++            if (node.canvas$set(state)) {
++                node.canvas$formed = ++this.formed;
++            }
++        } else if (earlier) {
++            node.asWire().canvas$reset(state);
++        } else {
++            // the wire takes the current state just before its power is set
++            node.asWire().canvas$forget();
++        }
++        return node;
++    }
++
++    /** Starts an update, or one within the one that is running. */
++    private WireNode canvas$start(final BlockPos pos, final BlockState state) {
++        this.plain = io.canvasmc.canvas.world.block.Signals.usable(this.level, pos);
++        this.chunk = null;
++        if (!this.updating) {
++            this.firstCheck = ++this.check;
++        }
++        final Node node = this.getOrAddNode(pos, state);
++        return node.isWire() ? node.asWire() : null;
++    }
++
++    private void canvas$invalidate(final WireNode wire) {
++        if (this.updating) {
++            this.check++;
++            this.canvas$recheck(wire);
++        }
++        this.updateOrder = ORDERS[this.level.paperConfig().misc.alternateCurrentUpdateOrder.ordinal()];
++    }
++
++    private void canvas$recheck(final WireNode wire) {
++        if (this.canvas$read(wire.pos).is(Blocks.REDSTONE_WIRE)) {
++            wire.canvas$checked = this.check;
++            wire.canvas$gone = false;
++            wire.canvas$forget();
++        }
+     }
+ 
+     /**
+@@ -382,41 +_,35 @@
+      * between the two nodes if they are not yet linked. This link makes accessing
+      * neighbors of a node signficantly faster.
+      */
+-    private Node getNeighbor(Node node, int iDir) {
+-        Node neighbor = node.neighbors[iDir];
+-
+-        if (neighbor == null || neighbor.invalid) {
+-            Direction dir = Directions.ALL[iDir];
+-            BlockPos pos = node.pos.relative(dir);
+-
+-            Node oldNeighbor = neighbor;
+-            neighbor = getOrAddNode(pos);
+-
+-            if (neighbor != oldNeighbor) {
+-                int iOpp = Directions.iOpposite(iDir);
+-
+-                node.neighbors[iDir] = neighbor;
+-                neighbor.neighbors[iOpp] = node;
+-            }
++    private Node getNeighbor(final Node node, final int iDir) {
++        final Node neighbor = node.neighbors[iDir];
++        return neighbor != null && neighbor.canvas$checked == this.check && !neighbor.canvas$gone ? neighbor : this.canvas$findNeighbor(node, iDir, neighbor);
++    }
++
++    private Node canvas$findNeighbor(final Node node, final int iDir, final Node linked) {
++        final boolean lost = linked == null || linked.canvas$gone || linked.isWire() && linked.asWire().removed;
++        final Node neighbor = lost ? this.getOrAddNode(node.pos.relative(Directions.ALL[iDir]), null) : this.canvas$compare(linked, null);
++        if (neighbor != linked) {
++            node.neighbors[iDir] = neighbor;
++            neighbor.neighbors[Directions.iOpposite(iDir)] = node;
+         }
+-
+         return neighbor;
+     }
++    // Canvas end - keep wire nodes
+ 
+     /**
+      * This method should be called whenever a wire receives a block update.
+      */
+     public boolean onWireUpdated(BlockPos pos, BlockState state, Orientation orientation) {
+-        Node node = getOrAddNode(pos, state);
++        // Canvas start - keep wire nodes
++        final WireNode wire = this.canvas$start(pos, state);
+ 
+-        if (!node.isWire()) {
++        if (wire == null) {
+             return false; // we should never get here
+         }
+ 
+-        WireNode wire = node.asWire();
+-
+-        invalidate();
+-        revalidateNode(wire);
++        this.canvas$invalidate(wire);
++        // Canvas end - keep wire nodes
+         findRoots(wire, orientation);
+         tryUpdate();
+ 
+@@ -427,17 +_,17 @@
+      * This method should be called whenever a wire is placed.
+      */
+     public void onWireAdded(BlockPos pos, BlockState state) {
+-        Node node = getOrAddNode(pos, state);
++        // Canvas start - keep wire nodes
++        final WireNode wire = this.canvas$start(pos, state);
+ 
+-        if (!node.isWire()) {
++        if (wire == null) {
+             return; // we should never get here
+         }
+ 
+-        WireNode wire = node.asWire();
+         wire.added = true;
+ 
+-        invalidate();
+-        revalidateNode(wire);
++        this.canvas$invalidate(wire);
++        // Canvas end - keep wire nodes
+         findRoot(wire);
+         tryUpdate();
+     }
+@@ -446,17 +_,21 @@
+      * This method should be called whenever a wire is removed.
+      */
+     public void onWireRemoved(BlockPos pos, BlockState state) {
+-        Node node = removeNode(pos);
+-        WireNode wire;
+-
+-        if (node == null || !node.isWire()) {
+-            wire = new WireNode(level, pos, state);
+-        } else {
+-            wire = node.asWire();
+-        }
+-
+-        wire.invalid = true;
++        // Canvas start - keep wire nodes
++        this.plain = io.canvasmc.canvas.world.block.Signals.usable(this.level, pos);
++        this.chunk = null;
++        if (!this.updating) {
++            this.firstCheck = ++this.check;
++        }
++        final Node node = this.nodes.remove(pos.asLong());
++        if (node != null) {
++            node.canvas$gone = true;
++        }
++        final WireNode wire = node != null && node.isWire() && node.canvas$checked >= this.firstCheck ? node.asWire() : new WireNode(this.level, pos, state);
++
++        wire.canvas$gone = true;
+         wire.removed = true;
++        // Canvas end - keep wire nodes
+ 
+         // If these fields are set to 'true', the removal of this wire was part of
+         // already ongoing power changes, so we can exit early here.
+@@ -464,32 +_,15 @@
+             return;
+         }
+ 
+-        invalidate();
+-        revalidateNode(wire);
++        // Canvas start - keep wire nodes
++        if (this.updating) {
++            this.check++;
++        }
++        this.canvas$recheck(wire);
++        this.updateOrder = ORDERS[this.level.paperConfig().misc.alternateCurrentUpdateOrder.ordinal()];
++        // Canvas end - keep wire nodes
+         findRoot(wire);
+         tryUpdate();
+-    }
+-
+-    /**
+-     * The nodes map is a snapshot of the state of the world. It becomes invalid
+-     * when power changes are carried out, since the block and shape updates can
+-     * lead to block changes. If these block changes cause the network to be updated
+-     * again every node must be invalidated, and revalidated before it is used
+-     * again. This ensures the power calculations of the network are accurate.
+-     */
+-    private void invalidate() {
+-        if (updating && !nodes.isEmpty()) {
+-            Iterator<Entry<Node>> it = Long2ObjectMaps.fastIterator(nodes);
+-
+-            while (it.hasNext()) {
+-                Entry<Node> entry = it.next();
+-                Node node = entry.getValue();
+-
+-                node.invalid = true;
+-            }
+-        }
+-
+-        updateOrder = UpdateOrder.values()[level.paperConfig().misc.alternateCurrentUpdateOrder.ordinal()];
+     }
+ 
+     /**
+@@ -590,6 +_,13 @@
+         }
+     }
+ 
++    // Canvas start - keep wire nodes
++    private boolean canvas$survives(final WireNode wire) {
++        final Node below = this.getNeighbor(wire, Directions.DOWN);
++        return below.state.isFaceSturdy(this.level, below.pos, Direction.UP) || below.state.is(Blocks.HOPPER);
++    }
++    // Canvas end - keep wire nodes
++
+     /**
+      * Prepare the given wire for the breadth-first search. This means:
+      * <br>
+@@ -608,14 +_,20 @@
+         wire.discovered = true;
+         wire.searched = false;
+ 
+-        if (!wire.removed && !wire.shouldBreak && !wire.state.canSurvive(level, wire.pos)) {
++        if (!wire.removed && !wire.shouldBreak && !this.canvas$survives(wire)) {
+             wire.shouldBreak = true;
+         }
+ 
+         wire.virtualPower = wire.currentPower;
+         wire.externalPower = POWER_MIN - 1;
+ 
+-        wire.connections.set(this::getNeighbor);
++        // Canvas start - keep wire nodes
++        if (!wire.connections.canvas$hold(this.neighbors)) {
++            wire.connections.set(this.neighbors);
++            wire.connections.canvas$formed = this.formed;
++        }
++        wire.canvas$connected = true;
++        // Canvas end - keep wire nodes
+     }
+ 
+     /**
+@@ -649,9 +_,9 @@
+      * and update the virtual power accordingly.
+      */
+     private void findWirePower(WireNode wire, boolean ignoreSearched) {
+-        wire.connections.forEach(connection -> {
++        for (WireConnection connection = wire.canvas$first(); connection != null; connection = connection.next) { // Canvas - keep wire nodes
+             if (!connection.accept) {
+-                return;
++                continue; // Canvas - keep wire nodes
+             }
+ 
+             WireNode neighbor = connection.wire;
+@@ -662,7 +_,7 @@
+ 
+                 wire.offerPower(power, iOpp);
+             }
+-        });
++        } // Canvas - keep wire nodes
+     }
+ 
+     /**
+@@ -705,7 +_,7 @@
+                 power = Math.max(power, getDirectSignalTo(wire, neighbor));
+             }
+             if (neighbor.isSignalSource()) {
+-                power = Math.max(power, neighbor.state.getSignal(level, neighbor.pos, Directions.ALL[iDir]));
++                power = Math.max(power, io.canvasmc.canvas.world.block.Signals.own(neighbor.state, neighbor.canvas$signals, level, neighbor.pos, Directions.ALL[iDir])); // Canvas - keep wire nodes
+             }
+ 
+             if (power >= POWER_MAX) {
+@@ -727,7 +_,7 @@
+             Node neighbor = getNeighbor(node, iDir);
+ 
+             if (neighbor.isSignalSource()) {
+-                power = Math.max(power, neighbor.state.getDirectSignal(level, neighbor.pos, Directions.ALL[iDir]));
++                power = Math.max(power, io.canvasmc.canvas.world.block.Signals.direct(neighbor.state, neighbor.canvas$signals, level, neighbor.pos, Directions.ALL[iDir])); // Canvas - keep wire nodes
+ 
+                 if (power >= POWER_MAX) {
+                     return POWER_MAX;
+@@ -749,9 +_,9 @@
+      * Queue the given wire for the breadth-first search as a root.
+      */
+     private void searchRoot(WireNode wire, int iBackupFlowDir) {
+-        if (wire.connections.iFlowDir >= 0) {
++        if (wire.canvas$flow() >= 0) { // Canvas - keep wire nodes
+             // power flow direction takes precedent
+-            iBackupFlowDir = wire.connections.iFlowDir;
++            iBackupFlowDir = wire.canvas$flow(); // Canvas - keep wire nodes
+         } else if (iBackupFlowDir < 0) {
+             // use default value if none is given
+             iBackupFlowDir = 0;
+@@ -783,8 +_,15 @@
+             update();
+         }
+         if (!updating) {
+-            nodes.clear();
+-            nodeCount = 0;
++            // Canvas start - keep wire nodes
++            final long now = this.level.getRedstoneGameTime();
++            if (this.nodes.size() > MOST_NODES || now - this.keptSince > KEPT_TICKS) {
++                this.nodes.clear();
++                this.nodes.trim(16);
++                this.keptSince = now;
++            }
++            this.chunk = null;
++            // Canvas end - keep wire nodes
+         }
+     }
+ 
+@@ -841,16 +_,19 @@
+         for (WireNode wire : search) {
+             // The order in which wires are searched will influence the order in
+             // which they update their power levels.
+-            wire.connections.forEach(connection -> {
++            // Canvas start - keep wire nodes
++            for (final int iDir : this.updateOrder.cardinalNeighbors(wire.iFlowDir)) {
++            for (WireConnection connection = wire.canvas$first(iDir); connection != null && connection.iDir == iDir; connection = connection.next) {
+                 if (!connection.offer) {
+-                    return;
++                    continue;
+                 }
+ 
+                 WireNode neighbor = connection.wire;
+ 
+                 if (neighbor.searched) {
+-                    return;
++                    continue;
+                 }
++                // Canvas end - keep wire nodes
+ 
+                 discover(neighbor);
+                 findPower(neighbor, false);
+@@ -865,7 +_,8 @@
+                 if (needsUpdate(neighbor)) {
+                     search(neighbor, false, connection.iDir);
+                 }
+-            }, updateOrder, wire.iFlowDir);
++            } // Canvas - keep wire nodes
++            } // Canvas - keep wire nodes
+         }
+     }
+ 
+@@ -919,7 +_,12 @@
+                 findPowerFlow(wire);
+                 transmitPower(wire);
+ 
+-                if (wire.setPower()) {
++                // Canvas start - keep wire nodes
++                final boolean changed = wire.setPower();
++                this.chunk = null; // listeners may have run
++
++                if (changed) {
++                    // Canvas end - keep wire nodes
+                     queueNeighbors(wire);
+ 
+                     // If the wire was newly placed or removed, shape updates have
+@@ -933,10 +_,7 @@
+                 WireNode neighborWire = node.neighborWire;
+ 
+                 if (neighborWire != null) {
+-                    BlockPos neighborPos = neighborWire.pos;
+-                    Block neighborBlock = neighborWire.state.getBlock();
+-
+-                    updateBlock(node, neighborPos, neighborBlock);
++                    updateBlock(node, neighborWire.state.getBlock()); // Canvas - keep wire nodes
+                 }
+             }
+         }
+@@ -956,8 +_,8 @@
+ 
+         if (flow >= 0) {
+             wire.iFlowDir = flow;
+-        } else if (wire.connections.iFlowDir >= 0) {
+-            wire.iFlowDir = wire.connections.iFlowDir;
++        } else if (wire.canvas$flow() >= 0) { // Canvas - keep wire nodes
++            wire.iFlowDir = wire.canvas$flow(); // Canvas - keep wire nodes
+         }
+     }
+ 
+@@ -966,10 +_,13 @@
+      * those wires.
+      */
+     private void transmitPower(WireNode wire) {
+-        wire.connections.forEach(connection -> {
++        // Canvas start - keep wire nodes
++        for (final int side : this.updateOrder.cardinalNeighbors(wire.iFlowDir)) {
++        for (WireConnection connection = wire.canvas$first(side); connection != null && connection.iDir == side; connection = connection.next) {
+             if (!connection.offer) {
+-                return;
++                continue;
+             }
++            // Canvas end - keep wire nodes
+ 
+             WireNode neighbor = connection.wire;
+ 
+@@ -979,7 +_,8 @@
+             if (neighbor.offerPower(power, iDir)) {
+                 queueWire(neighbor);
+             }
+-        }, updateOrder, wire.iFlowDir);
++        } // Canvas - keep wire nodes
++        } // Canvas - keep wire nodes
+     }
+ 
+     /**
+@@ -1007,14 +_,26 @@
+     }
+ 
+     private void updateShape(Node node, Direction dir, BlockPos neighborPos, BlockState neighborState) {
++        // Canvas start - keep wire nodes
++        if (this.canvas$read(node.pos).canvas$keepsShape(dir)) {
++            return;
++        }
++        // Canvas end - keep wire nodes
+         neighborUpdater.shapeUpdate(dir, neighborState, node.pos, neighborPos, Block.UPDATE_CLIENTS, 512);
++        this.chunk = null; // Canvas - keep wire nodes
+     }
+ 
+     /**
+      * Queue block updates to nodes around the given wire.
+      */
+     private void queueNeighbors(WireNode wire) {
+-        updateOrder.forEachNeighbor(this::getNeighbor, wire, wire.iFlowDir, neighbor -> queueNeighbor(neighbor, wire));
++        // Canvas start - keep wire nodes
++        for (final byte steps : AROUND[this.updateOrder.ordinal()][wire.iFlowDir]) {
++            final Node neighbor = this.getNeighbor(wire, steps & 7);
++            final int second = steps >> 3;
++            this.queueNeighbor(second == 7 ? neighbor : this.getNeighbor(neighbor, second), wire);
++        }
++        // Canvas end - keep wire nodes
+     }
+ 
+     /**
+@@ -1055,14 +_,21 @@
+         }
+     }
+ 
++    // Canvas start - keep wire nodes
+     /**
+      * Emit a block update to the given node.
+      */
+-    private void updateBlock(Node node, BlockPos neighborPos, Block neighborBlock) {
++    private void updateBlock(final Node node, final Block neighborBlock) {
++        final BlockState state = this.canvas$read(node.pos);
++        if (state.canvas$deaf && !NeighborUpdater.canvas$hasListeners()) {
++            return;
++        }
+         // redstone wire is the only block that uses the neighborChanged orientation
+         // so leaving it as null should not be an issue
+-        neighborUpdater.neighborChanged(node.pos, neighborBlock, null);
++        this.neighborUpdater.neighborChanged(state, node.pos, neighborBlock, null, false);
++        this.chunk = null;
+     }
++    // Canvas end - keep wire nodes
+ 
+     @FunctionalInterface
+     public static interface NodeProvider {

@@ -1,0 +1,54 @@
+--- a/alternate/current/wire/WireNode.java
++++ b/alternate/current/wire/WireNode.java
+@@ -19,6 +_,7 @@
+ public class WireNode extends Node {
+ 
+     final WireConnectionManager connections;
++    boolean canvas$connected; // Canvas - keep wire nodes - whether this update looked for them yet, as until then there are none
+ 
+     /** The power level this wire currently holds in the world. */
+     int currentPower;
+@@ -58,10 +_,39 @@
+         this.priority = priority();
+     }
+ 
+-    @Override
+-    Node set(BlockPos pos, BlockState state, boolean clearNeighbors) {
+-        throw new UnsupportedOperationException("Cannot update a WireNode!");
+-    }
++    // Canvas start - keep wire nodes
++    /** Makes this what a new node for the wire would be. */
++    void canvas$reset(final BlockState state) {
++        this.state = state;
++        this.canvas$connected = false;
++        this.virtualPower = this.currentPower = state.getValue(RedstoneWireBlock.POWER);
++        this.priority = this.priority();
++        this.externalPower = 0;
++        this.flowIn = 0;
++        this.iFlowDir = 0;
++        this.added = false;
++        this.shouldBreak = false;
++        this.canvas$forget();
++    }
++
++    WireConnection canvas$first() {
++        return this.canvas$connected ? this.connections.canvas$first() : null;
++    }
++
++    WireConnection canvas$first(final int iDir) {
++        return this.canvas$connected ? this.connections.canvas$first(iDir) : null;
++    }
++
++    int canvas$flow() {
++        return this.canvas$connected ? this.connections.iFlowDir : -1;
++    }
++
++    void canvas$forget() {
++        this.root = false;
++        this.discovered = false;
++        this.searched = false;
++    }
++    // Canvas end - keep wire nodes
+ 
+     @Override
+     int priority() {

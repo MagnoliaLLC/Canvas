@@ -7,10 +7,10 @@ Adds `redstone.disable-signals` to the world config, off by default. When on,
 every signal query in that world answers no signal, so nothing can be powered.
 
 diff --git a/alternate/current/wire/WireHandler.java b/alternate/current/wire/WireHandler.java
-index 259b301b2c8b64cb7974a235afb260e0e991af54..118b95ac6356a8d2f1ac60191c4a30792704dac6 100644
+index 185ad66cf6480e562e80c00cab054eff5db0a7fa..42ea94356d9e4ba249161b4dcbdcc3ab46009d6a 100644
 --- a/alternate/current/wire/WireHandler.java
 +++ b/alternate/current/wire/WireHandler.java
-@@ -689,6 +689,7 @@ public class WireHandler {
+@@ -694,6 +694,7 @@ public class WireHandler {
       * components.
       */
      private int getExternalPower(WireNode wire) {
