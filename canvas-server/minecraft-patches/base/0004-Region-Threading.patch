@@ -36238,7 +36238,7 @@ index 25dff45d0ee231fc525b50b7b4efa3cd1afc3936..293b5aad12fd30a689e830922bdf2cdc
      }
  
 diff --git a/net/minecraft/world/level/levelgen/PatrolSpawner.java b/net/minecraft/world/level/levelgen/PatrolSpawner.java
-index 002b721958e2b990d6bd902a562338e55ceb2f54..9d6d53abba6d2af1bb7133ca5005afbe59c78a4b 100644
+index 002b721958e2b990d6bd902a562338e55ceb2f54..0bd2d0004d5ab0119a8918d9bdfd9f202a285fae 100644
 --- a/net/minecraft/world/level/levelgen/PatrolSpawner.java
 +++ b/net/minecraft/world/level/levelgen/PatrolSpawner.java
 @@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
@@ -36250,7 +36250,7 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..9d6d53abba6d2af1bb7133ca5005afbe
  
      @Override
      public void tick(final ServerLevel level, final boolean spawnEnemies) {
-@@ -22,14 +22,17 @@ public class PatrolSpawner implements CustomSpawner {
+@@ -22,14 +22,25 @@ public class PatrolSpawner implements CustomSpawner {
          if (spawnEnemies) {
              if (level.getGameRules().get(GameRules.SPAWN_PATROLS)) {
                  RandomSource random = level.getRandom();
@@ -36258,19 +36258,27 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..9d6d53abba6d2af1bb7133ca5005afbe
                  // this.nextTick--;
                  // Paper start - Pillager patrol spawn settings and per player options
 -                int playerCount = level.players().size();
-+                final net.minecraft.server.level.ServerPlayer[] players = level.players().toArray(new net.minecraft.server.level.ServerPlayer[0]); // Canvas - region threading
-+                int playerCount = players.length; // Canvas - region threading
++                // Canvas start - region threading
++                // the list is only ever replaced as a whole, so it is read without a copy
++                final java.util.List<net.minecraft.server.level.ServerPlayer> players = level.players();
++                int playerCount = players.size();
                  if (playerCount < 1) {
                      return;
                  }
  
 -                net.minecraft.server.level.ServerPlayer player = level.players().get(random.nextInt(playerCount));
-+                net.minecraft.server.level.ServerPlayer player = players[random.nextInt(playerCount)]; // Canvas - region threading
++                net.minecraft.server.level.ServerPlayer player;
++                try {
++                    player = players.get(random.nextInt(playerCount));
++                } catch (final IndexOutOfBoundsException left) { // someone left in between
++                    return;
++                }
++                // Canvas end - region threading
 +                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) return; // Canvas - region threading
                  if (player.isSpectator()) {
                      return;
                  }
-@@ -39,8 +42,8 @@ public class PatrolSpawner implements CustomSpawner {
+@@ -39,8 +50,8 @@ public class PatrolSpawner implements CustomSpawner {
                      --player.patrolSpawnDelay;
                      patrolSpawnDelay = player.patrolSpawnDelay;
                  } else {
@@ -36281,7 +36289,7 @@ index 002b721958e2b990d6bd902a562338e55ceb2f54..9d6d53abba6d2af1bb7133ca5005afbe
                  }
                  if (patrolSpawnDelay <= 0) {
                      long dayCount;
-@@ -56,7 +59,7 @@ public class PatrolSpawner implements CustomSpawner {
+@@ -56,7 +67,7 @@ public class PatrolSpawner implements CustomSpawner {
                      if (level.paperConfig().entities.behavior.pillagerPatrols.spawnDelay.perPlayer) {
                          player.patrolSpawnDelay += level.paperConfig().entities.behavior.pillagerPatrols.spawnDelay.ticks + random.nextInt(1200);
                      } else {
