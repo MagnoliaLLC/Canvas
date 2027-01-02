@@ -624,7 +624,7 @@ index 37e317a4a94592b764bd1ea5d62006b6734da35c..8621817b0aed8e7de270d468980b1702
          // Canvas end - optimize flush calls with region threading
          // Folia end - region threading
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index f0e2585642215e44282381c0c85aac6c279f2baf..1b66a9417218b03f957b3c034d576e7a0d4ea92b 100644
+index f319fa0eece9e11d9da3b625e77d8640cd6562ff..ac7c86068dc716982a46913b12f5ba124afe6d8d 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1144,6 +1144,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP

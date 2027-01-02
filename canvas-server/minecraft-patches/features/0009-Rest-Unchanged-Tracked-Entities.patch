@@ -171,7 +171,7 @@ index 8d1068200684f8a905a8996fd4cf3cac9f12f724..05886c2cf09615ebdb5518725800b7e5
          private final LongOpenHashSet fakeChunks = new LongOpenHashSet();
          // Canvas end - extended view distance
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 28fc3e154af631a964bf4f00abf14aa10e2bd096..6e774d72a6640d4eaaf3ea5c07b97520d9aa97fe 100644
+index 2cb5e39a4c6ad6bb902113722024df0db3a108df..ca09c8e82c664385d892e2e420b520e37aa8f294 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1093,15 +1093,38 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -575,9 +575,9 @@ index 28fc3e154af631a964bf4f00abf14aa10e2bd096..6e774d72a6640d4eaaf3ea5c07b97520
                          this.seenBy.add(player.connection); // Canvas - fix canceled entity tracking
 +                        ++this.canvas$viewerChanges; // Canvas - rest unchanged tracked entities
                          this.serverEntity.addPairing(player);
+                         if (!player.getBukkitEntity().canSeeNMS(this.entity)) this.canvas$changedVisibility(); // Canvas - take away what is hidden while it is shown
                          if (this.seenBy.size() == 1) {
-                             ChunkMap.this.level.debugSynchronizers().registerEntity(this.entity);
-@@ -1562,6 +1822,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1563,6 +1823,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                          // Canvas start - fix canceled entity tracking
                          } else {
                              this.canvas$refusedBy.add(player.connection); // Canvas - fix canceled entity tracking

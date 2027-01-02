@@ -336,7 +336,7 @@ index 05886c2cf09615ebdb5518725800b7e548491023..f85c3560a3d55d06d77690b45784c71c
                  this.canvas$viewer.wakeLater();
                  this.player.canvas$holdsUnknown |= this.player.canvas$viewerSlots != null; // Canvas - track viewers by mask
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 6e774d72a6640d4eaaf3ea5c07b97520d9aa97fe..f0e2585642215e44282381c0c85aac6c279f2baf 100644
+index ca09c8e82c664385d892e2e420b520e37aa8f294..f319fa0eece9e11d9da3b625e77d8640cd6562ff 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -1030,6 +1030,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP

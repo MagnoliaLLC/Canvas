@@ -483,7 +483,7 @@
                  if (visibleToPlayer && level.paperConfig().entities.trackingRangeY.enabled) {
                      double rangeY = level.paperConfig().entities.trackingRangeY.get(this.entity, -1);
                      if (rangeY != -1) {
-@@ -1402,21 +_,26 @@
+@@ -1402,21 +_,27 @@
                  }
                  // Folia end - region threading
                  // CraftBukkit start - respect vanish API
@@ -499,6 +499,7 @@
                          if (io.papermc.paper.event.player.PlayerTrackEntityEvent.getHandlerList().getRegisteredListeners().length == 0 || new io.papermc.paper.event.player.PlayerTrackEntityEvent(player.getBukkitEntity(), this.entity.getBukkitEntity()).callEvent()) {
 +                        this.seenBy.add(player.connection); // Canvas - fix canceled entity tracking
                          this.serverEntity.addPairing(player);
++                        if (!player.getBukkitEntity().canSeeNMS(this.entity)) this.canvas$changedVisibility(); // Canvas - take away what is hidden while it is shown
                          if (this.seenBy.size() == 1) {
                              ChunkMap.this.level.debugSynchronizers().registerEntity(this.entity);
                          }
