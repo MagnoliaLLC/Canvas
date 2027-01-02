@@ -36,3 +36,198 @@
              }
          }
      }
+@@ -517,6 +_,11 @@
+ 
+                 for (int currY = highestNonEmptySection << 4, maxY = currY | 15; currY <= maxY; ++currY) {
+                     for (int i = 0, currX = startX, currZ = startZ; i < 16; ++i, currX += incX, currZ += incZ) {
++                        // Canvas start - light columns by rows - what is this bright already stays as it is
++                        if (neighbourNibble.getUpdating(currX + direction.x, currY, currZ + direction.z) >= 14) {
++                            continue;
++                        }
++                        // Canvas end - light columns by rows
+                         this.appendToIncreaseQueue(
+                                 ((currX + (currZ << 6) + (currY << (6 + 6)) + encodeOffset) & ((1L << (6 + 6 + 16)) - 1))
+                                         | (15L << (6 + 6 + 16)) // we know we're at full lit here
+@@ -539,6 +_,11 @@
+             final int minZ = chunkPos.z() << 4;
+             final int maxZ = chunkPos.z() << 4 | 15;
+             final int startY = highestNonEmptySection << 4 | 15;
++            // Canvas start - light columns by rows
++            if (!this.isClientSide) {
++                this.canvas$lightColumns(chunkX, chunkZ, startY + 1);
++            } else
++            // Canvas end - light columns by rows
+             for (int currZ = minZ; currZ <= maxZ; ++currZ) {
+                 for (int currX = minX; currX <= maxX; ++currX) {
+                     this.tryPropagateSkylight(world, currX, startY + 1, currZ, false, false);
+@@ -564,6 +_,170 @@
+             this.performLightIncrease(lightAccess);
+         }
+     }
++
++    // Canvas start - light columns by rows
++    private static final int CANVAS$ALL = 0xFFFF;
++    private static final int CANVAS$SIDED = 2;
++    private final io.canvasmc.canvas.world.chunk.BlockRows canvas$rows = new io.canvasmc.canvas.world.chunk.BlockRows();
++    // the blocks of each row, by layer and z: with the full light from above, those of them with a shape, and those that light
++    // next to them doesn't change
++    private char[] canvas$lit = new char[0];
++    private char[] canvas$sided = new char[0];
++    private char[] canvas$settled = new char[0];
++    private final int[] canvas$open = new int[16];
++    private final int[] canvas$sidedAbove = new int[16];
++
++    // those that light goes down through as if they were air, and those that none gets into
++    private static long canvas$readLight(final BlockState state) {
++        final int opacity = state.getLightDampening();
++        return (opacity == 0 && !((StarlightAbstractBlockState)state).starlight$isConditionallyFullOpaque() ? 1L : 0L) | (opacity >= 15 ? 1L << 16 : 0L);
++    }
++
++    // what tryPropagateSkylight does to all columns of the chunk, without the queue entries that would change nothing
++    private void canvas$lightColumns(final int chunkX, final int chunkZ, final int startY) {
++        final int bottomY = this.minLightSection << 4;
++        final int[] open = this.canvas$open;
++        final int[] sidedAbove = this.canvas$sidedAbove;
++        int any = this.canvas$findOpen(chunkX, startY + 1, chunkZ);
++        if (any == 0) {
++            return;
++        }
++
++        final int length = (startY - bottomY + 1) << 4;
++        if (this.canvas$lit.length < length) {
++            this.canvas$lit = new char[length];
++            this.canvas$sided = new char[length];
++            this.canvas$settled = new char[length];
++        }
++        Arrays.fill(sidedAbove, 0);
++
++        int y = startY;
++        while (y >= bottomY && any != 0) {
++            final int chunkY = y >> 4;
++            this.checkNullSection(chunkX, chunkY, chunkZ, false);
++
++            final int sectionIndex = chunkX + 5 * chunkZ + (5 * 5) * chunkY + this.chunkSectionIndexOffset;
++            final LevelChunkSection section = this.sectionCache[sectionIndex];
++            final boolean air = section == null || section.hasOnlyAir();
++            final boolean byRows = !air && this.canvas$rows.read(section.getStates(), SkyStarLightEngine::canvas$readLight);
++            final boolean isNull = this.nibbleCache[sectionIndex] == null;
++
++            for (final int lastY = isNull ? y : chunkY << 4; y >= lastY && any != 0; --y) {
++                any = 0;
++                for (int z = 0; z < 16; ++z) {
++                    final int row = (y & 15) << 4 | z;
++                    final int blocks = air ? CANVAS$ALL : byRows ? (int)this.canvas$rows.row(row) : 0;
++                    int lit = open[z] & blocks & ~sidedAbove[z];
++                    int sided = 0;
++                    for (int rest = open[z] & ~lit; rest != 0; rest &= rest - 1) {
++                        final int x = Integer.numberOfTrailingZeros(rest);
++                        final int through = this.canvas$goesThrough(chunkX << 4 | x, y, chunkZ << 4 | z, (sidedAbove[z] >>> x & 1) != 0);
++                        lit |= (through & 1) << x;
++                        sided |= (through >>> 1) << x;
++                    }
++                    open[z] = lit;
++                    sidedAbove[z] = sided;
++                    any |= lit;
++
++                    final int at = (y - bottomY) << 4 | z;
++                    this.canvas$lit[at] = (char)lit;
++                    this.canvas$sided[at] = (char)sided;
++                    this.canvas$settled[at] = (char)(isNull ? CANVAS$ALL : lit | blocks >>> 16);
++                    if (!isNull && lit != 0) {
++                        this.canvas$own(sectionIndex, this.nibbleCache[sectionIndex]).canvas$setFull(row, lit);
++                    }
++                }
++            }
++
++            if (isNull) {
++                // it is empty, so is what is above the section below it
++                y = (chunkY << 4) - 1;
++                Arrays.fill(sidedAbove, 0);
++            }
++        }
++
++        this.canvas$queueLit(chunkX, chunkZ, startY, y + 1, bottomY);
++    }
++
++    // for each column, whether it has the full light above where it starts
++    private int canvas$findOpen(final int chunkX, final int worldY, final int chunkZ) {
++        int chunkY = worldY >> 4;
++        int layer = worldY & 15;
++        SWMRNibbleArray nibble = this.getNibbleFromCache(chunkX, chunkY, chunkZ);
++        while (nibble == null && ++chunkY <= this.maxLightSection) {
++            nibble = this.getNibbleFromCache(chunkX, chunkY, chunkZ);
++            layer = 0;
++        }
++
++        int any = 0;
++        for (int z = 0; z < 16; ++z) {
++            any |= this.canvas$open[z] = nibble == null ? CANVAS$ALL : nibble.canvas$getFull(layer << 4 | z);
++        }
++        return any;
++    }
++
++    private int canvas$goesThrough(final int worldX, final int worldY, final int worldZ, final boolean sidedAbove) {
++        final BlockState current = this.getBlockState(worldX, worldY, worldZ);
++        final VoxelShape fromShape = sidedAbove ? this.getBlockState(worldX, worldY + 1, worldZ).getFaceOcclusionShape(AxisDirection.NEGATIVE_Y.nms) : Shapes.empty();
++        if (sidedAbove && Shapes.faceShapeOccludes(Shapes.empty(), fromShape)) {
++            return 0;
++        }
++
++        final boolean sided = ((StarlightAbstractBlockState)current).starlight$isConditionallyFullOpaque();
++        if (sided && Shapes.faceShapeOccludes(fromShape, current.getFaceOcclusionShape(AxisDirection.POSITIVE_Y.nms))) {
++            return 0;
++        }
++
++        return current.getLightDampening() > 0 ? 0 : sided ? CANVAS$SIDED | 1 : 1;
++    }
++
++    // light only rises while it is increased, so what is settled by now stays so
++    private void canvas$queueLit(final int chunkX, final int chunkZ, final int startY, final int endY, final int bottomY) {
++        final long everythingButUp = (15L << (6 + 6 + 16)) | (AxisDirection.POSITIVE_Y.everythingButThisDirection << (6 + 6 + 16 + 4));
++        int y = startY;
++        while (y >= endY) {
++            final int chunkY = y >> 4;
++            final int sectionIndex = chunkX + 5 * chunkZ + (5 * 5) * chunkY + this.chunkSectionIndexOffset;
++            if (this.nibbleCache[sectionIndex] == null) {
++                y = (chunkY << 4) - 1;
++                continue;
++            }
++
++            final SWMRNibbleArray west = this.nibbleCache[sectionIndex - 1];
++            final SWMRNibbleArray east = this.nibbleCache[sectionIndex + 1];
++            final SWMRNibbleArray north = this.nibbleCache[sectionIndex - 5];
++            final SWMRNibbleArray south = this.nibbleCache[sectionIndex + 5];
++
++            for (final int lastY = Math.max(endY, chunkY << 4); y >= lastY; --y) {
++                for (int z = 0; z < 16; ++z) {
++                    final int at = (y - bottomY) << 4 | z;
++                    final int lit = this.canvas$lit[at];
++                    if (lit == 0) {
++                        continue;
++                    }
++
++                    final int row = (y & 15) << 4 | z;
++                    final int settled = this.canvas$settled[at];
++                    // one that isn't there stays so, as the neighbours of this section were made if they have a chunk
++                    final int fromWest = settled << 1 | ((lit & 1) == 0 || west == null || west.getUpdating(row << 4 | 15) >= 14 ? 1 : 0);
++                    final int fromEast = settled >>> 1 | (lit >>> 15 == 0 || east == null || east.getUpdating(row << 4) >= 14 ? 1 << 15 : 0);
++                    final int fromNorth = z != 0 ? this.canvas$settled[at - 1] : north == null ? CANVAS$ALL : north.canvas$getBright(row | 15);
++                    final int fromSouth = z != 15 ? this.canvas$settled[at + 1] : south == null ? CANVAS$ALL : south.canvas$getBright(row & ~15);
++                    final int below = y == bottomY ? CANVAS$ALL : this.canvas$settled[at - 16];
++
++                    for (int rest = lit & ~(fromWest & fromEast & fromNorth & fromSouth & below); rest != 0; rest &= rest - 1) {
++                        final int x = Integer.numberOfTrailingZeros(rest);
++                        this.appendToIncreaseQueue(
++                                (((chunkX << 4 | x) + ((chunkZ << 4 | z) << 6) + (y << (6 + 6)) + this.coordinateOffset) & ((1L << (6 + 6 + 16)) - 1))
++                                        | everythingButUp
++                                        | ((this.canvas$sided[at] >>> x & 1) != 0 ? FLAG_HAS_SIDED_TRANSPARENT_BLOCKS : 0L)
++                        );
++                    }
++                }
++            }
++        }
++    }
++    // Canvas end - light columns by rows
+ 
+     protected final void processDelayedIncreases() {
+         // copied from performLightIncrease

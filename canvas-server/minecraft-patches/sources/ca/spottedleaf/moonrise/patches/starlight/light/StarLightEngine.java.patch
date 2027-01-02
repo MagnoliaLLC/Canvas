@@ -1,5 +1,25 @@
 --- a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightEngine.java
 +++ b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightEngine.java
+@@ -156,6 +_,11 @@
+             if (this.notifyUpdateCache == null || this.notifyUpdateCache.length < minArraySize) {
+                 this.notifyUpdateCache = new boolean[minArraySize];
+             }
++            // Canvas start - check edges by rows
++            if (this.canvas$kinds.length < minArraySize) {
++                this.canvas$kinds = new byte[minArraySize];
++            }
++            // Canvas end - check edges by rows
+         }
+     }
+ 
+@@ -187,6 +_,7 @@
+         final int centerChunkZ = centerZ >> 4;
+ 
+         this.setupEncodeOffset(centerChunkX * 16 + 7, centerChunkY * 16 + 7, centerChunkZ * 16 + 7);
++        Arrays.fill(this.canvas$kinds, (byte)0); // Canvas - check edges by rows
+ 
+         final int radius = tryToLoadChunksFor2Radius ? 2 : 1;
+ 
 @@ -276,12 +_,75 @@
              final int chunkZ = ((index / 5) % 5) - this.chunkOffsetZ;
              final int ySections = this.maxSection - this.minSection + 1;
@@ -106,6 +126,381 @@
  
          return ret;
      }
+@@ -459,10 +_,182 @@
+     protected final int[] chunkCheckDelayedUpdatesCenter = new int[16 * 16];
+     protected final int[] chunkCheckDelayedUpdatesNeighbour = new int[16 * 16];
+ 
++    // Canvas start - check edges by rows
++    private static final long CANVAS$EACH = 0x1111_1111_1111_1111L;
++    private static final long CANVAS$EACH_BYTE = 0x0101_0101_0101_0101L;
++    private static final int CANVAS$KNOWN = 1;
++    private static final int CANVAS$SIDED = 2;
++    private static final int CANVAS$EMITS = 4;
++
++    private byte[] canvas$kinds = new byte[0]; // by section, what its blocks may be
++    private final CanvasEdge canvas$center = new CanvasEdge();
++    private final CanvasEdge canvas$neighbour = new CanvasEdge();
++
++    private boolean canvas$mayHave(final int sectionIndex, final int kind) {
++        int kinds = this.canvas$kinds[sectionIndex];
++        if (kinds == 0) {
++            kinds = CANVAS$KNOWN;
++            final LevelChunkSection section = this.sectionCache[sectionIndex];
++            if (section != null && !section.hasOnlyAir()) {
++                kinds |= section.getStates().maybeHas(state -> ((StarlightAbstractBlockState)state).starlight$isConditionallyFullOpaque()) ? CANVAS$SIDED : 0;
++                kinds |= !this.skylightPropagator && section.getStates().maybeHas(state -> state.getLightEmission() != 0) ? CANVAS$EMITS : 0;
++            }
++            this.canvas$kinds[sectionIndex] = (byte)kinds;
++        }
++        return (kinds & kind) != 0;
++    }
++
++    // those that light goes through as if they were air, and those that none gets into
++    private static long canvas$readPlain(final BlockState state) {
++        final int opacity = state.getLightDampening();
++        if (state.getLightEmission() != 0) {
++            return 0L;
++        }
++        return (opacity <= 1 && !((StarlightAbstractBlockState)state).starlight$isConditionallyFullOpaque() ? 1L : 0L) | (opacity >= 15 ? 1L << 16 : 0L);
++    }
++
++    // the blocks of a section that are next to another chunk, 16 in a row along x or z
++    private final class CanvasEdge {
++        private static final int UNREAD = 0;
++        private static final int AIR = 1;
++        private static final int BY_ROWS = 2;
++        private static final int TOO_MANY = 3;
++
++        private final io.canvasmc.canvas.world.chunk.BlockRows rows = new io.canvasmc.canvas.world.chunk.BlockRows();
++        private int read;
++        private int sectionIndex;
++        private int alongIndex;
++        private int outwardIndex;
++        private SWMRNibbleArray nibble;
++        private boolean alongX;
++        private int at;
++        private int inward;
++        private int startX;
++        private int startY;
++        private int startZ;
++        private long below;
++        private long levels;
++        private long above;
++
++        private void start(final int chunkX, final int chunkY, final int chunkZ, final AxisDirection outward, final int at) {
++            this.alongX = outward.x == 0;
++            this.at = at;
++            this.inward = at == 0 ? 1 : 14;
++            this.startX = chunkX << 4 | (this.alongX ? 0 : at);
++            this.startY = chunkY << 4;
++            this.startZ = chunkZ << 4 | (this.alongX ? at : 0);
++            this.sectionIndex = chunkX + 5 * chunkZ + (5 * 5) * chunkY + StarLightEngine.this.chunkSectionIndexOffset;
++            this.alongIndex = this.alongX ? 1 : 5;
++            this.outwardIndex = outward.x + 5 * outward.z;
++            this.nibble = StarLightEngine.this.nibbleCache[this.sectionIndex];
++            this.read = UNREAD;
++            this.levels = this.row(StarLightEngine.this.nibbleCache[this.sectionIndex - 5 * 5], 15);
++            this.above = this.row(this.nibble, 0);
++        }
++
++        private long row(final SWMRNibbleArray nibble, final int y) {
++            return nibble == null ? 0L : nibble.canvas$getRow(this.alongX, y, this.at);
++        }
++
++        private void moveTo(final int y) {
++            this.below = this.levels;
++            this.levels = this.above;
++            this.above = y == 15 ? this.row(StarLightEngine.this.nibbleCache[this.sectionIndex + 5 * 5], 0) : this.row(this.nibble, y + 1);
++        }
++
++        // adds those that calculateLightValue finds another level for
++        private int find(final LightChunkGetter lightAccess, final int y, final long outward, final int[] found, int count) {
++            final int worldY = this.startY | y;
++            for (long unsure = CANVAS$EACH & ~this.findSure(y, outward); unsure != 0L; unsure &= unsure - 1L) {
++                final int shift = Long.numberOfTrailingZeros(unsure);
++                final int worldX = this.alongX ? this.startX + (shift >>> 2) : this.startX;
++                final int worldZ = this.alongX ? this.startZ : this.startZ + (shift >>> 2);
++                final int level = (int)(this.levels >>> shift) & 15;
++                if (StarLightEngine.this.calculateLightValue(lightAccess, worldX, worldY, worldZ, level) != level) {
++                    found[count++] = worldX & 15 | (worldZ & 15) << 4 | y << 8;
++                }
++            }
++            return count;
++        }
++
++        // those whose level is right for sure, in the lowest of the four bits of each
++        private long findSure(final int y, final long outward) {
++            final boolean sky = StarLightEngine.this.skylightPropagator;
++            final long levels = this.levels;
++            if (sky && levels == -1L) {
++                return CANVAS$EACH;
++            }
++
++            final int along = this.alongIndex;
++            final int index = y << 8 | (this.alongX ? this.at << 4 : this.at);
++            final long inward = this.nibble.canvas$getRow(this.alongX, y, this.inward);
++            final long before = levels << 4 | StarLightEngine.this.getLightLevel(this.sectionIndex - along, index | (this.alongX ? 15 : 15 << 4));
++            final long after = levels >>> 4 | (long)StarLightEngine.this.getLightLevel(this.sectionIndex + along, index) << 60;
++            final long dark = CANVAS$EACH & ~(levels | levels >>> 1 | levels >>> 2 | levels >>> 3);
++
++            long sure = sky ? CANVAS$EACH & levels & levels >>> 1 & levels >>> 2 & levels >>> 3 : 0L;
++            if (!StarLightEngine.this.canvas$mayHave(this.sectionIndex, CANVAS$EMITS)) {
++                // the dark stays dark as long as nothing next to it has more than the least light
++                final long around = this.below | this.above | inward | outward | before | after;
++                sure |= dark & ~(around >>> 1 | around >>> 2 | around >>> 3);
++            }
++            if (sure == CANVAS$EACH) {
++                return sure;
++            }
++
++            final long plain = this.readPlain(y);
++            sure |= dark & Long.expand(plain >>> 16, CANVAS$EACH);
++            final long clear = Long.expand(plain & this.findOpen(y), CANVAS$EACH) & ~sure;
++            return clear == 0L ? sure : sure | clear & (this.findFed(0, inward, outward, before, after, dark) | this.findFed(4, inward, outward, before, after, dark));
++        }
++
++        // of every second one, those that have one less than the brightest next to it
++        private long findFed(final int shift, final long inward, final long outward, final long before, final long after, final long dark) {
++            final long half = CANVAS$EACH_BYTE * 15L;
++            final long high = CANVAS$EACH_BYTE << 7;
++            final long fed = (this.levels >>> shift & half) + CANVAS$EACH_BYTE;
++            final long most = fed | high;
++            final long a = this.below >>> shift & half;
++            final long b = this.above >>> shift & half;
++            final long c = inward >>> shift & half;
++            final long d = outward >>> shift & half;
++            final long e = before >>> shift & half;
++            final long f = after >>> shift & half;
++            final long noneBrighter = most - a & most - b & most - c & most - d & most - e & most - f;
++            final long oneAsBright = (a | high) - fed | (b | high) - fed | (c | high) - fed | (d | high) - fed | (e | high) - fed | (f | high) - fed;
++            return (noneBrighter & high) >>> 7 << shift & ((oneAsBright & high) >>> 7 << shift | dark);
++        }
++
++        private long readPlain(final int y) {
++            if (this.read == UNREAD) {
++                final LevelChunkSection section = StarLightEngine.this.sectionCache[this.sectionIndex];
++                this.read = section == null || section.hasOnlyAir() ? AIR : this.rows.read(section.getStates(), StarLightEngine::canvas$readPlain) ? BY_ROWS : TOO_MANY;
++            }
++            return switch (this.read) {
++                case AIR -> 0xFFFFL;
++                case BY_ROWS -> this.alongX ? this.rows.row(y << 4 | this.at) : this.rows.rowAlongZ(y, this.at);
++                default -> 0L;
++            };
++        }
++
++        // those with no block next to them that lets light through on some of its sides only
++        private long findOpen(final int y) {
++            final int index = this.sectionIndex;
++            if (this.isSided(index) || this.isSided(index + this.outwardIndex) || y == 0 && this.isSided(index - 5 * 5) || y == 15 && this.isSided(index + 5 * 5)) {
++                return 0L;
++            }
++            return 0xFFFFL & ~(this.isSided(index - this.alongIndex) ? 1L : 0L) & ~(this.isSided(index + this.alongIndex) ? 1L << 15 : 0L);
++        }
++
++        private boolean isSided(final int sectionIndex) {
++            return StarLightEngine.this.canvas$mayHave(sectionIndex, CANVAS$SIDED);
++        }
++    }
++    // Canvas end - check edges by rows
++
+     protected void checkChunkEdge(final LightChunkGetter lightAccess, final ChunkAccess chunk,
+                                   final int chunkX, final int chunkY, final int chunkZ) {
+-        final SWMRNibbleArray currNibble = this.getNibbleFromCache(chunkX, chunkY, chunkZ);
+-        if (currNibble == null) {
++        if (this.getNibbleFromCache(chunkX, chunkY, chunkZ) == null) { // Canvas - check edges by rows
+             return;
+         }
+ 
+@@ -477,74 +_,30 @@
+                 continue;
+             }
+ 
++            final SWMRNibbleArray currNibble = this.getNibbleFromCache(chunkX, chunkY, chunkZ); // Canvas - check edges by rows - the last direction may have put another in its place
+             if (!currNibble.isInitialisedUpdating() && !neighbourNibble.isInitialisedUpdating()) {
+                 // both are zero, nothing to check.
+                 continue;
+             }
+ 
+-            // this chunk
+-            final int incX;
+-            final int incZ;
+-            final int startX;
+-            final int startZ;
+-
+-            if (neighbourOffX != 0) {
+-                // x direction
+-                incX = 0;
+-                incZ = 1;
+-
+-                if (direction.x < 0) {
+-                    // negative
+-                    startX = chunkX << 4;
+-                } else {
+-                    startX = chunkX << 4 | 15;
+-                }
+-                startZ = chunkZ << 4;
+-            } else {
+-                // z direction
+-                incX = 1;
+-                incZ = 0;
+-
+-                if (neighbourOffZ < 0) {
+-                    // negative
+-                    startZ = chunkZ << 4;
+-                } else {
+-                    startZ = chunkZ << 4 | 15;
+-                }
+-                startX = chunkX << 4;
+-            }
+-
+             int centerDelayedChecks = 0;
+             int neighbourDelayedChecks = 0;
+-            for (int currY = chunkY << 4, maxY = currY | 15; currY <= maxY; ++currY) {
+-                for (int i = 0, currX = startX, currZ = startZ; i < 16; ++i, currX += incX, currZ += incZ) {
+-                    final int neighbourX = currX + neighbourOffX;
+-                    final int neighbourZ = currZ + neighbourOffZ;
+-
+-                    final int currentIndex = (currX & 15) |
+-                            ((currZ & 15)) << 4 |
+-                            ((currY & 15) << 8);
+-                    final int currentLevel = currNibble.getUpdating(currentIndex);
+-
+-                    final int neighbourIndex =
+-                            (neighbourX & 15) |
+-                            ((neighbourZ & 15)) << 4 |
+-                            ((currY & 15) << 8);
+-                    final int neighbourLevel = neighbourNibble.getUpdating(neighbourIndex);
+-
+-                    // the checks are delayed because the checkBlock method clobbers light values - which then
+-                    // affect later calculate light value operations. While they don't affect it in a behaviourly significant
+-                    // way, they do have a negative performance impact due to simply queueing more values
+-
+-                    if (this.calculateLightValue(lightAccess, currX, currY, currZ, currentLevel) != currentLevel) {
+-                        this.chunkCheckDelayedUpdatesCenter[centerDelayedChecks++] = currentIndex;
+-                    }
+-
+-                    if (this.calculateLightValue(lightAccess, neighbourX, currY, neighbourZ, neighbourLevel) != neighbourLevel) {
+-                        this.chunkCheckDelayedUpdatesNeighbour[neighbourDelayedChecks++] = neighbourIndex;
+-                    }
+-                }
++            // Canvas start - check edges by rows
++            final CanvasEdge center = this.canvas$center;
++            final CanvasEdge neighbour = this.canvas$neighbour;
++            final int step = neighbourOffX + neighbourOffZ;
++            center.start(chunkX, chunkY, chunkZ, direction, step == 1 ? 15 : 0);
++            neighbour.start(chunkX + neighbourOffX, chunkY, chunkZ + neighbourOffZ, direction.getOpposite(), step == 1 ? 0 : 15);
++            for (int y = 0; y < 16; ++y) {
++                // the checks are delayed because the checkBlock method clobbers light values - which then
++                // affect later calculate light value operations. While they don't affect it in a behaviourly significant
++                // way, they do have a negative performance impact due to simply queueing more values
++                center.moveTo(y);
++                neighbour.moveTo(y);
++                centerDelayedChecks = center.find(lightAccess, y, neighbour.levels, this.chunkCheckDelayedUpdatesCenter, centerDelayedChecks);
++                neighbourDelayedChecks = neighbour.find(lightAccess, y, center.levels, this.chunkCheckDelayedUpdatesNeighbour, neighbourDelayedChecks);
+             }
++            // Canvas end - check edges by rows
+ 
+             final int currentChunkOffX = chunkX << 4;
+             final int currentChunkOffZ = chunkZ << 4;
+@@ -800,6 +_,10 @@
+         // check for de-init and lazy-init
+         // lazy init is when chunks are being lit, so at the time they weren't loaded when their neighbours were running
+         // init checks.
++        // Canvas start - look at each section once to find empty ones
++        final long[] canvas$around = new long[(this.maxLightSection - this.minLightSection >>> 6) + 1];
++        final long[] canvas$filled = this.canvas$findFilled(chunkX, chunkZ, canvas$around.length);
++        // Canvas end - look at each section once to find empty ones
+         for (int dz = -1; dz <= 1; ++dz) {
+             for (int dx = -1; dx <= 1; ++dx) {
+                 // does this neighbour have 1 radius loaded?
+@@ -814,34 +_,23 @@
+                     }
+                 }
+ 
++                // Canvas start - look at each section once to find empty ones
++                java.util.Arrays.fill(canvas$around, 0L);
++                for (int dz2 = -1; dz2 <= 1; ++dz2) {
++                    for (int dx2 = -1; dx2 <= 1; ++dx2) {
++                        final int column = (dx + dx2 + 2 + 5 * (dz + dz2 + 2)) * canvas$around.length;
++                        for (int word = 0; word < canvas$around.length; word++) {
++                            canvas$around[word] |= canvas$filled[column + word];
++                        }
++                    }
++                }
++                // Canvas end - look at each section once to find empty ones
+                 for (int sectionY = this.maxLightSection; sectionY >= this.minLightSection; --sectionY) {
+                     // check neighbours to see if we need to de-init this one
+-                    boolean allEmpty = true;
+-                    neighbour_search:
+-                    for (int dy2 = -1; dy2 <= 1; ++dy2) {
+-                        for (int dz2 = -1; dz2 <= 1; ++dz2) {
+-                            for (int dx2 = -1; dx2 <= 1; ++dx2) {
+-                                final int y = sectionY + dy2;
+-                                if (y < this.minSection || y > this.maxSection) {
+-                                    // empty
+-                                    continue;
+-                                }
+-                                final boolean[] emptinessMap = this.getEmptinessMap(dx + dx2 + chunkX, dz + dz2 + chunkZ);
+-                                if (emptinessMap != null) {
+-                                    if (!emptinessMap[y - this.minSection]) {
+-                                        allEmpty = false;
+-                                        break neighbour_search;
+-                                    }
+-                                } else {
+-                                    final LevelChunkSection section = this.getChunkSection(dx + dx2 + chunkX, y, dz + dz2 + chunkZ);
+-                                    if (section != null && !section.hasOnlyAir()) {
+-                                        allEmpty = false;
+-                                        break neighbour_search;
+-                                    }
+-                                }
+-                            }
+-                        }
+-                    }
++                    // Canvas start - look at each section once to find empty ones
++                    final int canvas$light = sectionY - this.minLightSection;
++                    final boolean allEmpty = (canvas$around[canvas$light >>> 6] >>> canvas$light & 1L) == 0L;
++                    // Canvas end - look at each section once to find empty ones
+ 
+                     if (allEmpty & neighboursLoaded) {
+                         // can only de-init when neighbours are loaded
+@@ -862,6 +_,37 @@
+         return ret;
+     }
+ 
++    // Canvas start - look at each section once to find empty ones
++    // for each of the 5x5 chunks a bit for each light section, set if that section or the one below or above it has blocks
++    private long[] canvas$findFilled(final int chunkX, final int chunkZ, final int words) {
++        final long[] filled = new long[5 * 5 * words];
++        for (int dz = -2; dz <= 2; ++dz) {
++            for (int dx = -2; dx <= 2; ++dx) {
++                final int column = (dx + 2 + 5 * (dz + 2)) * words;
++                final boolean[] emptinessMap = this.getEmptinessMap(dx + chunkX, dz + chunkZ);
++                for (int sectionY = this.minSection; sectionY <= this.maxSection; ++sectionY) {
++                    if (emptinessMap != null) {
++                        if (emptinessMap[sectionY - this.minSection]) {
++                            continue;
++                        }
++                    } else {
++                        final LevelChunkSection section = this.getChunkSection(dx + chunkX, sectionY, dz + chunkZ);
++                        if (section == null || section.hasOnlyAir()) {
++                            continue;
++                        }
++                    }
++
++                    for (int near = sectionY - 1; near <= sectionY + 1; ++near) {
++                        final int light = near - this.minLightSection;
++                        filled[column + (light >>> 6)] |= 1L << light;
++                    }
++                }
++            }
++        }
++        return filled;
++    }
++    // Canvas end - look at each section once to find empty ones
++
+     public final void checkChunkEdges(final LightChunkGetter lightAccess, final int chunkX, final int chunkZ) {
+         this.setupCaches(lightAccess, chunkX * 16 + 7, 128, chunkZ * 16 + 7, true, false);
+         try {
 @@ -1002,7 +_,12 @@
                      final long key = CoordinateUtils.getChunkKey(neighbourX, neighbourZ);
  

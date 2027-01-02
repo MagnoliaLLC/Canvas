@@ -143,7 +143,7 @@
          synchronized (this) {
              switch (this.stateVisible) {
                  case INIT_STATE_HIDDEN:
-@@ -375,6 +_,33 @@
+@@ -375,6 +_,92 @@
              }
          }
      }
@@ -174,6 +174,65 @@
 +        }
 +    }
 +    // Canvas end - optimize light updates
++
++    // Canvas start - light columns by rows
++    private static final VarHandle CANVAS$ROWS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
++    private static final long CANVAS$EACH = 0x1111_1111_1111_1111L;
++
++    // a row is 16 along x, by y and then z, each in a bit
++
++    // operation type: updating
++    public void canvas$setFull(final int row, final int blocks) {
++        if (!this.updatingDirty) {
++            this.swapUpdatingAndMarkDirty();
++        }
++        final long levels = (long)CANVAS$ROWS.get(this.storageUpdating, row << 3);
++        CANVAS$ROWS.set(this.storageUpdating, row << 3, levels | Long.expand(blocks, CANVAS$EACH) * 15L);
++    }
++
++    // operation type: updating
++    public int canvas$getFull(final int row) {
++        final byte[] bytes = this.storageUpdating;
++        if (bytes == null) {
++            return 0;
++        }
++        final long levels = (long)CANVAS$ROWS.get(bytes, row << 3);
++        return (int)Long.compress(levels & levels >>> 1 & levels >>> 2 & levels >>> 3, CANVAS$EACH);
++    }
++
++    // those with at least 14, which full light next to them doesn't change
++    // operation type: updating
++    public int canvas$getBright(final int row) {
++        final byte[] bytes = this.storageUpdating;
++        if (bytes == null) {
++            return 0;
++        }
++        final long levels = (long)CANVAS$ROWS.get(bytes, row << 3);
++        return (int)Long.compress(levels >>> 1 & levels >>> 2 & levels >>> 3, CANVAS$EACH);
++    }
++    // Canvas end - light columns by rows
++
++    // Canvas start - check edges by rows
++    // a row's 16 levels along x or z, where the other one of them is at, four bits each
++    // operation type: updating
++    public long canvas$getRow(final boolean alongX, final int y, final int at) {
++        final byte[] bytes = this.storageUpdating;
++        if (bytes == null) {
++            return 0L;
++        }
++        if (alongX) {
++            return (long)CANVAS$ROWS.get(bytes, (y << 4 | at) << 3);
++        }
++
++        final int first = y << 7 | at >>> 1;
++        final int shift = (at & 1) << 2;
++        long row = 0L;
++        for (int z = 0; z < 16; ++z) {
++            row |= (long)(bytes[first + (z << 3)] >>> shift & 15) << (z << 2);
++        }
++        return row;
++    }
++    // Canvas end - check edges by rows
  
      /* x | (z << 4) | (y << 8) */
  
